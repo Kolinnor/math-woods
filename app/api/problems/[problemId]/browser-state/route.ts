@@ -79,7 +79,25 @@ export async function PATCH(
       cookieStore.delete(LIKE_PROMPT_COOKIE);
     }
 
-    return NextResponse.json({ ok: true, likePrompt });
+    const [attempts, favorites] = await Promise.all([
+      prisma.problemAttempt.findMany({
+        where: { userId: user.id, problem: { translationGroupId: problem.translationGroupId } },
+        select: { status: true }
+      }),
+      prisma.problemFavorite.findMany({
+        where: { problem: { translationGroupId: problem.translationGroupId } },
+        distinct: ["userId"],
+        select: { userId: true }
+      })
+    ]);
+    const solved = attempts.some(attempt => attempt.status === "SOLVED");
+    return NextResponse.json({ ok: true, likePrompt, state: {
+      translationGroupId: problem.translationGroupId,
+      solved,
+      attempted: !solved && attempts.length > 0,
+      favorite: user.id !== problem.authorId && favorites.some(favorite => favorite.userId === user.id),
+      favoriteCount: favorites.filter(favorite => favorite.userId !== problem.authorId).length
+    } }, { headers: { "cache-control": "no-store" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Problem state could not be updated.";
     return NextResponse.json(

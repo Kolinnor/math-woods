@@ -16,6 +16,7 @@ import { ProblemDifficultyFilter } from "@/components/ProblemDifficultyFilter";
 import { ProblemSortControl } from "@/components/ProblemSortControl";
 import { RandomProblemButton } from "@/components/RandomProblemButton";
 import { RecommendedProblemReader } from "@/components/RecommendedProblemReader";
+import { ProblemShortcutPanels } from "@/components/ProblemShortcutPanels";
 import { UserAvatar } from "@/components/UserAvatar";
 import { getCurrentUser } from "@/lib/auth";
 import { createContributionRequestAction } from "@/lib/actions/contribution-request-actions";
@@ -41,6 +42,7 @@ import { selectProblemBrowserTranslation } from "@/lib/problem-browser-translati
 import { PROBLEM_STYLE_OPTIONS, parseProblemStyle, problemStyleLabel } from "@/lib/problem-styles";
 import { renderInlineMarkdown } from "@/lib/markdown";
 import {
+  PROBLEM_CONTENT_TYPES,
   defaultProblemContentTypesForMathLevel,
   problemContentTypesCookieName,
   rememberedProblemContentTypes,
@@ -51,6 +53,8 @@ import { problemDifficultyBars, problemDifficultyTone } from "@/lib/problem-diff
 import { avatarAchievementFromStats, contestAchievementStatsByUser, publicContestAchievementWhere } from "@/lib/problem-contests";
 import { buildProgressMap } from "@/lib/progress";
 import { recommendationsForUser } from "@/lib/recommendation-engine";
+import { inProgressTranslationGroups } from "@/lib/in-progress-problems";
+import { renderMarkdownForContentLanguage } from "@/lib/translated-markdown";
 import { combineSearchFilters } from "@/lib/search-filters";
 import { rankSearchMatches, searchDatabaseVariants, searchMorphologyVariants } from "@/lib/search-ranking";
 import { getPreferredContentLanguage } from "@/lib/server-language";
@@ -73,7 +77,7 @@ type DifficultyRange = {
   min?: number;
   max?: number;
 };
-type ProgressFilter = "unsolved" | "solved" | "all";
+type ProgressFilter = "unsolved" | "solved" | "inProgress" | "all";
 type OwnershipFilter = "all" | "mine" | "others";
 type SolutionFilter = "with" | "without" | "all";
 
@@ -104,7 +108,7 @@ function translatedDomainLabel(domain: MathDomain | string, t: Dictionary) {
 }
 
 function parseProgressFilter(value: string | undefined): ProgressFilter {
-  return value === "unsolved" || value === "solved" ? value : "all";
+  return value === "unsolved" || value === "solved" || value === "inProgress" ? value : "all";
 }
 
 function parseOwnershipFilter(value: string | undefined): OwnershipFilter {
@@ -335,7 +339,7 @@ export default async function ProblemsPage({
     solutions = "",
     language,
     author = "",
-    sort = "newest",
+    sort = "",
     page = "1",
     showAll = "",
     domainView = "",
@@ -348,11 +352,14 @@ export default async function ProblemsPage({
     tour = ""
   } = await searchParams;
   const tourMode = tour === "1";
+  const progressValue = user && !tourMode ? parseProgressFilter(progress) : "all";
+  const inProgressView = progressValue === "inProgress";
   const preferredLanguage = await getPreferredContentLanguage();
   const showSpoilerTags = includeSpoilerTags === "1" || includeSpoilerTags === "on";
   const showAllProblems = showAll === "1" || showAll === "on";
   const contentTypesCookieName = problemContentTypesCookieName(user?.id);
-  const defaultContentTypeValues = rememberedProblemContentTypes(
+  // The personal list starts with both types, independently of the catalogue preference.
+  const defaultContentTypeValues = inProgressView ? PROBLEM_CONTENT_TYPES : rememberedProblemContentTypes(
     (await cookies()).get(contentTypesCookieName)?.value,
     defaultProblemContentTypesForMathLevel(user?.mathLevel)
   );
@@ -394,7 +401,6 @@ export default async function ProblemsPage({
   const qualityValue = Object.values(QualityStatus).includes(quality as QualityStatus)
     ? (quality as QualityStatus)
     : undefined;
-  const progressValue = tourMode ? "all" : parseProgressFilter(progress);
   const ownershipValue = user ? parseOwnershipFilter(ownership) : "all";
   const languageValues = parseLanguageFilters(language);
   const includesEveryLanguage = languageValues.length === SUPPORTED_LANGUAGE_CODES.length;
@@ -419,21 +425,36 @@ export default async function ProblemsPage({
         }
       }
     : null;
-  const solvedProblemGroups = user
-    ? await prisma.problem.findMany({
+  const [solvedProblemGroups, inProgressAttempts] = await Promise.all([
+    user ? prisma.problem.findMany({
         where: { attempts: { some: { userId: user.id, status: "SOLVED" } } },
         distinct: ["translationGroupId"],
         select: { translationGroupId: true }
-      })
-    : [];
+      }) : [],
+    user && inProgressView ? prisma.problemAttempt.findMany({
+      where: { userId: user.id, status: { not: "SOLVED" } },
+      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+      select: { updatedAt: true, problem: { select: { translationGroupId: true } } }
+    }) : []
+  ]);
   const solvedTranslationGroupIds = solvedProblemGroups.map((problem) => problem.translationGroupId);
   const solvedTranslationGroupIdSet = new Set(solvedTranslationGroupIds);
+  const inProgressActivityByGroup = new Map<string, number>();
+  for (const attempt of inProgressAttempts) {
+    const groupId = attempt.problem.translationGroupId;
+    // A solution in any translation completes the whole problem; retain only the latest activity.
+    if (!solvedTranslationGroupIdSet.has(groupId) && !inProgressActivityByGroup.has(groupId)) {
+      inProgressActivityByGroup.set(groupId, attempt.updatedAt.getTime());
+    }
+  }
   const progressFilterWhere: Prisma.ProblemWhereInput | null =
     user && progressValue === "unsolved"
       ? { translationGroupId: { notIn: solvedTranslationGroupIds } }
       : user && progressValue === "solved"
         ? { translationGroupId: { in: solvedTranslationGroupIds } }
-        : null;
+        : inProgressView
+          ? { translationGroupId: { in: [...inProgressActivityByGroup.keys()] } }
+          : null;
   const ownershipWhere: Prisma.ProblemWhereInput | null =
     user && ownershipValue === "mine"
       ? { authorId: user.id }
@@ -441,9 +462,10 @@ export default async function ProblemsPage({
         ? { authorId: { not: user.id } }
         : null;
   const normalizedSort = sort === "attempted" ? "solved" : sort;
-  const sortValue = ["newest", "oldest", "solved", "favorited", "difficulty", "easiest"].includes(normalizedSort)
+  const defaultSortValue = inProgressView ? "recentActivity" : "newest";
+  const sortValue = ["newest", "oldest", "solved", "favorited", "difficulty", "easiest", ...(inProgressView ? ["recentActivity"] : [])].includes(normalizedSort)
     ? normalizedSort
-    : "newest";
+    : defaultSortValue;
   const advancedLogic = filterLogic === "OR" ? "OR" : "AND";
   const advancedFilters = parseAdvancedFilters(filterField, filterOp, filterValue);
   const referenceSearches = new Map<string, Promise<ProblemReferenceMatch[]>>();
@@ -465,7 +487,7 @@ export default async function ProblemsPage({
   const hasExplicitStatusFilter = Boolean(qualityValue) || advancedFilters.some((filter) => filter.field === "status");
   const qualityWhereClause: Prisma.ProblemWhereInput | undefined = qualityValue
     ? { qualityStatus: qualityValue }
-    : hasExplicitStatusFilter || isTrustedViewer
+    : hasExplicitStatusFilter || isTrustedViewer || inProgressView
       ? undefined
       : user
         ? { OR: [{ qualityStatus: QualityStatus.REVIEWED }, { authorId: user.id }] }
@@ -606,6 +628,12 @@ export default async function ProblemsPage({
       }, {})
     )
   );
+  if (sortValue === "recentActivity") {
+    problemCandidateKeys.sort((a, b) =>
+      (inProgressActivityByGroup.get(b.translationGroupId) ?? 0) -
+      (inProgressActivityByGroup.get(a.translationGroupId) ?? 0) || b.id - a.id
+    );
+  }
   const candidateTranslationGroupIds = [...new Set(problemCandidateKeys.map((problem) => problem.translationGroupId))];
   const displayCandidateKeys = candidateTranslationGroupIds.length
     ? await prisma.problem.findMany({
@@ -781,7 +809,7 @@ export default async function ProblemsPage({
     solutions: solutionValue !== defaultSolutionValue ? solutionValue : undefined,
     language: includesEveryLanguage ? undefined : languageValues,
     author: authorQuery || undefined,
-    sort: sortValue === "newest" ? undefined : sortValue,
+    sort: sortValue === defaultSortValue ? undefined : sortValue,
     filterLogic: advancedFilters.length ? advancedLogic : undefined,
     filterField: advancedFilters.map((filter) => filter.field),
     filterOp: advancedFilters.map((filter) => filter.op),
@@ -793,13 +821,15 @@ export default async function ProblemsPage({
   const progressPercent = progressTotal ? Math.round((progressSolved / progressTotal) * 100) : 0;
   const progressScope = domainValue ? translatedDomainLabel(domainValue, t) : t.common.allDomains;
   const difficultyRanges = t.problems.difficultyRanges;
-  const sortOptions = t.problems.sortOptions;
-  const heroTitle = showsExercises && !showsProblems
+  const sortOptions = inProgressView
+    ? [{ value: "recentActivity", label: t.problems.recentActivity }, ...t.problems.sortOptions]
+    : t.problems.sortOptions;
+  const heroTitle = inProgressView ? t.problems.inProgressListTitle : showsExercises && !showsProblems
     ? t.problems.exerciseType
     : showsExercises
       ? t.problems.mixedTitle
       : t.problems.title;
-  const heroMeta = showsExercises && !showsProblems
+  const heroMeta = inProgressView ? t.problems.inProgressListDescription : showsExercises && !showsProblems
     ? t.problems.exerciseHeroMeta(progressTotal)
     : showsExercises
       ? t.problems.mixedHeroMeta(progressTotal)
@@ -809,16 +839,18 @@ export default async function ProblemsPage({
     : showsExercises
       ? t.problems.showingProblemsAndExercises(totalProblems)
       : t.problems.showingResults(totalProblems);
-  const recommendationData = user ? await recommendationsForUser(user.id, 5, interfaceLocale) : null;
+  const [recommendationData, shortcutGroups] = user && !inProgressView
+    ? await Promise.all([recommendationsForUser(user.id, 5, interfaceLocale), inProgressTranslationGroups(user.id)])
+    : [null, []];
   const recommendationItems = await Promise.all(
     (recommendationData?.recommendations ?? []).map(async ({ problem }) => ({
       id: problem.id,
       slug: problem.slug,
       title: problem.title,
       titleHtml: await renderInlineMarkdown(problem.title),
-      bodyHtml: problem.bodyHtml,
+      bodyHtml: await renderMarkdownForContentLanguage(problem.bodyMarkdown, problem.language),
       difficulty: problem.difficulty,
-      domain: translatedDomainLabel(problem.domains[0] ?? "OTHER", t),
+      domain: problem.visibleDomains.map(domain => translatedDomainLabel(domain, t)).join(" · "),
       isExercise: problem.isExercise
     }))
   );
@@ -833,7 +865,7 @@ export default async function ProblemsPage({
             <h1>{heroTitle}</h1>
             <p className="problems-hero-summary">
               {heroMeta}
-              {user
+              {user && !inProgressView
                 ? ` · ${t.problems.solvedProgress(progressSolved, progressScope, progressPercent)}`
                 : ""}
             </p>
@@ -855,12 +887,11 @@ export default async function ProblemsPage({
         </div>
       </section>
 
-      {recommendationItems.length > 0 && (
-        <section className="problems-recommendations">
-          <div className="problems-recommendations-heading">
-            <h2>{interfaceLocale === "fr" ? "Recommandés pour vous" : "Recommended for you"}</h2>
-          </div>
-          <RecommendedProblemReader
+      {user && !inProgressView && (
+        <ProblemShortcutPanels
+          key={`${user.id}:${preferredLanguage}:${interfaceLocale}`}
+          labels={{ recommended: t.problems.recommendedForYou, inProgress: t.problems.inProgressProblems, viewAll: t.problems.viewAllInProgress }}
+          recommended={recommendationItems.length > 0 ? <RecommendedProblemReader
             items={recommendationItems}
             labels={{
               open: t.problems.openRecommendation,
@@ -881,8 +912,30 @@ export default async function ProblemsPage({
               thanks: t.problems.feedbackThanks,
               updateFailed: t.problems.recommendationUpdateFailed
             }}
-          />
-        </section>
+          /> : null}
+          inProgress={{
+            initialTotal: shortcutGroups.length,
+            labels: {
+              open: t.problems.openRecommendation,
+              previous: t.problems.previousInProgress,
+              next: t.problems.nextInProgress,
+              empty: t.problems.inProgressEmpty,
+              like: t.problemDetail.addFavorite,
+              unlike: t.problemDetail.removeFavorite,
+              markSolved: t.problemDetail.markSolved,
+              unmarkSolved: t.problemDetail.unmarkSolved,
+              verifyToSolve: t.problems.verifyToSolve,
+              remove: t.problems.removeFromInProgress,
+              restore: t.problems.restoreToInProgress,
+              loadingMore: t.problems.loadingMore,
+              updateFailed: t.problems.browserUpdateFailed,
+              retry: t.problems.retryInProgress,
+              likePromptQuestion: t.problemDetail.likePromptQuestion,
+              likePromptMessage: t.problemDetail.likePromptMessage,
+              likePromptClose: t.problemDetail.likePromptClose
+            }
+          }}
+        />
       )}
 
       <ProblemDomainStrip
@@ -901,7 +954,7 @@ export default async function ProblemsPage({
         <aside className="problems-filter-panel">
           <LiveSearchForm
             className="problem-filter-form"
-            persistKey={`problems:${user?.id ?? "guest"}`}
+            persistKey={inProgressView ? undefined : `problems:${user?.id ?? "guest"}`}
             resetLabel={t.problems.resetFilters}
           >
             <label className="problem-filter-search">
@@ -915,7 +968,7 @@ export default async function ProblemsPage({
             {domainValue && <input type="hidden" name="domain" value={domainValue} />}
             {styleValue && <input type="hidden" name="style" value={styleValue} />}
 
-            <RememberProblemContentTypes cookieName={contentTypesCookieName} selected={contentTypeValues}>
+            <RememberProblemContentTypes cookieName={contentTypesCookieName} selected={contentTypeValues} persist={!inProgressView}>
               <fieldset className="problem-language-filter">
                 <legend className="problem-content-filter-legend">
                   {t.problems.contentTypes}
@@ -982,6 +1035,7 @@ export default async function ProblemsPage({
                 <select name="progress" defaultValue={progressValue} aria-label={t.problems.solvedStatus}>
                   <option value="unsolved">{t.problems.unsolved}</option>
                   <option value="solved">{t.problems.solved}</option>
+                  <option value="inProgress">{t.problems.inProgress}</option>
                   <option value="all">{t.problems.allProblems}</option>
                 </select>
               )}
@@ -1007,7 +1061,7 @@ export default async function ProblemsPage({
                 <span>{t.problems.author}</span>
                 <input name="author" defaultValue={authorQuery} placeholder={t.problems.authorPlaceholder} />
               </label>
-              {sortValue !== "newest" && <input type="hidden" name="sort" value={sortValue} />}
+              {sortValue !== defaultSortValue && <input type="hidden" name="sort" value={sortValue} />}
             </div>
 
             <ProblemFilterBuilder
@@ -1041,6 +1095,7 @@ export default async function ProblemsPage({
               label={t.problems.sort}
               options={sortOptions}
               value={sortValue}
+              defaultValue={defaultSortValue}
             />
           </div>
 
@@ -1069,6 +1124,7 @@ export default async function ProblemsPage({
               return (
                 <ProblemLedgerInteractiveRow
                   key={problem.id}
+                  translationGroupId={problem.translationGroupId}
                   author={(
                     <div className="problem-ledger-author-row">
                       <Link
@@ -1171,7 +1227,7 @@ export default async function ProblemsPage({
             })}
             {problems.length === 0 && (
               <p className="empty-state">
-                {t.problems.noMatches}
+                {inProgressView && inProgressActivityByGroup.size === 0 ? t.problems.inProgressEmpty : t.problems.noMatches}
               </p>
             )}
           </div>

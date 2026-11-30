@@ -58,6 +58,7 @@ import { dictionaryForContentLanguage } from "@/lib/i18n/server";
 import { CONTENT_LANGUAGE_COOKIE, parseActiveContentLanguage } from "@/lib/languages";
 import { canUseAdminTools, canUseModerationTools } from "@/lib/permissions";
 import { displayNameForUser } from "@/lib/user-display";
+import { canAccessForum } from "@/lib/forum-policy";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://mathwoods.org"),
@@ -249,6 +250,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <Link href="/concepts" data-tour-target="nav-concepts">{t.nav.concepts}</Link>
               {user && canUseAdminTools(user) && <Link href="/tips">{t.nav.tips}</Link>}
               {user && canUseModerationTools(user) && <Link href={libraryRoute}>{t.nav.library}</Link>}
+              {canAccessForum(user) && <Link href={"/forum" as Route}>Forum</Link>}
               <Link href={usersRoute}>{t.nav.users}</Link>
               <Link href="/contest">{t.nav.contest}</Link>
             </div>
@@ -273,10 +275,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                     <Link href="/concepts" data-tour-target="nav-concepts">{t.nav.concepts}</Link>
                     {user && canUseAdminTools(user) && <Link href="/tips">{t.nav.tips}</Link>}
                     {user && canUseModerationTools(user) && <Link href={libraryRoute}>{t.nav.library}</Link>}
+                    {canAccessForum(user) && <Link href={"/forum" as Route}>Forum</Link>}
                     <Link href={usersRoute}>{t.nav.users}</Link>
                     <Link href="/contest">{t.nav.contest}</Link>
                   </div>
                   <div className="nav-menu-divider nav-menu-primary-divider" />
+                  <Link href={"/announcements" as Route}>{t.nav.announcements}</Link>
                   <Link href="/recent-changes">{t.nav.recentChanges}</Link>
                   <Link href={"/contributing/tasks" as Route}>{t.nav.contributionTasks}</Link>
                   {user && canUseAdminTools(user) && <Link href="/contributing">{t.nav.contributing}</Link>}

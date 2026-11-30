@@ -197,7 +197,7 @@ export function RecommendedProblemReader({
               <div>
                 <p>
                   {selected.domain}
-                  {selected.difficulty !== null && <> · <DifficultyBandHelp value={selected.difficulty} /></>}
+                  {selected.difficulty !== null && <>{selected.domain ? " · " : ""}<DifficultyBandHelp value={selected.difficulty} /></>}
                 </p>
                 <h3 dangerouslySetInnerHTML={{ __html: displayTypography(selected.titleHtml) }} />
               </div>

@@ -67,8 +67,8 @@ test("direct creation and form submission enforce classification even with a mal
   assert.deepEqual(state.missingFields, ["domain"]);
 });
 
-test("editing an attached exercise or a problem with additional links avoids a false reminder", async () => {
-  const continued = new Error("classification reached after reminder");
+test("editing proceeds without a link reminder, including problems with no concept links", async () => {
+  const continued = new Error("classification reached");
   for (const kind of ["exercise", "additional", "unlinked"]) {
     const previous = { id: 7, authorId: 1, title: "Problem", language: "fr", bodyMarkdown: "Statement",
       version: 1, translationGroupId: "family", additionalConceptSlugs: kind === "additional" ? ["polynomial"] : [] };
@@ -85,12 +85,7 @@ test("editing an attached exercise or a problem with additional links avoids a f
       "@/lib/problems": { parseProblemDifficulty: () => { throw continued; } }
     });
     const data = form(); data.set("baseVersion", "1");
-    if (kind === "unlinked") {
-      const result = await actions.updateProblemAction(7, { status: "idle" }, data);
-      assert.equal(result.status, "concept-link-reminder");
-    } else {
-      await assert.rejects(actions.updateProblemAction(7, { status: "idle" }, data), e => e === continued);
-    }
-    assert.equal(queried, kind === "additional" ? 0 : 1);
+    await assert.rejects(actions.updateProblemAction(7, { status: "idle" }, data), e => e === continued);
+    assert.equal(queried, 0);
   }
 });

@@ -1,4 +1,5 @@
 import { NotificationType, Role } from "@prisma/client";
+import { canAccessForum } from "@/lib/forum-policy";
 import Link from "next/link";
 import { EditorSettingsVisitedMarker } from "@/components/EditorSettingsVisitedMarker";
 import { AsyncMarkdownInline } from "@/components/AsyncMarkdownInline";
@@ -59,6 +60,11 @@ function isDeletedUser(user: ManagedUser) {
 }
 
 const notificationOptions = [
+  {
+    type: NotificationType.FORUM_REPLIED,
+    title: "Replies in forum topics you follow",
+    description: "New replies are grouped by topic. You can unfollow each topic from its page."
+  },
   {
     type: NotificationType.SITE_IMPROVEMENT_REMINDER,
     title: "Daily site improvement reminder",
@@ -819,7 +825,8 @@ export default async function SettingsPage({
 
           <form action={updateNotificationPreferencesAction} className="grid gap-3">
             {notificationOptions.filter(option => option.type !== NotificationType.SITE_IMPROVEMENT_REMINDER
-              || (canUseOwnerTools(user) && user.username.toLowerCase() === "ancient-tree")).map((option) => {
+              || (canUseOwnerTools(user) && user.username.toLowerCase() === "ancient-tree"))
+              .filter(option => option.type !== NotificationType.FORUM_REPLIED || canAccessForum(user)).map((option) => {
               const enabled = notificationPreferenceMap.get(option.type)
                 ?? notificationPreferenceDefault(option.type, user.role);
 

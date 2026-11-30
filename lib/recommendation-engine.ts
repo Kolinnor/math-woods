@@ -216,13 +216,14 @@ export async function recommendationsForUser(userId: number, requestedLimit = 20
       slug: true,
       title: true,
       bodyHtml: true,
+      bodyMarkdown: true,
       language: true,
       translationGroupId: true,
       translatedFromProblemId: true,
       difficulty: true,
       isConjecture: true,
       domain: true,
-      domains: { select: { domain: true } },
+      domains: { orderBy: { position: "asc" }, select: { domain: true, mscCode: true, spoiler: true } },
       qualityStatus: true,
       isExercise: true,
       createdAt: true,
@@ -277,7 +278,13 @@ export async function recommendationsForUser(userId: number, requestedLimit = 20
         { mathLevel: user.mathLevel as RecommendationMathLevel | null, now }
       );
       return score ? {
-        problem: { ...problem, domains: problemDomains(problem) },
+        problem: {
+          ...problem,
+          domains: problemDomains(problem),
+          visibleDomains: problem.domains.length
+            ? problem.domains.filter(domain => !domain.spoiler).map(domain => domain.mscCode)
+            : [problem.domain]
+        },
         attemptStatus: attempt?.status,
         ...score
       } : null;
@@ -295,10 +302,12 @@ export async function recommendationsForUser(userId: number, requestedLimit = 20
         slug: problem.slug,
         title: problem.title,
         bodyHtml: problem.bodyHtml,
+        bodyMarkdown: problem.bodyMarkdown,
         language: problem.language,
         translationGroupId: problem.translationGroupId,
         difficulty: problem.difficulty,
         domains: problem.domains,
+        visibleDomains: problem.visibleDomains,
         qualityStatus: problem.qualityStatus,
         isExercise: problem.isExercise,
         author: problem.author

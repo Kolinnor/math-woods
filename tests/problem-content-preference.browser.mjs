@@ -17,8 +17,8 @@ import React from 'react';import {createRoot} from 'react-dom/client';
 import {LiveSearchForm} from '@/components/LiveSearchForm';
 import {RememberProblemContentTypes} from '@/components/RememberProblemContentTypes';
 const config=window.initialFilter;
-createRoot(document.getElementById('root')).render(React.createElement(LiveSearchForm,{persistKey:'problems:'+config.userId,debounceMs:20,resetLabel:'Reset'},
- React.createElement(RememberProblemContentTypes,{cookieName:config.cookieName,selected:config.selected},
+createRoot(document.getElementById('root')).render(React.createElement(LiveSearchForm,{persistKey:config.personal?undefined:'problems:'+config.userId,debounceMs:20,resetLabel:'Reset'},
+ React.createElement(RememberProblemContentTypes,{cookieName:config.cookieName,selected:config.selected,persist:!config.personal},
   ['problem','exercise'].map(value=>React.createElement('label',{key:value},value,React.createElement('input',{name:'contentType',type:'checkbox',value,defaultChecked:config.selected.includes(value)})))
  ),React.createElement('input',{name:'q',defaultValue:new URLSearchParams(location.search).get('q')??''})
 ));
@@ -31,9 +31,10 @@ const server=createServer((request,response)=>{
  if(url.pathname==='/bundle.js'){response.setHeader('Content-Type','text/javascript');response.end(bundle);return;}
  const cookieName=problemContentTypesCookieName(userId),cookies=request.headers.cookie??'';
  const saved=cookies.split(/;\s*/).find(part=>part.startsWith(cookieName+'='))?.slice(cookieName.length+1);
- const selected=parseProblemContentTypes(url.searchParams.has('contentType')?url.searchParams.getAll('contentType'):undefined,rememberedProblemContentTypes(saved,['problem']));
+ const personal=url.searchParams.get('progress')==='inProgress';
+ const selected=parseProblemContentTypes(url.searchParams.has('contentType')?url.searchParams.getAll('contentType'):undefined,personal?['problem','exercise']:rememberedProblemContentTypes(saved,['problem']));
  response.setHeader('Content-Type','text/html');response.setHeader('Cache-Control','no-store');
- response.end(`<div id="root" data-initial-types="${selected.join(',')}"></div><script>window.initialFilter=${JSON.stringify({userId,cookieName,selected})}</script><script src="/bundle.js"></script>`);
+ response.end(`<div id="root" data-initial-types="${selected.join(',')}"></div><script>window.initialFilter=${JSON.stringify({userId,cookieName,selected,personal})}</script><script src="/bundle.js"></script>`);
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const base=`http://127.0.0.1:${server.address().port}`;
@@ -66,9 +67,18 @@ for(const browserType of [chromium,webkit]) {
   await page.locator('[value=exercise]').click();assert.equal(await page.locator('[value=exercise]').isChecked(),true,'at least one type stays selected');
   await page.goto(`${base}/problems?contentType=problem`);await page.locator('[value=problem]').waitFor();
   assert.equal(await page.locator('[value=exercise]').isChecked(),false,'explicit URL beats remembered filter');
+  await page.waitForFunction(()=>document.cookie.split('; ').includes('math-woods-problem-types-7=problem') && sessionStorage.getItem('math-woods:filters:problems:7')==='contentType=problem');
+  await page.goto(`${base}/problems?progress=inProgress`);await page.locator('[value=exercise]').waitFor();
+  assert.equal(await page.locator('[value=exercise]').isChecked(),true,'the personal list starts with exercises too');
+  await page.locator('[value=problem]').uncheck();await page.waitForURL(/contentType=exercise/);await page.locator('[value=exercise]').waitFor();
+  assert.equal((await context.cookies()).find(c=>c.name===problemContentTypesCookieName(7)).value,'problem','personal filters do not overwrite the catalogue cookie');
+  assert.equal(await page.evaluate(()=>sessionStorage.getItem('math-woods:filters:problems:7')),'contentType=problem','personal filters do not overwrite the catalogue session');
+  await page.goto(`${base}/problems`);await page.locator('[value=exercise]').waitFor();
+  assert.equal(await page.locator('[value=exercise]').isChecked(),false,'returning to the catalogue restores its own selection');
+  assert.notEqual(new URL(page.url()).searchParams.get('progress'),'inProgress');
   userId=8;await page.goto(`${base}/problems`);await page.locator('[value=problem]').waitFor();
   assert.equal(await page.locator('#root').getAttribute('data-initial-types'),'problem','accounts have separate preferences');
-  console.log(`PASS ${browserType.name()}: new session, server selection, checkbox state, reset, explicit URL, account isolation`);
+  console.log(`PASS ${browserType.name()}: new session, server selection, checkbox state, reset, explicit URL, personal-list and account isolation`);
  } finally {await context?.close();await browser.close();}
 }
 } finally {await new Promise(resolve=>server.close(resolve));}

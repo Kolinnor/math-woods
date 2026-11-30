@@ -150,7 +150,6 @@ import { conceptLinkReminderAcknowledged, needsConceptLinkReminder } from "@/lib
 export type ProblemEditActionState =
   | { status: "idle" }
   | { status: "invalid"; error: string }
-  | { status: "concept-link-reminder" }
   | {
       status: "conflict";
       currentVersion: number;
@@ -1216,13 +1215,6 @@ export async function updateProblemAction(
   const approvingProposal = Number.isInteger(approvedProposalId) && approvedProposalId > 0;
   const history = submittedContentHistory(formData, previous, true);
   const additionalConceptSlugs = submittedAdditionalConceptSlugs(formData, previous.additionalConceptSlugs);
-  if (!approvingProposal && needsConceptLinkReminder(bodyMarkdown, conceptLinkReminderAcknowledged(formData), { additionalConceptSlugs })) {
-    const exerciseLink = await prisma.conceptExercise.findFirst({
-      where: { problem: { translationGroupId: previous.translationGroupId } },
-      select: { conceptId: true }
-    });
-    if (!exerciseLink) return { status: "concept-link-reminder" };
-  }
   const difficulty = parseProblemDifficulty(formData.get("difficulty"));
   const domains = parseProblemDomains(formData.getAll("domains"), formData.get("domain"), formData.getAll("domainSpoilers"));
   const origin = formData.has("origin")
@@ -2450,7 +2442,7 @@ export async function unmarkProblemAttemptAction(problemId: number, problemSlug:
     where: {
       userId: user.id,
       problemId: { in: translations.map((translation) => translation.id) },
-      status: AttemptStatus.STARTED
+      status: { not: AttemptStatus.SOLVED }
     }
   });
 

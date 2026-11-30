@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { Check, Heart, House, Target } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { ParticleBurstZone } from "@/components/ParticleBurstZone";
 import { ProblemLikePromptDialog } from "@/components/ProblemLikePromptDialog";
+import { isProblemStatePending, PROBLEM_STATE_CHANGED_EVENT, updateProblemBrowserState, type ProblemStateChange } from "@/lib/problem-state-events";
 
 type BrowserOperation = "solve" | "unsolve" | "attempt" | "unattempt" | "favorite";
 
@@ -36,6 +37,7 @@ export function ProblemLedgerInteractiveRow({
   isOwnProblem,
   labels,
   problemId,
+  translationGroupId,
   problemSlug,
   requiresVerification,
   signedIn
@@ -51,6 +53,7 @@ export function ProblemLedgerInteractiveRow({
   isOwnProblem: boolean;
   labels: Labels;
   problemId: number;
+  translationGroupId: string;
   problemSlug: string;
   requiresVerification: boolean;
   signedIn: boolean;
@@ -62,6 +65,33 @@ export function ProblemLedgerInteractiveRow({
   const [pending, setPending] = useState<BrowserOperation | null>(null);
   const [failed, setFailed] = useState(false);
   const [likePrompt, setLikePrompt] = useState(false);
+  const source = useId();
+  const [externallyPending, setExternallyPending] = useState(false);
+  const busy = pending !== null || externallyPending;
+
+  useEffect(() => {
+    setSolved(initialSolved);
+    setAttempted(initialAttempted);
+    setFavorite(initialFavorite);
+    setFavoriteCount(initialFavoriteCount);
+  }, [initialSolved, initialAttempted, initialFavorite, initialFavoriteCount]);
+
+  useEffect(() => {
+    setExternallyPending(isProblemStatePending(translationGroupId));
+    const onChange = (event: Event) => {
+      const change = (event as CustomEvent<ProblemStateChange>).detail;
+      if (change.translationGroupId !== translationGroupId) return;
+      setExternallyPending(change.pending);
+      if (!change.state) return;
+      setSolved(change.state.solved);
+      setAttempted(change.state.attempted);
+      setFavorite(change.state.favorite);
+      setFavoriteCount(change.state.favoriteCount);
+      setFailed(false);
+    };
+    window.addEventListener(PROBLEM_STATE_CHANGED_EVENT, onChange);
+    return () => window.removeEventListener(PROBLEM_STATE_CHANGED_EVENT, onChange);
+  }, [translationGroupId]);
 
   async function persist(
     operation: BrowserOperation,
@@ -69,20 +99,13 @@ export function ProblemLedgerInteractiveRow({
     rollback: () => void,
     onSuccess?: (result: { likePrompt?: boolean }) => void
   ) {
-    if (pending) return;
+    if (pending || isProblemStatePending(translationGroupId)) return;
     setFailed(false);
     setPending(operation);
-    optimistic();
     try {
-      const response = await fetch(`/api/problems/${problemId}/browser-state`, {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ operation })
-      });
-      if (!response.ok) throw new Error("Problem state update failed.");
-      onSuccess?.(await response.json().catch(() => ({})));
+      const result = await updateProblemBrowserState({ problemId, translationGroupId, operation, source, optimistic, rollback });
+      if (result) onSuccess?.(result);
     } catch {
-      rollback();
       setFailed(true);
     } finally {
       setPending(null);
@@ -123,7 +146,7 @@ export function ProblemLedgerInteractiveRow({
               title={solveLabel}
               aria-label={solveLabel}
               aria-pressed={solved}
-              disabled={pending !== null}
+              disabled={busy}
               onClick={() => {
                 const wasSolved = solved;
                 const wasAttempted = attempted;
@@ -160,7 +183,7 @@ export function ProblemLedgerInteractiveRow({
             title={attemptLabel}
             aria-label={attemptLabel}
             aria-pressed="true"
-            disabled={pending !== null}
+            disabled={busy}
             onClick={() => {
               const wasAttempted = attempted;
               void persist(
@@ -198,7 +221,7 @@ export function ProblemLedgerInteractiveRow({
               title={favorite ? labels.removeFavorite : labels.addFavorite}
               aria-label={favorite ? labels.removeFavorite : labels.addFavorite}
               aria-pressed={favorite}
-              disabled={pending !== null}
+              disabled={busy}
               onClick={() => {
                 const wasFavorite = favorite;
                 const previousCount = favoriteCount;
