@@ -1535,6 +1535,7 @@ export const fr = {
     problemTargetPlaceholder: "Problème existant",
     searchingConcepts: "Recherche de concepts...",
     searchingProblems: "Recherche de problèmes...",
+    newLibraryLink: "Cette fiche n’existe pas encore : « {target} »",
     newConceptLink: "Ce concept n'existe pas encore : « {target} »",
     createPage: "Créer la page",
     noMatchingProblems: "Aucun problème correspondant.",

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LibraryMissingEntry } from "@/components/library/LibraryMissingEntry";
 import { notFound, permanentRedirect } from "next/navigation";
 import { BookCopy, Clock3, Code2, ExternalLink, Puzzle, Sigma, TreePine, UsersRound } from "lucide-react";
 import { ContentLanguageFallback } from "@/components/ContentLanguageFallback";
@@ -29,7 +30,7 @@ function hostName(url: string) {
   try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; }
 }
 
-export default async function LibraryReferencePage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ duplicate?: string; lang?: string; returnTo?: string }> }) {
+export default async function LibraryReferencePage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ duplicate?: string; lang?: string; returnTo?: string; missingTitle?: string }> }) {
   const { slug } = await params;
   const [locale, user, query, eras, entry] = await Promise.all([
     getInterfaceLocale(), requireModerator(), searchParams, getLibraryEras(),
@@ -50,7 +51,8 @@ export default async function LibraryReferencePage({ params, searchParams }: { p
       }
     })
   ]);
-  if (!entry || !canViewLibraryEntry(user, entry)) notFound();
+  if (!entry) return <LibraryMissingEntry type="reference" slug={slug} title={query.missingTitle} locale={locale} />;
+  if (!canViewLibraryEntry(user, entry)) notFound();
   if (entry.mergedInto) permanentRedirect(`/library/references/${entry.mergedInto.slug}`);
   // One backlink per person and role, rather than one per translated citation.
   const preferredItems = [...entry.mathematicianRelatedItems].sort((a, b) => Number(a.translation.language === locale) - Number(b.translation.language === locale));

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LibraryMissingEntry } from "@/components/library/LibraryMissingEntry";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight, BookOpen, Clock3, Sigma, UsersRound } from "lucide-react";
 import { ContentLanguageFallback } from "@/components/ContentLanguageFallback";
@@ -35,14 +36,15 @@ async function chronology(id: number) {
   return { previous: rows[index - 1] ?? null, next: rows[index + 1] ?? null, window: rows.slice(start, start + 7) };
 }
 
-export default async function HistoryMilestonePage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams?: Promise<{ lang?: string; returnTo?: string }> }) {
+export default async function HistoryMilestonePage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams?: Promise<{ lang?: string; returnTo?: string; missingTitle?: string }> }) {
   const { slug } = await params;
   const [locale, user, eras, entry] = await Promise.all([
     getInterfaceLocale(), requireModerator(), getLibraryEras(),
     prisma.historyMilestone.findUnique({ where: { slug }, include: { translations: true, createdBy: true, reviewedBy: true, mathematicians: { where: { mathematician: { status: "PUBLISHED" } }, include: { mathematician: { include: { translations: true } } }, orderBy: { position: "asc" } }, referenceLinks: { where: { reference: { status: "PUBLISHED" } }, include: { reference: { include: { translations: true } } }, orderBy: { position: "asc" } }, conceptLinks: { where: { concept: { canAppearInConceptBrowser: true } }, include: { concept: true }, orderBy: { position: "asc" } } } })
   ]);
-  if (!entry || !canViewLibraryEntry(user, entry)) notFound();
   const query = await searchParams;
+  if (!entry) return <LibraryMissingEntry type="history" slug={slug} title={query?.missingTitle} locale={locale} />;
+  if (!canViewLibraryEntry(user, entry)) notFound();
   const contentLanguage = libraryLanguage(query?.lang ?? locale);
   const returnTo = libraryReturnHref(query?.returnTo, "/library/history");
   const translation = localizedTranslation(entry.translations, contentLanguage);

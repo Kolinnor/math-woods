@@ -8,6 +8,17 @@ The goal is not ceremony. The goal is to stop a new fix from quietly undoing an 
 
 Entries are ordered newest first; add new dated entries above the older ones.
 
+## 2026-12-02 - Links to future library entries
+
+The explicit mathematician, history and reference filters now allow a missing
+destination, just like concepts. Wait for a successful, current search and the
+server's available types; errors or stale results never authorize a missing link.
+Keep the original title in a validated query parameter, preserve it when reopening
+the link, and offer a prefilled creation form on genuinely absent library pages.
+Existing entries and access restrictions take precedence over the missing-page UI.
+Problems and the All filter still require a selected result. Unit and real-editor
+browser tests cover insertion, reopening, failures, permissions and custom labels.
+
 ## 2026-11-16 - Problem publication warnings preserve the whole form
 
 The concept-link reminder and mandatory classification checks must compose with

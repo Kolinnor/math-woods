@@ -87,8 +87,8 @@ import { DEFAULT_MARKDOWN_FOLD_TITLE, markdownFoldBlock } from "@/lib/markdown-f
 import { overlapsRanges } from "@/lib/markdown-ranges";
 import { ensureSlug } from "@/lib/slug";
 import { JSXGRAPH_MARKDOWN_TEMPLATE } from "@/lib/jsxgraph";
-import { cleanWikiLinkTarget, wikiLinkMarkup } from "@/lib/wikilinks";
-import { EDITOR_LINK_TYPES, editorLinkMarkup, parseEditorLink, type EditorLinkSuggestion, type EditorLinkType } from "@/lib/editor-links";
+import { cleanWikiLinkTarget } from "@/lib/wikilinks";
+import { EDITOR_LINK_TYPES, editorLinkMarkup, missingEditorLink, parseEditorLink, type EditorLinkSuggestion, type EditorLinkType } from "@/lib/editor-links";
 import { wikiLinkDeleteChange } from "@/lib/wiki-link-deletion";
 import { clearAcknowledgedEditorDrafts, markEditorDraftSubmission } from "@/lib/editor-draft-receipts";
 
@@ -1921,8 +1921,8 @@ export function MarkdownEditor({
     view.focus();
     schedulePreviewFocus(view, true);
     setLinkTargetType("all");
-    setSelectedLink(existingLink ? { targetType: existingLink.targetType, slug: ensureSlug(existingLink.target, ""), title: existingLink.target, titleHtml: "", aliases: [] } : null);
-    setLinkTarget(existingLink?.target ?? (selectedText ? cleanWikiLinkTarget(selectedText) : ""));
+    setSelectedLink(existingLink ? { targetType: existingLink.targetType, slug: ensureSlug(existingLink.target, ""), title: existingLink.missingTitle ?? existingLink.target, missingTitle: existingLink.missingTitle, titleHtml: "", aliases: [] } : null);
+    setLinkTarget(existingLink?.missingTitle ?? existingLink?.target ?? (selectedText ? cleanWikiLinkTarget(selectedText) : ""));
     setLinkText(existingLink?.label ?? selectedText);
     setLinkSearchError(false);
     setLinkSuggestions([]);
@@ -1960,7 +1960,7 @@ export function MarkdownEditor({
     if (!view || !linkMenu) return;
 
     const insert = selectedLink ? editorLinkMarkup(selectedLink, linkText)
-      : canLinkMissingConcept ? wikiLinkMarkup(linkTarget, linkText) : "";
+      : canLinkMissingPage ? missingLink?.markup ?? "" : "";
     if (!insert) return;
     view.dispatch({
       changes: {
@@ -2082,10 +2082,11 @@ export function MarkdownEditor({
   const cleanLinkTarget = cleanWikiLinkTarget(linkTarget);
   const hasExactSuggestion = linkSuggestions.some(suggestion =>
     [suggestion.title, suggestion.slug, ...suggestion.aliases].some(value => value.toLocaleLowerCase() === cleanLinkTarget.toLocaleLowerCase()));
-  const canLinkMissingConcept = linkTargetType === "concept" && cleanLinkTarget.length >= 2 &&
+  const missingLink = missingEditorLink(linkTargetType, linkTarget, linkText);
+  const canLinkMissingPage = Boolean(missingLink) && availableLinkTypes.includes(linkTargetType) &&
     completedLinkSearch === `${linkTargetType}:${linkTarget.trim()}` &&
     !selectedLink && !linkSuggestionsLoading && !linkSearchError && !hasExactSuggestion;
-  const canApplyLink = Boolean(selectedLink || canLinkMissingConcept);
+  const canApplyLink = Boolean(selectedLink || canLinkMissingPage);
   const linkTypeLabels = {
     all: labels.linkTypeAll, concept: labels.linkTypeConcept, problem: labels.linkTypeProblem,
     mathematician: labels.linkTypeMathematician, history: labels.linkTypeHistory, reference: labels.linkTypeReference
@@ -2277,9 +2278,9 @@ export function MarkdownEditor({
               ))}
             </div>
             {linkSuggestions.length >= 20 && <small>{labels.linkRefineSearch}</small>}
-            {canLinkMissingConcept && <div className="markdown-link-menu-new">
-              <span>{labels.newConceptLink.replace("{target}", () => cleanLinkTarget)}</span>
-              <a href={`/concepts/new?title=${encodeURIComponent(cleanLinkTarget)}`} target="_blank" rel="noreferrer">{labels.createPage}</a>
+            {canLinkMissingPage && missingLink && <div className="markdown-link-menu-new">
+              <span>{(linkTargetType === "concept" ? labels.newConceptLink : labels.newLibraryLink).replace("{target}", () => cleanLinkTarget)}</span>
+              <a href={missingLink.createHref} target="_blank" rel="noreferrer">{labels.createPage}</a>
             </div>}
           </>}
           <details className="markdown-link-menu-text">

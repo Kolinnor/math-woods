@@ -82,3 +82,30 @@ test('PostgreSQL global search respects access, translations, accents, publicati
     rateLimited=true;assert.equal((await run('euclide')).status,429);
   } finally { await db.close(); }
 });
+
+test('future library links preserve titles, custom labels and destinations when reopened', async () => {
+  for (const type of ['mathematician', 'history', 'reference']) {
+    const title = 'Éléments (livre I) & suites';
+    const link = links.missingEditorLink(type, title, 'ce texte $x$');
+    assert.ok(link);
+    const parsed = links.parseEditorLink(link.markup);
+    assert.equal(parsed.targetType, type);
+    assert.equal(parsed.target, 'elements-livre-i-suites');
+    assert.equal(parsed.missingTitle, title);
+    assert.equal(parsed.label, 'ce texte $x$');
+    assert.equal(new URL(link.createHref, 'https://mathwoods.test').searchParams.get('title'), title);
+    assert.equal(links.editorLinkMarkup({targetType: type, slug: parsed.target, title, missingTitle: parsed.missingTitle}, parsed.label), link.markup);
+    const html = await renderInlineMarkdown(link.markup);
+    assert.ok(html.includes('missingTitle='), html);
+    assert.ok(html.includes('%28livre%20I%29'), html);
+  }
+  assert.equal(links.missingEditorLink('concept', 'Éléments', 'les éléments').markup, '[[Éléments|les éléments]]');
+  for (const type of ['all', 'problem', 'invalid']) assert.equal(links.missingEditorLink(type, 'Absent', ''), null);
+  assert.equal(links.missingEditorLink('reference', 'new', ''), null);
+  assert.equal(links.missingEditorLink('reference', 'export', ''), null);
+  assert.equal(links.missingEditorLink('history', '!!!', ''), null);
+  assert.equal(links.missingLibraryTitle('elements', 'Autre titre'), null);
+  assert.equal(links.missingLibraryTitle('elements', ['Éléments']), null);
+  assert.equal(links.parseEditorLink('[x](/library/history/absent?missingTitle=Autre)'), null);
+  assert.equal(links.parseEditorLink('[x](/problems/absent?missingTitle=Absent)'), null);
+});

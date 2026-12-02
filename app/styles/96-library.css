@@ -43,7 +43,7 @@
 .library-root .library-home .forest-page-hero h1 { font-size: clamp(2.4rem, 5vw, 3.6rem); }
 .library-root .library-home .forest-page-hero-description { font-size: 16px; }
 
-.library-root .forest-page-hero > img { object-position: 60% 72%; }
+.library-root .forest-page-hero > img { object-position: 60% 64%; }
 
 /* Compact hero and title strip of entries and editors, as on concept pages. */
 .library-root .forest-page-hero-compact { height: 150px; min-height: 150px; }

@@ -1530,6 +1530,7 @@ export const en = {
     problemTargetPlaceholder: "Existing problem",
     searchingConcepts: "Searching concepts...",
     searchingProblems: "Searching problems...",
+    newLibraryLink: "This entry does not exist yet: “{target}”",
     newConceptLink: 'This concept does not exist yet: "{target}"',
     createPage: "Create page",
     noMatchingProblems: "No matching problems.",

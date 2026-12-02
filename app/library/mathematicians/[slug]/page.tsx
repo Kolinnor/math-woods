@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { LibraryMissingEntry } from "@/components/library/LibraryMissingEntry";
 import { notFound } from "next/navigation";
 import { Clock3, UsersRound } from "lucide-react";
 import { ContentLanguageFallback } from "@/components/ContentLanguageFallback";
@@ -24,7 +25,7 @@ import { isMathematicianStub, mathematicianPeriod, mathematiciansReturnHref } fr
 import { canEditLibraryMathematician, canViewLibraryMathematician } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
-type PageProps = { params: Promise<{ slug: string }>; searchParams?: Promise<{ lang?: string; returnTo?: string }> };
+type PageProps = { params: Promise<{ slug: string }>; searchParams?: Promise<{ lang?: string; returnTo?: string; missingTitle?: string }> };
 
 export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
   const user = await requireModerator();
@@ -69,8 +70,9 @@ export default async function LibraryMathematicianPage({ params, searchParams }:
       }
     })
   ]);
-  if (!entry || !canViewLibraryMathematician(user, entry)) notFound();
   const query = await searchParams;
+  if (!entry) return <LibraryMissingEntry type="mathematician" slug={slug} title={query?.missingTitle} locale={locale} />;
+  if (!canViewLibraryMathematician(user, entry)) notFound();
   const contentLanguage = query?.lang === "fr" || query?.lang === "en" ? query.lang : locale;
   const translation = localizedTranslation(entry.translations, contentLanguage);
   const returnTo = mathematiciansReturnHref(query?.returnTo);
