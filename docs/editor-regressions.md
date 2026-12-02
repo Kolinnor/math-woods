@@ -8,6 +8,13 @@ The goal is not ceremony. The goal is to stop a new fix from quietly undoing an 
 
 Entries are ordered newest first; add new dated entries above the older ones.
 
+## 2026-12-02 - Link menu restricted to concepts in the notation glossary
+
+`MarkdownEditor` accepts an optional `linkTypes` prop. With a single type (the
+glossary meanings use `["concept"]`), the right-click link menu opens on that type,
+hides "All" and the other destinations, and reopening the menu resets to that type
+rather than to "All". Without the prop, the menu keeps every accessible destination.
+
 ## 2026-11-16 - Problem publication warnings preserve the whole form
 
 The concept-link reminder and mandatory classification checks must compose with

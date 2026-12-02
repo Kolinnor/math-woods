@@ -33,6 +33,7 @@ import "./styles/93-daily-problem-history.css";
 import "./styles/94-particle-burst.css";
 import "./styles/95-content-links.css";
 import "./styles/96-library.css";
+import "./styles/97-glossary.css";
 import { AchievementToast } from "@/components/AchievementToast";
 import { CitationDraftReceipt } from "@/components/CitationDraftReceipt";
 import { AutoClosingDetails } from "@/components/AutoClosingDetails";
@@ -43,6 +44,7 @@ import { GuestProgressPrompt } from "@/components/GuestProgressPrompt";
 import { LanguageSelector } from "@/components/LanguageSelector";
 import { MathWoodsTourOverlay } from "@/components/MathWoodsTourOverlay";
 import { MarkdownEditorLabelsProvider } from "@/components/markdown/MarkdownEditorLabelsContext";
+import { canViewGlossary } from "@/lib/glossary-db";
 import { NavigationFeedback } from "@/components/NavigationFeedback";
 import { NotificationsMenu } from "@/components/NotificationsMenu";
 import { SignInLink } from "@/components/SignInLink";
@@ -282,6 +284,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                   <div className="nav-menu-divider nav-menu-primary-divider" />
                   <Link href={"/announcements" as Route}>{t.nav.announcements}</Link>
                   <Link href="/recent-changes">{t.nav.recentChanges}</Link>
+                  {canViewGlossary(user) && <Link href={"/glossary" as Route}>{t.nav.glossary}</Link>}
                   <Link href={"/contributing/tasks" as Route}>{t.nav.contributionTasks}</Link>
                   {user && canUseAdminTools(user) && <Link href="/contributing">{t.nav.contributing}</Link>}
                   <Link href="/about">{t.nav.about}</Link>

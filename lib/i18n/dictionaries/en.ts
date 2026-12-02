@@ -49,6 +49,7 @@ export const en = {
     moreTitle: "More",
     announcements: "Announcements",
     recentChanges: "Recent changes",
+    glossary: "Notation glossary",
     contributing: "Requests",
     contributionTasks: "Contribute",
     suggestions: "Suggestions",

@@ -25,6 +25,8 @@ import { ParticleBurstZone } from "@/components/ParticleBurstZone";
 import { ProblemChallengeLauncher } from "@/components/ProblemChallengeLauncher";
 import { ProblemContestNotice } from "@/components/ProblemContestNotice";
 import { ProblemHints } from "@/components/ProblemHints";
+import { ProblemGlossary } from "@/components/ProblemGlossary";
+import { canViewGlossary } from "@/lib/glossary-db";
 import { ProblemLikePromptDialog } from "@/components/ProblemLikePromptDialog";
 import { ProblemReactions } from "@/components/ProblemReactions";
 import { ProblemRecommendationExposure } from "@/components/ProblemRecommendationExposure";
@@ -1263,6 +1265,7 @@ export default async function ProblemPage({
 
         <section className="problem-statement reading-surface" data-tour-target="statement">
           <MarkdownBlock html={problemBodyHtml} />
+          {canViewGlossary(user) && <ProblemGlossary markdown={problem.bodyMarkdown} locale={interfaceLocale} />}
         </section>
         <section
           className={`problem-primary-actions${isConjecture ? " conjecture" : ""}`}
