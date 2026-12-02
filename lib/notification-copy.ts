@@ -1,3 +1,4 @@
+import { problemLikeNotificationCopy } from "./problem-like-notification-copy.ts";
 import { NotificationType } from "@prisma/client";
 import { forumNotificationCopy } from "./forum-policy.ts";
 import { siteImprovementReminderCopy } from "./site-improvement-reminder-copy.ts";
@@ -267,6 +268,8 @@ function localizeFrenchNotification(notification: LocalizableNotification): Loca
   const problemTitle = firstQuoted(notification.body);
 
   switch (notification.type) {
+    case NotificationType.PROBLEM_LIKED:
+      return problemLikeNotificationCopy(Number(notification.title), notification.body, actorName(notification), "fr");
     case NotificationType.FORUM_REPLIED:
       return forumNotificationCopy(Math.max(1, Number.parseInt(notification.title, 10) || 1), notification.body, "fr");
     case NotificationType.PROBLEM_ATTEMPTED: {
@@ -661,6 +664,9 @@ export function localizeNotification(
   locale: InterfaceLocale,
   context: NotificationLocalizationContext = {}
 ) {
+  if (notification.type === NotificationType.PROBLEM_LIKED) {
+    return problemLikeNotificationCopy(Number(notification.title), notification.body, actorName(notification), locale);
+  }
   if (notification.type === NotificationType.FORUM_REPLIED) {
     return forumNotificationCopy(Math.max(1, Number.parseInt(notification.title, 10) || 1), notification.body, locale);
   }

@@ -1,5 +1,7 @@
 "use server";
 
+import { toggleProblemFavoriteWithNotification } from "@/lib/problem-favorite-notifications";
+
 import { assertProblemClassification, ProblemClassificationError } from "@/lib/problem-create-validation";
 export type { ProblemCreateMissingField } from "@/lib/problem-create-validation";
 import type { ProblemCreateMissingField } from "@/lib/problem-create-validation";
@@ -2882,43 +2884,16 @@ export async function deleteVerificationMessageAction(messageId: number, problem
 export async function toggleProblemFavoriteAction(problemId: number, problemSlug: string) {
   const user = await requireVerifiedUser();
   await assertRateLimit(`favorite:${user.id}`, 60, 60_000);
-  const problem = await prisma.problem.findUnique({
-    where: { id: problemId },
-    select: { authorId: true, translationGroupId: true }
-  });
-
-  if (!problem || problem.authorId === user.id) {
+  const translations = await toggleProblemFavoriteWithNotification(prisma, user.id, problemId);
+  if (!translations.length) {
     revalidatePath(`/problems/${problemSlug}`);
     return;
   }
 
-  const translations = await prisma.problem.findMany({
-    where: { translationGroupId: problem.translationGroupId },
-    select: { id: true, slug: true }
-  });
-  const translationIds = translations.map((translation) => translation.id);
-  const existing = await prisma.problemFavorite.findFirst({
-    where: { userId: user.id, problemId: { in: translationIds } },
-    select: { problemId: true }
-  });
-
-  if (existing) {
-    await prisma.problemFavorite.deleteMany({
-      where: { userId: user.id, problemId: { in: translationIds } }
-    });
-  } else {
-    await prisma.problemFavorite.createMany({
-      data: translationIds.map((translationProblemId) => ({
-        userId: user.id,
-        problemId: translationProblemId
-      })),
-      skipDuplicates: true
-    });
-  }
-
   for (const translation of translations) revalidatePath(`/problems/${translation.slug}`);
   revalidatePath("/problems");
-  revalidatePath("/");
+  revalidatePath("/", "layout");
+  revalidatePath("/notifications");
   revalidatePath("/tips");
   revalidatePath("/users");
   revalidatePath(`/profile/${user.profileSlug}`);

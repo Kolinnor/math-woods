@@ -14,6 +14,7 @@ import { assertRateLimit } from "@/lib/rate-limit";
 import { canAccessForum } from "@/lib/forum-policy";
 
 const configurableNotificationTypes = [
+  NotificationType.PROBLEM_LIKED,
   NotificationType.FORUM_REPLIED,
   NotificationType.PROBLEM_ATTEMPTED,
   NotificationType.PROBLEM_SOLVED,

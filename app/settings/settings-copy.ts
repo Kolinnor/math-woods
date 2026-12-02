@@ -1,4 +1,6 @@
 const frenchSettingsText: Record<string, string> = {
+  "Likes on your problems": "J’aime sur vos problèmes",
+  "When someone likes your problem, grouped by problem and day.": "Lorsqu’un membre aime votre problème, avec un regroupement par problème et par jour.",
   "Settings": "Paramètres",
   "Account": "Compte",
   "Appearance, account security, and active sessions for {name}.":

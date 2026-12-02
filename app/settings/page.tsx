@@ -76,6 +76,11 @@ const notificationOptions = [
     description: "When another user starts working on one of your problems."
   },
   {
+    type: NotificationType.PROBLEM_LIKED,
+    title: "Likes on your problems",
+    description: "When someone likes your problem, grouped by problem and day."
+  },
+  {
     type: NotificationType.PROBLEM_SOLVED,
     title: "Someone solved your problem",
     description: "When another user marks one of your problems as solved."
