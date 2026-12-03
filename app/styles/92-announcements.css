@@ -32,7 +32,8 @@
 }
 
 .home-dashboard .home-resume-button {
-  flex: 1 1 0;
+  flex: 0 1 auto;
+  max-width: min(36rem, 100%);
 }
 
 .home-member-hero-actions {
