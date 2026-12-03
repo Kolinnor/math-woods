@@ -61,6 +61,11 @@ function isDeletedUser(user: ManagedUser) {
 
 const notificationOptions = [
   {
+    type: NotificationType.FORUM_TOPIC_CREATED,
+    title: "New forum topics",
+    description: "A notification for each new topic, excluding your own."
+  },
+  {
     type: NotificationType.FORUM_REPLIED,
     title: "Replies in forum topics you follow",
     description: "New replies are grouped by topic. You can unfollow each topic from its page."
@@ -831,7 +836,7 @@ export default async function SettingsPage({
           <form action={updateNotificationPreferencesAction} className="grid gap-3">
             {notificationOptions.filter(option => option.type !== NotificationType.SITE_IMPROVEMENT_REMINDER
               || (canUseOwnerTools(user) && user.username.toLowerCase() === "ancient-tree"))
-              .filter(option => option.type !== NotificationType.FORUM_REPLIED || canAccessForum(user)).map((option) => {
+              .filter(option => (option.type !== NotificationType.FORUM_REPLIED && option.type !== NotificationType.FORUM_TOPIC_CREATED) || canAccessForum(user)).map((option) => {
               const enabled = notificationPreferenceMap.get(option.type)
                 ?? notificationPreferenceDefault(option.type, user.role);
 

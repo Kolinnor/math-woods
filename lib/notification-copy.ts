@@ -270,6 +270,8 @@ function localizeFrenchNotification(notification: LocalizableNotification): Loca
   switch (notification.type) {
     case NotificationType.PROBLEM_LIKED:
       return problemLikeNotificationCopy(Number(notification.title), notification.body, actorName(notification), "fr");
+    case NotificationType.FORUM_TOPIC_CREATED:
+      return { title: "Nouveau sujet sur le forum", body: notification.body };
     case NotificationType.FORUM_REPLIED:
       return forumNotificationCopy(Math.max(1, Number.parseInt(notification.title, 10) || 1), notification.body, "fr");
     case NotificationType.PROBLEM_ATTEMPTED: {
@@ -666,6 +668,9 @@ export function localizeNotification(
 ) {
   if (notification.type === NotificationType.PROBLEM_LIKED) {
     return problemLikeNotificationCopy(Number(notification.title), notification.body, actorName(notification), locale);
+  }
+  if (notification.type === NotificationType.FORUM_TOPIC_CREATED) {
+    return { title: locale === "fr" ? "Nouveau sujet sur le forum" : "New forum topic", body: notification.body };
   }
   if (notification.type === NotificationType.FORUM_REPLIED) {
     return forumNotificationCopy(Math.max(1, Number.parseInt(notification.title, 10) || 1), notification.body, locale);

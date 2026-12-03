@@ -1,6 +1,5 @@
 export const forumCopy = {
   fr: {
-    intro: "Un lieu pour poser des questions, partager des idées et construire Math Woods ensemble.",
     restricted: "Pour l'instant, cette fonctionnalité est réservée aux utilisateurs de confiance.",
     categories: { MATH: "Mathématiques", SITE: "Construire Math Woods", COMMUNITY: "Vie de la communauté" },
     categoryDescriptions: { MATH: "Questions, intuitions, lectures et pédagogie.", SITE: "Suggestions, bugs, conventions et contributions.", COMMUNITY: "Présentations, projets communs et concours." },
@@ -25,7 +24,6 @@ export const forumCopy = {
     saved: "Enregistré.", historyPrivate: "L’historique est consultable par l’auteur et les administrateurs.",
   },
   en: {
-    intro: "A place to ask questions, share ideas and build Math Woods together.",
     restricted: "For now, this feature is restricted to trusted users.",
     categories: { MATH: "Mathematics", SITE: "Building Math Woods", COMMUNITY: "Community life" },
     categoryDescriptions: { MATH: "Questions, intuition, reading and teaching.", SITE: "Suggestions, bugs, conventions and contributions.", COMMUNITY: "Introductions, shared projects and contests." },

@@ -1,4 +1,40 @@
 /* Home hero announcements button, unread badge, and announcement list. */
+/* Keep the greeting and actions below navigation, even with a long title. */
+.home-dashboard .home-hero-member {
+  height: auto;
+}
+
+.home-dashboard .home-hero-member .home-member-hero-copy {
+  align-items: stretch;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding-top: calc(var(--mw-header-height) + 12px);
+}
+
+.home-dashboard .home-member-hero-copy h1 {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.home-dashboard .home-member-hero-actions {
+  flex-wrap: nowrap;
+  width: 100%;
+}
+
+.home-dashboard .home-member-hero-copy .home-button {
+  border: 2px solid transparent;
+  line-height: 1.4;
+  min-height: 44px;
+  padding: 8px 16px;
+}
+
+.home-dashboard .home-resume-button {
+  flex: 1 1 0;
+}
+
 .home-member-hero-actions {
   align-items: center;
   display: flex;
@@ -137,33 +173,23 @@
   top: 0.6rem;
 }
 
-@media (min-width: 901px) {
+@media (max-width: 900px) {
   .home-dashboard .home-member-hero-actions {
-    justify-self: end;
-    max-width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .home-dashboard .home-resume-button {
+    flex-basis: 100%;
   }
 }
 
-@media (min-width: 641px) and (max-width: 900px) {
-  .home-dashboard .home-member-hero-actions {
-    justify-self: start;
-    width: min(680px, 100%);
+@media (max-width: 760px) {
+  .home-dashboard .home-hero-member .home-member-hero-copy {
+    gap: 12px;
+    padding-top: 5rem;
   }
 }
 
-@media (max-width: 640px) {
-  .home-dashboard .home-hero-member {
-    height: auto;
-  }
-
-  .home-dashboard .home-member-hero-copy {
-    gap: 0.5rem;
-  }
-
-  .home-dashboard .home-member-hero-actions {
-    width: 100%;
-  }
-}
 .announcement-poll {
   margin-top: 1rem;
   padding: 1rem;

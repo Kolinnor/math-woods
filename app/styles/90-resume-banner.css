@@ -19,34 +19,3 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-@media (min-width: 901px) {
-  .home-dashboard .home-member-hero-copy {
-    display: grid;
-    gap: clamp(20px, 3vw, 42px);
-    grid-template-columns: max-content minmax(0, 1fr);
-  }
-
-  .home-dashboard .home-member-hero-copy h1 {
-    min-width: max-content;
-    white-space: nowrap;
-  }
-
-  .home-dashboard .home-resume-button {
-    flex: 1 1 auto;
-    width: auto;
-  }
-}
-
-@media (min-width: 641px) and (max-width: 900px) {
-  .home-dashboard .home-member-hero-copy {
-    display: grid;
-    gap: 14px;
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .home-dashboard .home-resume-button {
-    flex: 1 1 auto;
-    width: auto;
-  }
-}

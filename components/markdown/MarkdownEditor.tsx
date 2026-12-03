@@ -3,7 +3,7 @@
 import { history, historyKeymap } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
 import { codeFolding, foldEffect, foldedRanges, syntaxTree, unfoldEffect } from "@codemirror/language";
-import { Compartment, EditorState, Prec, StateEffect, StateField, Transaction } from "@codemirror/state";
+import { Compartment, EditorState, Facet, Prec, StateEffect, StateField, Transaction } from "@codemirror/state";
 import {
   Decoration,
   type DecorationSet,
@@ -532,6 +532,11 @@ class WikiLinkWidget extends WidgetType {
   }
 }
 
+type ImageClipboardLabels = { copy: string; copied: string; failed: string };
+const imageClipboardLabels = Facet.define<ImageClipboardLabels, ImageClipboardLabels>({
+  combine: values => values[0] ?? { copy: "Copy image", copied: "Image copied", failed: "Could not copy image" }
+});
+
 class MarkdownImageWidget extends WidgetType {
   constructor(
     readonly alt: string,
@@ -676,18 +681,35 @@ class MarkdownImageWidget extends WidgetType {
 
     const copyButton = document.createElement("button");
     copyButton.type = "button";
-    appendToolbarIcon(copyButton, "copy", "Copy image URL");
+    const copyLabels = view.state.facet(imageClipboardLabels);
+    appendToolbarIcon(copyButton, "copy", copyLabels.copy);
+    const copyStatus = document.createElement("span");
+    copyStatus.className = "text-xs";
+    copyStatus.setAttribute("role", "status");
     copyButton.addEventListener("mousedown", (event) => {
       event.preventDefault();
       event.stopPropagation();
     });
-    copyButton.addEventListener("click", (event) => {
+    copyButton.addEventListener("click", async (event) => {
       event.preventDefault();
       event.stopPropagation();
-      void navigator.clipboard?.writeText(this.src);
+      // Copy the authored image, including its caption, width, border and title.
+      // Pasting this ordinary Markdown reuses the image without another upload.
+      const source = view.state.doc.sliceString(this.from, this.to);
       view.focus();
+      copyButton.disabled = true;
+      copyStatus.textContent = "";
+      try {
+        if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
+        await navigator.clipboard.writeText(source);
+        copyStatus.textContent = copyLabels.copied;
+      } catch {
+        copyStatus.textContent = copyLabels.failed;
+      } finally {
+        copyButton.disabled = false;
+      }
     });
-    toolbar.appendChild(copyButton);
+    toolbar.append(copyButton, copyStatus);
 
     const editButton = document.createElement("button");
     editButton.type = "button";
@@ -1599,6 +1621,7 @@ export function MarkdownEditor({
             ])
           ),
           previewFocusField,
+          imageClipboardLabels.of({ copy: labels.copyImage, copied: labels.imageCopied, failed: labels.imageCopyFailed }),
           suppressLatexPreviewAfterLineJoin,
           liveMarkdownPreviewExtension(!titleMode),
           previewFocusEvents,
@@ -1719,7 +1742,7 @@ export function MarkdownEditor({
       view.destroy();
       viewRef.current = null;
     };
-  }, [confirmDraftSave, draftKey, imageUploadEnabled, initialValue, localDrafts, minHeight, name, showLineNumbers, sourceUpdatedAt]);
+  }, [confirmDraftSave, draftKey, imageUploadEnabled, initialValue, labels.copyImage, labels.imageCopied, labels.imageCopyFailed, localDrafts, minHeight, name, showLineNumbers, sourceUpdatedAt]);
 
   useEffect(() => {
     if (!linkMenu) return;

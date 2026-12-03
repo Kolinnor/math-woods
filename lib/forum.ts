@@ -2,7 +2,7 @@ import { NotificationType, Prisma, Role } from "@prisma/client";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { canAccessForum, FORUM_PAGE_SIZE, forumPath, forumSearchText } from "./forum-policy";
+import { canAccessForum, FORUM_ROLES, FORUM_PAGE_SIZE, forumPath, forumSearchText } from "./forum-policy";
 
 export const forumUserSelect = { id: true, username: true, profileSlug: true, displayName: true, avatarUrl: true, avatarBackground: true } as const;
 
@@ -35,14 +35,37 @@ export async function findForumTopics(userId: number, options: { query: string; 
   return { topics, hasNext: ids.length > FORUM_PAGE_SIZE };
 }
 
+// Only called for a newly inserted topic, in the same transaction as its first post.
+export async function notifyNewForumTopic(tx: Prisma.TransactionClient, topic: { id: number; title: string }, authorId: number) {
+  const type = NotificationType.FORUM_TOPIC_CREATED;
+  const recipients = await tx.user.findMany({
+    where: {
+      id: { not: authorId }, deletedAt: null, role: { in: [...FORUM_ROLES] },
+      notificationPreferences: { none: { type, enabled: false } }
+    },
+    select: { id: true }
+  });
+  if (!recipients.length) return;
+  await tx.notification.createMany({
+    data: recipients.map(user => ({ userId: user.id, type, actorId: authorId,
+      aggregationKey: `forum:${topic.id}`, title: "New forum topic", body: topic.title, href: forumPath(topic.id) })),
+    skipDuplicates: true
+  });
+}
+
 // Called under the topic's transaction lock, also used by follow/read/moderation actions.
 export async function refreshForumNotifications(tx: Prisma.TransactionClient, topicId: number, actorId?: number) {
   const topic = await tx.forumTopic.findUniqueOrThrow({ where: { id: topicId } });
   const aggregationKey = `forum:${topicId}`;
   if (topic.hiddenAt) {
-    await tx.notification.deleteMany({ where: { type: NotificationType.FORUM_REPLIED, aggregationKey } });
+    await tx.notification.deleteMany({ where: { type: { in: [NotificationType.FORUM_REPLIED, NotificationType.FORUM_TOPIC_CREATED] }, aggregationKey } });
     return;
   }
+  // Keep the title current without creating or resurfacing a notification.
+  await tx.notification.updateMany({
+    where: { type: NotificationType.FORUM_TOPIC_CREATED, aggregationKey, body: { not: topic.title } },
+    data: { body: topic.title }
+  });
   const followers = await tx.forumMembership.findMany({
     where: { topicId, following: true, user: { deletedAt: null, role: { in: [Role.MODERATOR, Role.ADMIN, Role.OWNER] } } },
     include: { user: { select: { notificationPreferences: { where: { type: NotificationType.FORUM_REPLIED }, select: { enabled: true } } } } }

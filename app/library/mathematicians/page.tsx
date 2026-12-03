@@ -8,7 +8,6 @@ import { LibraryCatalogueForm } from "@/components/library/LibraryCatalogueForm"
 import { ProblemSortControl } from "@/components/ProblemSortControl";
 import { FieldHelp } from "@/components/FieldHelp";
 import { PortraitSource } from "@/components/library/PortraitSource";
-import { LibraryEraStrip } from "@/components/library/LibraryEraStrip";
 import { LibraryPersonPortrait } from "@/components/library/LibraryPersonPortrait";
 import { LibraryEmptyState } from "@/components/library/LibraryEmptyState";
 import { LibraryPagination } from "@/components/library/LibraryPagination";
@@ -20,10 +19,10 @@ import { prisma } from "@/lib/db";
 import { getInterfaceLocale } from "@/lib/i18n/server";
 import { libraryPage } from "@/lib/library";
 import { libraryCopy } from "@/lib/library-copy";
-import { libraryEraBySlug, libraryEraOfPeriod, libraryEraStyle } from "@/lib/library-display";
+import { libraryEraOfPeriod, libraryEraStyle } from "@/lib/library-display";
 import { getLibraryEras, libraryEraPresets } from "@/lib/library-eras";
 import { visibleLibraryEntryWhere } from "@/lib/library-queries";
-import { canUseAdminTools, hasTrustedPrivileges, isVerifiedContributor } from "@/lib/permissions";
+import { hasTrustedPrivileges, isVerifiedContributor } from "@/lib/permissions";
 import { MIN_HISTORY_YEAR, browserValue, filterMathematicians, mathematiciansHref, parseMathematicianFilters, type BrowserQuery } from "@/lib/mathematician-browser";
 
 export const dynamic = "force-dynamic";
@@ -45,15 +44,6 @@ export default async function LibraryMathematiciansPage({ searchParams }: { sear
     translations: { select: { language: true, displayName: true, sortName: true, teaser: true, biographyHtml: true, contributionsHtml: true } }
   } });
   const matches = filterMathematicians(people, filters, locale, currentYear);
-  // Number of people in each era with the other filters applied, for the era strip.
-  const eraCounts: Record<string, number> = {};
-  const allEraMatches = filterMathematicians(people, { ...filters, era: "", period: null }, locale, currentYear);
-  for (const { period } of allEraMatches) {
-    if (!period) continue;
-    for (const preset of presets) if (period.from <= preset.to && period.to >= preset.from) {
-      eraCounts[preset.value] = (eraCounts[preset.value] ?? 0) + 1;
-    }
-  }
   const pagination = libraryPage(browserValue(query.page), matches.length, PAGE_SIZE);
   const selected = matches.slice(pagination.skip, pagination.skip + pagination.take);
   const rows = await prisma.mathematician.findMany({ where: { AND: [where, { id: { in: selected.map(row => row.person.id) } }] }, include: { translations: true } });
@@ -91,10 +81,6 @@ export default async function LibraryMathematiciansPage({ searchParams }: { sear
         </LibraryCatalogueForm>
       </aside>
       <section className="library-catalogue-results" aria-label={copy.mathematicians}>
-        <LibraryEraStrip locale={locale} eras={eras} counts={eraCounts} totalCount={allEraMatches.length} active={libraryEraBySlug(eras, filters.era)?.slug ?? null} allActive={!filters.period}
-          label={fr ? "Époques" : "Eras"} allHref={mathematiciansHref({ ...activeQuery, era: undefined, from: undefined, to: undefined })}
-          hrefFor={era => mathematiciansHref({ ...activeQuery, era, from: undefined, to: undefined })}
-          manageHref={user && canUseAdminTools(user) ? "/library/eras" : undefined} />
         <div className="library-results-header"><p className="result-summary" role="status">{fr ? `${matches.length} fiche${matches.length === 1 ? "" : "s"}` : `${matches.length} ${matches.length === 1 ? "entry" : "entries"}`}</p>
           <ProblemSortControl value={filters.sort} defaultValue="alphabetical" options={sortOptions} label={fr ? "Trier :" : "Sort:"} ariaLabel={fr ? "Trier les mathématiciens" : "Sort mathematicians"} />
         </div>

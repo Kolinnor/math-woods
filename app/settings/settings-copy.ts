@@ -244,6 +244,8 @@ const frenchSettingsText: Record<string, string> = {
     "Lorsqu'une personne signale un problème potentiel dans votre solution ou que votre propre signalement est examiné.",
   "Daily site improvement reminder": "Rappel quotidien des améliorations du site",
   "At 6 pm Paris time, the number of unfinished site improvements.": "À 18 h, heure de Paris, le nombre d’améliorations du site restant à faire.",
+  "New forum topics": "Nouveaux sujets du forum",
+  "A notification for each new topic, excluding your own.": "Une notification pour chaque nouveau sujet, sauf les vôtres.",
   "Replies in forum topics you follow": "Réponses dans les sujets du forum suivis",
   "New replies are grouped by topic. You can unfollow each topic from its page.": "Les nouvelles réponses sont regroupées par sujet. Vous pouvez arrêter de suivre chaque sujet depuis sa page.",
   "New messages in discussions you follow": "Nouveaux messages dans les discussions suivies",

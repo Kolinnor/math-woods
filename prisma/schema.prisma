@@ -337,6 +337,7 @@ enum SiteImprovementCompletionReviewStatus {
 enum NotificationType {
   PROBLEM_LIKED
   FORUM_REPLIED
+  FORUM_TOPIC_CREATED
   PROBLEM_ATTEMPTED
   PROBLEM_SOLVED
   PROBLEM_EDITED

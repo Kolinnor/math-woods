@@ -19,8 +19,10 @@ test('forum beta access and moderation are separate permissions', () => {
 test('participating preserves opt-outs, and notification visibility follows current access', () => {
   for (const initial of [undefined, null, true]) assert.equal(forumFollowingAfterParticipation(initial), true);
   assert.equal(forumFollowingAfterParticipation(false), false);
-  assert.deepEqual(restrictedForumNotificationTypes({ role: 'USER' }), [NotificationType.FORUM_REPLIED]);
+  assert.deepEqual(restrictedForumNotificationTypes({ role: 'USER' }), [NotificationType.FORUM_REPLIED, NotificationType.FORUM_TOPIC_CREATED]);
   assert.deepEqual(restrictedForumNotificationTypes({ role: 'ADMIN' }), []);
+  assert.deepEqual(localizeNotification({ type: NotificationType.FORUM_TOPIC_CREATED, title: 'New forum topic', body: 'Un sujet' }, 'fr'), { title: 'Nouveau sujet sur le forum', body: 'Un sujet' });
+  assert.deepEqual(localizeNotification({ type: NotificationType.FORUM_TOPIC_CREATED, title: 'New forum topic', body: 'A topic' }, 'en'), { title: 'New forum topic', body: 'A topic' });
   assert.equal(localizeNotification({ type: NotificationType.FORUM_REPLIED, title: '3', body: 'Un sujet' }, 'fr').title, '3 nouvelles réponses sur le forum');
 });
 test('stable message links and search handle title changes, accents and ligatures', () => {

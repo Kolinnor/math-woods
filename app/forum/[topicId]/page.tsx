@@ -67,7 +67,7 @@ export default async function ForumTopicPage({ params, searchParams }: {
     <section id="reply" className="forum-reply-form">
       {topic.closedAt || topic.hiddenAt ? <p className="quality-banner">{copy.closedHint}</p> : <>
         {replyTarget && <p>{copy.replyTo} <Link href={forumPath(id, replyTarget.number) as never}>#{replyTarget.number}</Link> · <Link href={`/forum/${id}?page=${page}#reply` as never}>{copy.cancelReply}</Link></p>}
-        <ForumComposer key={`${topic.lastPostNumber}:${replyTarget?.id ?? 0}`} action={replyForumAction.bind(null, id)} locale={locale} userId={user.id}
+        <ForumComposer key={`${id}:${replyTarget?.id ?? 0}`} action={replyForumAction.bind(null, id)} locale={locale} userId={user.id}
           draftId={`reply:${id}:${replyTarget?.id ?? 0}`} parentId={replyTarget?.id} expanded={Boolean(replyTarget)} submitLabel={copy.reply} />
       </>}
     </section>

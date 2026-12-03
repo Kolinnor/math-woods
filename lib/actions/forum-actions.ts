@@ -7,7 +7,7 @@ import { renderMarkdown } from "@/lib/markdown";
 import { getInterfaceLocale } from "@/lib/i18n/server";
 import { assertRateLimit, isRateLimitError } from "@/lib/rate-limit";
 import { acquireTransactionLock } from "@/lib/transaction-lock";
-import { refreshForumNotifications, requireForumUser } from "@/lib/forum";
+import { notifyNewForumTopic, refreshForumNotifications, requireForumUser } from "@/lib/forum";
 import { forumCopy } from "@/lib/forum-copy";
 import { canEditForumPost, canModerateForum, FORUM_BODY_LIMIT, FORUM_CATEGORIES, FORUM_TITLE_LIMIT, forumFollowingAfterParticipation, forumId, forumPath, forumSearchText, type ForumCategory } from "@/lib/forum-policy";
 
@@ -74,6 +74,7 @@ export async function createForumTopicAction(_state: ForumActionState, data: For
         posts: { create: { number: 1, authorId: user.id, bodyMarkdown, bodyHtml, searchText: forumSearchText(bodyMarkdown), submissionKey: key } },
         memberships: { create: { userId: user.id, following: true, lastReadNumber: 1 } }
       } });
+      await notifyNewForumTopic(tx, topic, user.id);
       return topic.id;
     });
     return forumPath(topicId);
@@ -187,6 +188,10 @@ export async function markForumReadAction(topicId: number, number: number) {
   if (!forumId(number)) return;
   await inTopic(topicId, user, async (tx, topic) => {
     if (number > topic.lastPostNumber) return;
+    await tx.notification.updateMany({
+      where: { userId: user.id, type: NotificationType.FORUM_TOPIC_CREATED, aggregationKey: `forum:${topicId}`, readAt: null },
+      data: { readAt: new Date() }
+    });
     const where = { topicId_userId: { topicId, userId: user.id } };
     const member = await tx.forumMembership.findUnique({ where });
     if (member && member.lastReadNumber >= number) return;
