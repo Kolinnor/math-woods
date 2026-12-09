@@ -1030,6 +1030,10 @@ model LibraryReference {
   imageCredit        String?
   imageCreditUrl     String?
   imageLicense       String?
+  /// Ask for the precise link (e.g. the video) each time a problem or concept cites it.
+  askCitationLink    Boolean                       @default(false)
+  /// Target of the "Who is …?" link under its citations (e.g. a YouTube channel).
+  aboutUrl           String?
   dedupeKey          String                        @unique
   status             LibraryStatus                 @default(DRAFT)
   createdById        Int?
@@ -1113,6 +1117,10 @@ model LibraryReferenceTranslation {
   displayTitle        String?
   descriptionMarkdown String           @default("")
   descriptionHtml     String           @default("")
+  /// Citation messages; empty means the default wording.
+  citationLinkPrompt  String?
+  citationLinkLabel   String?
+  aboutLabel          String?
   createdAt           DateTime         @default(now())
   updatedAt           DateTime         @updatedAt
   reference           LibraryReference @relation(fields: [referenceId], references: [id], onDelete: Cascade)

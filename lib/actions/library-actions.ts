@@ -361,6 +361,15 @@ function referenceTitlesForSave(formData: FormData, entry?: {
   return { canonicalTitle, displayTitle };
 }
 
+// Citation messages of the edited language; empty keeps the default wording.
+function referenceCitationTexts(formData: FormData) {
+  return {
+    citationLinkPrompt: optionalBoundedText(formData.get("citationLinkPrompt"), CONTENT_LIMITS.mediumText, "Link request message"),
+    citationLinkLabel: optionalBoundedText(formData.get("citationLinkLabel"), CONTENT_LIMITS.shortText, "Text after “Click here”"),
+    aboutLabel: optionalBoundedText(formData.get("aboutLabel"), CONTENT_LIMITS.shortText, "“Who is” link text")
+  };
+}
+
 export async function createLibraryReferenceAction(formData: FormData) {
   const user = await requireModerator();
   if (!canCreateLibraryEntry(user)) throw new Error("You cannot create a library entry.");
@@ -385,6 +394,7 @@ export async function createLibraryReferenceAction(formData: FormData) {
   const language = formLanguage(formData);
   const descriptionMarkdown = boundedText(formData.get("descriptionMarkdown"), CONTENT_LIMITS.markdown, "Description");
   const descriptionHtml = await renderMarkdown(descriptionMarkdown);
+  const citationTexts = referenceCitationTexts(formData);
   const intent = saveIntent(formData);
   const slug = await uniqueSlug("libraryReference", canonicalTitle);
 
@@ -416,12 +426,14 @@ export async function createLibraryReferenceAction(formData: FormData) {
       imageCredit: optionalBoundedText(formData.get("imageCredit"), CONTENT_LIMITS.shortText, "Image credit"),
       imageCreditUrl: optionalHttpsUrl(formData.get("imageCreditUrl"), "Image credit URL"),
       imageLicense: optionalBoundedText(formData.get("imageLicense"), CONTENT_LIMITS.shortText, "Image license"),
+      askCitationLink: formData.get("askCitationLink") === "on",
+      aboutUrl: optionalHttpsUrl(formData.get("aboutUrl"), "“Who is” link"),
       dedupeKey,
       status: statusForSave(intent),
       submittedAt: intent === "submit" ? new Date() : null,
       publishedAt: intent === "submit" ? new Date() : null,
       createdById: user.id,
-      translations: { create: { language, displayTitle, descriptionMarkdown, descriptionHtml } }
+      translations: { create: { language, displayTitle, descriptionMarkdown, descriptionHtml, ...citationTexts } }
     }
   });
   });
@@ -459,6 +471,7 @@ export async function updateLibraryReferenceAction(id: number, formData: FormDat
   const previousTranslation = entry.translations.find(translation => translation.language === language);
   const presentationChanged = !previousTranslation || previousTranslation.descriptionMarkdown !== descriptionMarkdown;
   const descriptionHtml = await renderMarkdown(descriptionMarkdown);
+  const citationTexts = referenceCitationTexts(formData);
   await prisma.$transaction(async tx => {
     const beforeEdit = await libraryEditSnapshot(tx, "reference", id);
     const workId = await validateReferenceWork(tx, formData, referenceType, id);
@@ -489,6 +502,8 @@ export async function updateLibraryReferenceAction(id: number, formData: FormDat
       imageCredit: optionalBoundedText(formData.get("imageCredit"), CONTENT_LIMITS.shortText, "Image credit"),
       imageCreditUrl: optionalHttpsUrl(formData.get("imageCreditUrl"), "Image credit URL"),
       imageLicense: optionalBoundedText(formData.get("imageLicense"), CONTENT_LIMITS.shortText, "Image license"),
+      askCitationLink: formData.get("askCitationLink") === "on",
+      aboutUrl: optionalHttpsUrl(formData.get("aboutUrl"), "“Who is” link"),
       dedupeKey,
       status: statusForUpdate(entry.status, intent),
       publishedAt: statusForUpdate(entry.status, intent) === LibraryStatus.PUBLISHED ? entry.publishedAt ?? new Date() : undefined,
@@ -499,8 +514,8 @@ export async function updateLibraryReferenceAction(id: number, formData: FormDat
       translations: {
         upsert: {
           where: { referenceId_language: { referenceId: id, language } },
-          create: { language, displayTitle, descriptionMarkdown, descriptionHtml },
-          update: { displayTitle, descriptionMarkdown, descriptionHtml }
+          create: { language, displayTitle, descriptionMarkdown, descriptionHtml, ...citationTexts },
+          update: { displayTitle, descriptionMarkdown, descriptionHtml, ...citationTexts }
         }
       }
     }

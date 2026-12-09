@@ -14,6 +14,13 @@ export type ProblemCitation = {
 
 export const MAX_PROBLEM_CITATIONS = 20;
 
+// "Authors — Title" for a catalogue citation, without repeating a name when the
+// reference is the author's own channel or site (e.g. "Phil Caldero").
+export function catalogueCitationTitle(authors: string | null | undefined, title: string) {
+  const same = (value: string | null | undefined) => (value ?? "").normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase();
+  return authors?.trim() && same(authors) !== same(title) ? `${authors.trim()} — ${title}` : title;
+}
+
 export function citationUrl(value: unknown): string | null {
   if (value === null || value === undefined || value === "") return null;
   if (typeof value !== "string" || value.length > 2000) throw new Error("Invalid reference URL.");

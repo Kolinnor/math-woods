@@ -66,3 +66,40 @@ test('guard catches an image lost through reassignment even if the original entr
   after.libraryReference.find(r => r.id === 67).iconUrl = image.iconUrl;
   assertReferenceImagesPreserved(before, after);
 });
+
+const phil = { ...ref, canonicalTitle: 'Phil Caldero', url: 'https://www.youtube.com/@philcaldero8964', askCitationLink: true, aboutUrl: 'https://www.youtube.com/@philcaldero8964', translations: [] };
+
+test('a reference asking for its video: plain name, "Click here" only with a precise link, "Who is" to the channel', () => {
+  const withVideo = withCitationImages([{ ...citation, url: 'https://www.youtube.com/watch?v=iB34oGdCiuo' }], [{ reference: phil }], 'fr')[0];
+  assert.deepEqual(withVideo.presentation, {
+    plainTitle: true,
+    link: { url: 'https://www.youtube.com/watch?v=iB34oGdCiuo', label: 'pour voir la vidéo originale d’où est tiré le problème.' },
+    about: { url: 'https://www.youtube.com/@philcaldero8964', label: 'Qui est Phil Caldero ?' }
+  });
+  for (const url of [null, phil.url]) { // No link, or an older citation keeping the channel URL.
+    const result = withCitationImages([{ ...citation, url }], [{ reference: phil }], 'en')[0];
+    assert.equal(result.presentation.link, null);
+    assert.equal(result.presentation.about.label, 'Who is Phil Caldero?');
+  }
+  assert.equal('presentation' in parseProblemCitations([withVideo])[0], false, 'Presentation must not enter editable citation snapshots');
+});
+
+test('custom messages follow the reader language; other references are unchanged', () => {
+  const custom = { ...phil, translations: [{ language: 'fr', citationLinkLabel: 'pour voir la démonstration.', aboutLabel: 'Découvrir la chaîne' }] };
+  const fr = withCitationImages([{ ...citation, url: 'https://youtu.be/x' }], [{ reference: custom }], 'fr')[0].presentation;
+  assert.equal(fr.link.label, 'pour voir la démonstration.');
+  assert.equal(fr.about.label, 'Découvrir la chaîne');
+  assert.equal(withCitationImages([{ ...citation, url: 'https://youtu.be/x' }], [{ reference: custom }], 'en')[0].presentation.about.label, 'Who is Phil Caldero?');
+  assert.equal(withCitationImages([citation], [{ reference: ref }])[0].presentation, undefined);
+  const aboutOnly = withCitationImages([{ ...citation, url: 'https://example.org/book' }], [{ reference: { ...ref, aboutUrl: 'https://example.org/author' } }])[0].presentation;
+  assert.equal(aboutOnly.plainTitle, false);
+  assert.equal(aboutOnly.link, null);
+});
+
+test('default wording', async () => {
+  const { citationLinkPromptText, citationLinkLabelText, aboutLabelText } = await import('../lib/reference-citation-presentation.ts');
+  assert.match(citationLinkPromptText('fr', 'Phil Caldero'), /vidéo de Phil Caldero/);
+  assert.equal(citationLinkPromptText('fr', 'X', { citationLinkPrompt: '  ' }), citationLinkPromptText('fr', 'X'));
+  assert.equal(citationLinkLabelText('en'), 'to watch the original video this problem comes from.');
+  assert.equal(aboutLabelText('fr', 'Phil Caldero', { aboutLabel: 'Sa chaîne' }), 'Sa chaîne');
+});

@@ -1,5 +1,6 @@
 import { LibraryReferenceRole, LibraryStatus, type Prisma } from "@prisma/client";
 import { CONTENT_LIMITS, optionalBoundedText } from "@/lib/content-limits";
+import { catalogueCitationTitle } from "./problem-citations.ts";
 
 type DbClient = Prisma.TransactionClient;
 
@@ -47,6 +48,6 @@ export async function syncConceptLibraryReferences(tx: DbClient, conceptId: numb
   const records = await tx.libraryReference.findMany({ where: { id: { in: links.map(link => link.referenceId) } } });
   if (links.length) await tx.conceptLibraryReference.createMany({ data: links.map(({ isPrimary: _isPrimary, ...link }, position) => {
     const record = records.find(r => r.id === link.referenceId)!;
-    return { conceptId, ...link, position, text: [record.authors, record.canonicalTitle].filter(Boolean).join(" — "), url: record.url };
+    return { conceptId, ...link, position, text: catalogueCitationTitle(record.authors, record.canonicalTitle), url: record.url };
   }) });
 }
