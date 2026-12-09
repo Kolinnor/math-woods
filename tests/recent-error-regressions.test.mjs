@@ -203,6 +203,8 @@ test('solution edits persist the optional reason atomically, skip no-ops and ret
   let inTransaction = false;
   db.$transaction = async callback => { inTransaction = true; try { return await callback(db); } finally { inTransaction = false; } };
   const actions = load('lib/actions/proof-actions.ts', {
+    '@/lib/content-edit-notifications': { notifyContentEdit: async () => { assert.equal(inTransaction, true); } },
+    '@/lib/user-display': { displayNameForUser: () => 'Editor' },
     '@/lib/db': { prisma: db }, '@/lib/markdown': { renderMarkdown: async text => text },
     '@/lib/internal-links': { syncInternalLinks: async (...args) => { assert.equal(inTransaction, true); links.push(args); } },
     '@/lib/translation-routing': { contentLanguageViewHref: () => '/problems/test' },

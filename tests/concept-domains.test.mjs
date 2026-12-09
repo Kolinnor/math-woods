@@ -1,3 +1,4 @@
+import * as editNotificationCopy from '../lib/content-edit-notification-copy.ts';
 import * as conceptDomains from "../lib/concept-domains.ts";
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -52,6 +53,7 @@ function actionFixture(initialDomains = ["algebra"], withSibling = false) {
   };
   db.$transaction = callback => callback(db);
   const modules = {
+    '@/lib/content-edit-notification-copy': editNotificationCopy,
     '@prisma/client': require('@prisma/client'),
     'next/navigation': { redirect: href => { throw new Error(`REDIRECT:${href}`); } }, 'next/cache': { revalidatePath: () => {} },
     '@/lib/concept-domains': conceptDomains,

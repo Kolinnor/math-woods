@@ -1,4 +1,9 @@
 const frenchSettingsText: Record<string, string> = {
+  "Edits to your solutions": "Modifications de vos solutions",
+  "When someone else edits one of your solutions.": "Lorsqu’un tiers modifie l’une de vos solutions.",
+  "Edits to library pages": "Modifications des fiches de la bibliothèque",
+  "When someone else edits a page you created. The owner receives edits to all library pages.": "Lorsqu’un tiers modifie une fiche que vous avez créée. Le propriétaire reçoit les modifications de toutes les fiches.",
+  "For concept creators and the owner: changes to concepts, their history and proofs.": "Pour les créateurs de concepts et le propriétaire : modifications des concepts, de leur histoire et de leurs preuves.",
   "Likes on your problems": "J’aime sur vos problèmes",
   "When someone likes your problem, grouped by problem and day.": "Lorsqu’un membre aime votre problème, avec un regroupement par problème et par jour.",
   "Settings": "Paramètres",

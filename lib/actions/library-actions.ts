@@ -1,4 +1,6 @@
 "use server";
+import { libraryEditSnapshot, notifyLibraryEdit } from "@/lib/content-edit-notifications";
+import { displayNameForUser } from "@/lib/user-display";
 import { submittedPortraitCrop } from "@/lib/portrait";
 import { submittedMathematicianRelated } from "@/lib/mathematician-related";
 import { syncMathematicianRelated } from "@/lib/mathematician-related-db";
@@ -253,6 +255,7 @@ export async function updateMathematicianAction(id: number, formData: FormData) 
   const preserveStatus = [LibraryStatus.PUBLISHED, LibraryStatus.PENDING_REVIEW, LibraryStatus.ARCHIVED].some(status => status === entry.status);
 
   await prisma.$transaction(async (tx) => {
+    const beforeEdit = await libraryEditSnapshot(tx, "mathematician", id);
     await tx.mathematician.update({
       where: { id, updatedAt: baseUpdatedAt },
       data: {
@@ -310,7 +313,13 @@ export async function updateMathematicianAction(id: number, formData: FormData) 
       const translation = await tx.mathematicianTranslation.findUniqueOrThrow({ where: { mathematicianId_language: { mathematicianId: id, language } } });
       await syncMathematicianRelated(tx, translation.id, relatedItems);
     }
+    await notifyLibraryEdit(tx, beforeEdit, {
+      kind: "mathematician", id, actorId: user.id, actorName: displayNameForUser(user),
+      creatorId: entry.createdById, contentTitle: displayName,
+      href: `/library/mathematicians/${entry.slug}?lang=${language}`
+    });
   });
+  revalidatePath("/", "layout");
   revalidateLibrary("mathematician", entry.slug);
   redirect(`/library/mathematicians/${entry.slug}?lang=${language}`);
 }
@@ -451,6 +460,7 @@ export async function updateLibraryReferenceAction(id: number, formData: FormDat
   const presentationChanged = !previousTranslation || previousTranslation.descriptionMarkdown !== descriptionMarkdown;
   const descriptionHtml = await renderMarkdown(descriptionMarkdown);
   await prisma.$transaction(async tx => {
+    const beforeEdit = await libraryEditSnapshot(tx, "reference", id);
     const workId = await validateReferenceWork(tx, formData, referenceType, id);
     await validateReferenceAuthors(tx, authorEntries, user.id, language, id);
     await tx.libraryReference.update({
@@ -495,7 +505,13 @@ export async function updateLibraryReferenceAction(id: number, formData: FormDat
       }
     }
   });
+    await notifyLibraryEdit(tx, beforeEdit, {
+      kind: "reference", id, actorId: user.id, actorName: displayNameForUser(user),
+      creatorId: entry.createdById, contentTitle: displayTitle || canonicalTitle,
+      href: `/library/references/${entry.slug}?lang=${language}`
+    });
   });
+  revalidatePath("/", "layout");
   revalidateLibrary("reference", entry.slug);
   redirect(`/library/references/${entry.slug}?lang=${language}`);
 }
@@ -567,6 +583,7 @@ export async function updateHistoryMilestoneAction(id: number, formData: FormDat
   if (entry.updatedAt.getTime() !== baseUpdatedAt.getTime()) throw new Error("This entry changed after you opened it. Reload the page before saving your work.");
 
   await prisma.$transaction(async (tx) => {
+    const beforeEdit = await libraryEditSnapshot(tx, "milestone", id);
     await validateRelatedEntries(tx, { mathematicianIds, referenceIds, conceptIds });
     await tx.historyMilestone.update({
       where: { id, updatedAt: baseUpdatedAt },
@@ -599,7 +616,13 @@ export async function updateHistoryMilestoneAction(id: number, formData: FormDat
     if (mathematicianIds.length) await tx.historyMilestoneMathematician.createMany({ data: mathematicianIds.map((mathematicianId, position) => ({ milestoneId: id, mathematicianId, position })) });
     if (referenceIds.length) await tx.historyMilestoneReference.createMany({ data: referenceIds.map((referenceId, position) => ({ milestoneId: id, referenceId, position })) });
     if (conceptIds.length) await tx.historyMilestoneConcept.createMany({ data: conceptIds.map((conceptId, position) => ({ milestoneId: id, conceptId, position })) });
+    await notifyLibraryEdit(tx, beforeEdit, {
+      kind: "milestone", id, actorId: user.id, actorName: displayNameForUser(user),
+      creatorId: entry.createdById, contentTitle: title,
+      href: `/library/history/${entry.slug}?lang=${language}`
+    });
   });
+  revalidatePath("/", "layout");
   revalidateLibrary("milestone", entry.slug);
   redirect(`/library/history/${entry.slug}?lang=${language}`);
 }

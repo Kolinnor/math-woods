@@ -708,7 +708,7 @@ export default async function ConceptPage({
 
         <ConceptProofs value={concept.proofs} language={concept.language} locale={interfaceLocale} />
         <AdditionalConceptLinks markdown={contentWithProofs(contentWithHistory(concept.bodyMarkdown, concept), concept)} slugs={concept.additionalConceptSlugs} language={concept.language} locale={interfaceLocale} />
-        <ContentHistory content={concept} locale={interfaceLocale} />
+        <ContentHistory kind="concept" content={concept} locale={interfaceLocale} />
 
         {practiceExercises.length > 0 && (
           <ConceptPracticeQueue

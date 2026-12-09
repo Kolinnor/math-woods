@@ -61,6 +61,16 @@ function isDeletedUser(user: ManagedUser) {
 
 const notificationOptions = [
   {
+    type: NotificationType.SOLUTION_EDITED,
+    title: "Edits to your solutions",
+    description: "When someone else edits one of your solutions."
+  },
+  {
+    type: NotificationType.LIBRARY_ENTRY_EDITED,
+    title: "Edits to library pages",
+    description: "When someone else edits a page you created. The owner receives edits to all library pages."
+  },
+  {
     type: NotificationType.FORUM_TOPIC_CREATED,
     title: "New forum topics",
     description: "A notification for each new topic, excluding your own."
@@ -173,7 +183,7 @@ const notificationOptions = [
   {
     type: NotificationType.CONCEPT_EDITED,
     title: "A concept was edited",
-    description: "For the owner: when a user edits or rolls back a concept."
+    description: "For concept creators and the owner: changes to concepts, their history and proofs."
   },
   {
     type: NotificationType.CONTRIBUTION_REQUEST_CLAIMED,

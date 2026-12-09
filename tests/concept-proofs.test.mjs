@@ -1,3 +1,4 @@
+import * as editNotificationCopy from '../lib/content-edit-notification-copy.ts';
 import * as conceptDomains from "../lib/concept-domains.ts";
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -133,6 +134,7 @@ function actionFixture(initialProofs = []) {
   const legacy = snapshots.buildConceptRevisionSnapshot(row); delete legacy.proofs;
   const revisions = [{ id: 1, markdown: row.bodyMarkdown, conceptTitle: row.title, conceptKind: row.kind, conceptSnapshot: legacy }];
   const links = [];
+  const notifications = [];
   const noop = async () => {};
   const db = {
     concept: {
@@ -153,6 +155,7 @@ function actionFixture(initialProofs = []) {
   };
   db.$transaction = callback => callback(db);
   const modules = {
+    '@/lib/content-edit-notification-copy': editNotificationCopy,
     '@prisma/client': require('@prisma/client'),
     'next/navigation': { redirect: href => { throw new Error(`REDIRECT:${href}`); } }, 'next/cache': { revalidatePath: () => {} },
     '@/lib/concept-domains': conceptDomains,
@@ -178,7 +181,7 @@ function actionFixture(initialProofs = []) {
     '@/lib/daily-concept-reviews': { completeDailyConceptReviewForUser: noop },
     '@/lib/translation-properties': { conceptTranslationSharedChanges: () => [] },
     '@/lib/user-display': { displayNameForUser: () => 'Contributor' },
-    '@/lib/notifications': { notifyOwnerOfSiteActivity: noop, notifyConceptAuthor: noop, notifyAdminsOfConceptEditProposal: noop, createNotification: noop },
+    '@/lib/notifications': { notifyOwnerOfSiteActivity: async input => notifications.push(input), notifyConceptAuthor: noop, notifyAdminsOfConceptEditProposal: noop, createNotification: noop },
     '@/lib/translation-routing': { contentLanguageViewHref: (prefix, slug) => `${prefix}/${slug}` }
   };
   const code = ts.transpileModule(readFileSync('lib/actions/concept-actions.ts', 'utf8'), {
@@ -193,7 +196,7 @@ function actionFixture(initialProofs = []) {
     if (value !== undefined) data.set('conceptProofs', JSON.stringify(value));
     return data;
   };
-  return { actions, form, revisions, links, get row() { return row; }, get proposal() { return proposal; }, setPublish: value => { publish = value; } };
+  return { actions, form, revisions, links, notifications, get row() { return row; }, get proposal() { return proposal; }, setPublish: value => { publish = value; } };
 }
 
 test('actual save records proofs, requests review and pins the pre-feature baseline for rollback', async () => {
@@ -246,4 +249,19 @@ test('migration leaves existing concepts untouched and defaults old and new conc
     await db.query('UPDATE "Concept" SET proofs = $1 WHERE id = 1', [JSON.stringify([first, second])]);
     assert.deepEqual((await db.query('SELECT proofs FROM "Concept" WHERE id = 1')).rows[0].proofs, [first, second]);
   } finally { await db.close(); }
+});
+
+test('concept history and proof saves use specific titles and link to their recorded revision', async () => {
+  const f = actionFixture();
+  const form = f.form([first]);
+  form.set('historyMarkdown', 'Une histoire'); form.set('historyEnabled', 'on');
+  await assert.rejects(f.actions.updateConceptAction(42, form), /REDIRECT:/);
+  assert.equal(f.notifications.length, 1);
+  assert.equal(f.notifications[0].title, 'Concept history and proofs edited');
+  assert.equal(f.notifications[0].href, `/concepts/${f.row.slug}/history#revision-${f.revisions.at(-1).id}`);
+  const same = f.form([first]); same.set('historyMarkdown', 'Une histoire'); same.set('historyEnabled', 'on');
+  await assert.rejects(f.actions.updateConceptAction(42, same), /REDIRECT:/);
+  assert.equal(f.notifications.length, 1);
+  await assert.rejects(f.actions.updateConceptAction(42, f.form([])), /REDIRECT:/);
+  assert.equal(f.notifications.at(-1).title, 'Concept proofs edited');
 });

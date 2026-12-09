@@ -80,7 +80,7 @@ export default async function SolutionDiscussionPage({
   searchParams
 }: {
   params: Promise<{ slug: string; proofId: string }>;
-  searchParams?: Promise<{ report?: string }>;
+  searchParams?: Promise<{ report?: string; history?: string }>;
 }) {
   const { slug, proofId: proofIdParam } = await params;
   await redirectHistoricalContentSlug("problem", slug);
@@ -213,7 +213,7 @@ export default async function SolutionDiscussionPage({
         </div>
       </article>
 
-      {edits.length > 0 && <details id="solution-edit-history" className="panel my-4 p-4">
+      {edits.length > 0 && <details open={query.history === "1"} id="solution-edit-history" className="panel my-4 p-4">
         <summary className="cursor-pointer text-sm">{interfaceLocale === "fr" ? "Modifications de la solution" : "Solution edit history"}</summary>
         <p className="muted mt-2 text-xs">{interfaceLocale === "fr" ? "Les 50 dernières modifications enregistrées." : "The latest 50 recorded edits."}</p>
         <ol className="mt-3 grid gap-3 text-sm">

@@ -1,5 +1,7 @@
 "use server";
 
+import { conceptEditNotificationTitle } from "@/lib/content-edit-notification-copy";
+
 import { conceptDomainCodes, conceptDomainData, submittedConceptDomains, ConceptDomainsValidationError } from "@/lib/concept-domains";
 
 import { submittedAdditionalConceptSlugs } from "@/lib/additional-concept-links";
@@ -730,7 +732,7 @@ export async function updateConceptAction(conceptId: number, formData: FormData)
     await refreshLinksForConceptId(updated.id, tx);
     const updatedSnapshot = buildConceptRevisionSnapshot(await conceptSnapshotSource(tx, updated.id));
     const changedFields = changedConceptSnapshotFields(currentSnapshot, updatedSnapshot);
-    await tx.pageRevision.create({
+    const revision = await tx.pageRevision.create({
       data: {
         pageType: SourceType.CONCEPT,
         pageId: updated.id,
@@ -813,6 +815,8 @@ export async function updateConceptAction(conceptId: number, formData: FormData)
 
       return {
         updated,
+        changedFields,
+        revisionId: revision.id,
         synchronizedTranslationSlugs: siblings.map(({ slug }) => slug),
         approvedProposal
       };
@@ -837,20 +841,15 @@ export async function updateConceptAction(conceptId: number, formData: FormData)
     revalidatePath(`/concepts/${siblingSlug}/history`);
   }
   const effectiveActor = concept.approvedProposal?.proposer ?? user;
-  await notifyOwnerOfSiteActivity({
-    actor: effectiveActor,
-    type: NotificationType.CONCEPT_EDITED,
-    title: "Concept edited",
-    body: `${displayNameForUser(effectiveActor)} edited "${concept.updated.title}".`,
-    href: `/concepts/${concept.updated.slug}`
-  });
-  await notifyConceptAuthor({
-    conceptId: concept.updated.id,
-    actorId: effectiveActor.id,
-    title: "Concept edited",
-    body: `${displayNameForUser(effectiveActor)} edited "${concept.updated.title}".`,
-    href: `/concepts/${concept.updated.slug}`
-  });
+  if (concept.changedFields.length > 0) {
+    const notification = {
+      title: conceptEditNotificationTitle(concept.changedFields),
+      body: `${displayNameForUser(effectiveActor)} edited "${concept.updated.title}".`,
+      href: `/concepts/${concept.updated.slug}/history#revision-${concept.revisionId}`
+    };
+    await notifyOwnerOfSiteActivity({ actor: effectiveActor, type: NotificationType.CONCEPT_EDITED, ...notification });
+    await notifyConceptAuthor({ conceptId: concept.updated.id, actorId: effectiveActor.id, ...notification });
+  }
   if (concept.approvedProposal) {
     await createNotification({
       userId: concept.approvedProposal.proposerId,

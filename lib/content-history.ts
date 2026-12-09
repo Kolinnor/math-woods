@@ -40,14 +40,14 @@ export function contentWithHistory(body: string, source: Partial<ContentHistory>
 
 export function historyCopy(locale: string) {
   return locale === "fr" ? {
-    title: "Histoire", add: "Ajouter une histoire", show: "Afficher cette section",
+    title: "Histoire", conceptTitle: "Histoire du concept", add: "Ajouter une histoire", show: "Afficher cette section",
     help: "Origine, contexte historique, évolution des idées… Pensez à citer vos sources.",
     hidden: "Le texte est conservé lorsque la section est masquée.",
     spoiler: "Cette histoire contient des éléments de solution",
     warning: "Peut révéler des éléments de solution",
     reveal: "Lire l’histoire malgré les spoilers"
   } : {
-    title: "History", add: "Add historical context", show: "Show this section",
+    title: "History", conceptTitle: "Concept history", add: "Add historical context", show: "Show this section",
     help: "Origins, historical context, evolution of ideas… Remember to cite your sources.",
     hidden: "The text is kept when the section is hidden.",
     spoiler: "This history contains solution spoilers",
