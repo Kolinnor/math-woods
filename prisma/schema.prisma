@@ -163,6 +163,7 @@ enum ProblemRecommendationDismissalReason {
 }
 
 enum RecommendationEventType {
+  SHOWN
   OPENED
   STARTED
   SOLVED
@@ -474,6 +475,7 @@ model User {
   attempts                        ProblemAttempt[]
   recommendationExposures         ProblemRecommendationExposure[]
   recommendationEvents            RecommendationEvent[]
+  recommendationBatches           RecommendationBatch[]
   problemDifficultyVotes          ProblemDifficultyVote[]
   problemReactions                ProblemReaction[]
   posts                           DiscussionPost[]
@@ -1703,6 +1705,21 @@ model ProblemRecommendationExposure {
   @@unique([userId, translationGroupId])
   @@index([userId, lastOpenedAt])
   @@index([problemId])
+}
+
+model RecommendationBatch {
+  id               String   @id @default(cuid())
+  requestKey       String   @unique
+  userId           Int
+  language         String
+  dateKey          String   @db.VarChar(10)
+  modelVersion     Int
+  problemIds       Int[]
+  selectionReasons String[]
+  createdAt        DateTime @default(now())
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, language, dateKey, createdAt])
 }
 
 model RecommendationEvent {

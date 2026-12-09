@@ -3889,3 +3889,11 @@ body:has(.problem-detail-shell) {
 @media (prefers-reduced-motion: reduce) {
   .problem-like-prompt-dialog { animation: none; }
 }
+
+/* A small, explicit renewal action; the browser's chronological list is unchanged. */
+.recommendation-renew { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; font-size: .85rem; padding: .45rem .65rem; background: transparent; color: var(--mw-green); border: 1px solid var(--mw-border); border-radius: 7px; box-shadow: none; }
+.recommendation-renew:disabled { opacity: .6; cursor: wait; }
+.recommendation-renew-status { color: var(--mw-secondary); font-size: .85rem; margin: .6rem 0; }
+.recommendation-reader-panel > footer { gap: .75rem; flex-wrap: wrap; }
+.recommendation-heading-actions { flex-wrap: wrap; }
+.home-recommendation-grid > a:last-child:nth-child(odd) { grid-column: 1 / -1; }

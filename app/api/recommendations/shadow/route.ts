@@ -29,7 +29,7 @@ export async function GET(request: Request) {
     : { id: currentUser.id };
   if (!target) return NextResponse.json({ ok: false }, { status: 404 });
 
-  const shadow = await recommendationShadowForUser(target.id, limit);
+  const shadow = await recommendationShadowForUser(target.id, limit, searchParams.get("language") ?? "en");
   if (!shadow) return NextResponse.json({ ok: false }, { status: 404 });
   return NextResponse.json({ ok: true, ...shadow });
 }

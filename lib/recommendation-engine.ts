@@ -1,8 +1,11 @@
+import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { parseContentLanguage } from "@/lib/languages";
 import { RECOMMENDABLE_PROBLEM_WHERE } from "@/lib/problem-recommendation-eligibility";
 import { selectExactContentTranslation } from "@/lib/translation-routing";
 import {
+  RECOMMENDATION_MODEL_VERSION,
+  type RecommendationSelectionReason,
   buildRecommendationProfile,
   composeProblemRecommendations,
   excludedRecommendationGroupIds,
@@ -13,6 +16,7 @@ import {
   type RecommendationFavorite,
   type RecommendationMathLevel
 } from "@/lib/recommendations";
+import { isArchiveRecommendation, pausedRecommendationGroups, RECOMMENDATION_BATCH_SIZE } from "@/lib/recommendation-rotation";
 import { dailyProblemDateKey } from "@/lib/daily-problem-schedule";
 
 const STATUS_PRIORITY: Record<RecommendationAttemptStatus, number> = {
@@ -78,7 +82,8 @@ function dedupeFavorites(
   return [...byGroup.values()];
 }
 
-export async function recommendationsForUser(userId: number, requestedLimit = 20, preferredLanguage = "en") {
+export async function recommendationsForUser(userId: number, requestedLimit = 5, preferredLanguage = "en",
+  options: { batchId?: string; refreshKey?: string; preview?: boolean } = {}) {
   const limit = Math.min(50, Math.max(1, Math.trunc(requestedLimit) || 20));
   const recommendationLanguage = parseContentLanguage(preferredLanguage);
   const now = new Date();
@@ -147,7 +152,7 @@ export async function recommendationsForUser(userId: number, requestedLimit = 20
       },
       recommendationEvents: {
         where: { createdAt: { gte: eventCutoff } },
-        select: { eventType: true, dateKey: true }
+        select: { eventType: true, dateKey: true, translationGroupId: true }
       }
     }
   });
@@ -160,9 +165,9 @@ export async function recommendationsForUser(userId: number, requestedLimit = 20
   const exposureByGroup = new Map(
     user.recommendationExposures.map((exposure) => [exposure.translationGroupId, exposure])
   );
-  const solvedGroups = attempts.filter((attempt) => attempt.status === "SOLVED").map((attempt) => attempt.translationGroupId);
+  const attemptedGroups = attempts.map(attempt => attempt.translationGroupId);
   const excludedGroups = excludedRecommendationGroupIds(
-    solvedGroups,
+    attemptedGroups,
     user.problems.map((problem) => problem.translationGroupId),
     user.recommendationExposures
       .filter((exposure) => exposure.dismissedAt !== null)
@@ -238,6 +243,18 @@ export async function recommendationsForUser(userId: number, requestedLimit = 20
     }
   });
 
+  const archiveGroups = problems.filter(problem => problem.qualityStatus === "REVIEWED"
+    && problem.createdAt.getTime() <= now.getTime() - 60 * 86400000).map(problem => problem.translationGroupId);
+  const likes = archiveGroups.length ? await prisma.problemFavorite.findMany({
+    where: { problem: { translationGroupId: { in: archiveGroups } }, user: { deletedAt: null } },
+    select: { userId: true, problem: { select: { translationGroupId: true, authorId: true } } }
+  }) : [];
+  const likesByGroup = new Map<string, Set<number>>();
+  for (const like of likes) {
+    if (like.userId === like.problem.authorId) continue;
+    const users = likesByGroup.get(like.problem.translationGroupId) ?? new Set<number>();
+    users.add(like.userId); likesByGroup.set(like.problem.translationGroupId, users);
+  }
   const candidatesByGroup = new Map<string, typeof problems>();
   for (const problem of problems) {
     candidatesByGroup.set(problem.translationGroupId, [
@@ -278,6 +295,7 @@ export async function recommendationsForUser(userId: number, requestedLimit = 20
         { mathLevel: user.mathLevel as RecommendationMathLevel | null, now }
       );
       return score ? {
+        archiveEligible: isArchiveRecommendation({ ...problem, likeCount: likesByGroup.get(problem.translationGroupId)?.size ?? 0 }, adaptation.adjustedTargetDifficulty, now),
         problem: {
           ...problem,
           domains: problemDomains(problem),
@@ -291,12 +309,51 @@ export async function recommendationsForUser(userId: number, requestedLimit = 20
     })
     .filter((item): item is NonNullable<typeof item> => Boolean(item));
 
-  const recommendations = composeProblemRecommendations(
-    scoredCandidates,
-    limit,
-    adaptation.adjustedTargetDifficulty,
-    profile.domains
-  ).map(({ problem, attemptStatus: _attemptStatus, ...score }) => ({
+  const dateKey = dailyProblemDateKey(now);
+  const paused = pausedRecommendationGroups(user.recommendationEvents, dateKey);
+  const freshCandidates = scoredCandidates.filter(candidate => !paused.has(candidate.problem.translationGroupId));
+  const scope = { userId, language: recommendationLanguage, dateKey, modelVersion: RECOMMENDATION_MODEL_VERSION };
+  const recent = options.preview ? [] : await prisma.recommendationBatch.findMany({
+    where: { userId, language: recommendationLanguage }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 3
+  });
+  const requestedBatchId = typeof options.batchId === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(options.batchId) ? options.batchId : undefined;
+  let batch = !options.preview && requestedBatchId ? await prisma.recommendationBatch.findFirst({
+    where: { ...scope, id: requestedBatchId }
+  }) : null;
+  batch ??= recent.find(item => item.dateKey === dateKey && item.modelVersion === RECOMMENDATION_MODEL_VERSION) ?? null;
+  const batchSize = options.preview ? limit : RECOMMENDATION_BATCH_SIZE;
+  const requestKey = `${userId}:${recommendationLanguage}:${dateKey}:v${RECOMMENDATION_MODEL_VERSION}:${options.refreshKey ?? "daily"}`;
+  const composed = () => composeProblemRecommendations(freshCandidates, batchSize,
+    adaptation.adjustedTargetDifficulty, profile.domains, {
+      seed: requestKey, avoidIds: new Set([...recent.flatMap(item => item.problemIds), ...(batch?.problemIds ?? [])])
+    });
+  let selected: Array<typeof scoredCandidates[number] & { selectionReason: RecommendationSelectionReason }>;
+  if (options.preview) {
+    selected = composed();
+  } else {
+    if (!batch || options.refreshKey) {
+      const next = composed();
+      // When the pool is exhausted, keep the current selection and explain that there is nothing new.
+      const hasNew = !batch || next.some(item => !batch!.problemIds.includes(item.problem.id));
+      if (!batch || hasNew) {
+        await prisma.recommendationBatch.createMany({
+          skipDuplicates: true,
+          data: { id: randomUUID(), ...scope, requestKey, problemIds: next.map(item => item.problem.id),
+            selectionReasons: next.map(item => item.selectionReason) }
+        });
+        batch = await prisma.recommendationBatch.findUniqueOrThrow({ where: { requestKey } });
+      }
+    }
+    // Re-check the current candidate set: deleted, unpublished, solved or dismissed problems cannot resurface.
+    const byId = new Map(scoredCandidates.map(item => [item.problem.id, item]));
+    selected = batch!.problemIds.flatMap((id, index) => {
+      const candidate = byId.get(id);
+      if (!candidate) return [];
+      const reason = batch!.selectionReasons[index] as RecommendationSelectionReason;
+      return [{ ...candidate, selectionReason: reason === "archive" && !candidate.archiveEligible ? "ranked" : reason }];
+    });
+  }
+  const recommendations = selected.slice(0, limit).map(({ problem, attemptStatus: _attemptStatus, archiveEligible: _archiveEligible, ...score }) => ({
       problem: {
         id: problem.id,
         slug: problem.slug,
@@ -317,6 +374,9 @@ export async function recommendationsForUser(userId: number, requestedLimit = 20
 
   return {
     generatedAt: now.toISOString(),
+    batchId: batch?.id ?? null,
+    dateKey,
+    language: recommendationLanguage,
     user: { id: user.id, username: user.username, displayName: user.displayName },
     profile,
     adaptation,
@@ -324,6 +384,6 @@ export async function recommendationsForUser(userId: number, requestedLimit = 20
   };
 }
 
-export async function recommendationShadowForUser(userId: number, requestedLimit = 20) {
-  return recommendationsForUser(userId, requestedLimit);
+export async function recommendationShadowForUser(userId: number, requestedLimit = 20, language = "en") {
+  return recommendationsForUser(userId, requestedLimit, language, { preview: true });
 }

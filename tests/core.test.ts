@@ -4333,7 +4333,7 @@ const uninterestedDomainProfile = buildRecommendationProfile(
 );
 assert.equal(knownProblemDismissalProfile.domains.ALGEBRA.affinity, 0.35);
 assert.ok(uninterestedDomainProfile.domains.ALGEBRA.affinity < knownProblemDismissalProfile.domains.ALGEBRA.affinity);
-assert.equal(uninterestedDomainProfile.modelVersion, 6);
+assert.equal(uninterestedDomainProfile.modelVersion, 7);
 
 const fittingRecommendation = scoreProblemRecommendation(
   recommendationProfile,
@@ -4598,7 +4598,8 @@ const composedRecommendations = composeProblemRecommendations(
   42,
   recommendationProfile.domains
 );
-assert.equal(composedRecommendations[0]?.selectionReason, "continue");
+assert.equal(composedRecommendations[0]?.selectionReason, "fit");
+assert.ok(composedRecommendations.every(item => item.problem.id !== 1));
 assert.ok(composedRecommendations.some((item) => item.selectionReason === "confidence" && item.problem.id === 3));
 assert.ok(composedRecommendations.some((item) => item.selectionReason === "explore" && item.problem.id === 4));
 assert.equal(new Set(composedRecommendations.map((item) => item.problem.id)).size, composedRecommendations.length);
