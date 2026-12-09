@@ -1,9 +1,18 @@
 const PREFERENCE_KEY = "math-woods:history-open";
 const VIEWS_KEY = "math-woods:history-reading-positions";
 const ENTRY_KEY = "mathWoodsHistoryReading";
-type View = { open: boolean; y: number; historyOffset: number | null };
+type View = { open: boolean; y: number; historyOffset: number | null; href?: string };
 let memoryPreference = false;
 let memoryViews: Record<string, View> = {};
+let documentFallbackAvailable = true;
+
+function readingUrl(href: string) {
+  const url = new URL(href);
+  // The language selector adds this parameter after hydration; anchors only move within the page.
+  url.searchParams.delete("viewLanguage");
+  url.hash = "";
+  return url.href;
+}
 
 export function readHistoryOpen() {
   try {
@@ -39,12 +48,28 @@ function saveView(id: string, view: View) {
 /** Attach only to real reading pages, never to editor previews or spoiler sections. */
 export function rememberHistoryReading(details: HTMLDetailsElement) {
   const href = window.location.href;
+  const readingHref = readingUrl(href);
   const state = window.history.state;
   const previous = state?.[ENTRY_KEY];
-  const id = previous?.href === href && typeof previous.id === "string"
+  const sameEntry = typeof previous?.href === "string" && typeof previous.id === "string"
+    && readingUrl(previous.href) === readingHref;
+  let id = sameEntry
     ? previous.id : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const existing = readView(id);
-  const saved = previous?.href === href ? existing : null;
+  let saved = sameEntry ? existing : null;
+  const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+  // WebKit can lose custom history state when returning to a URL normalized with replaceState.
+  // Only recover a saved page on a real document back/reload, never on a new visit or SPA navigation.
+  if (!sameEntry && documentFallbackAvailable && navigation
+    && (navigation.type === "back_forward" || navigation.type === "reload")
+    && readingUrl(navigation.name) === readingHref) {
+    const fallback = Object.entries(memoryViews).reverse().find(([, view]) => view?.href === readingHref);
+    if (fallback) {
+      saved = readView(fallback[0]);
+      if (saved) id = fallback[0];
+    }
+  }
+  documentFallbackAvailable = false;
   try {
     // Preserve Next's router state; never replace the whole history entry.
     window.history.replaceState({ ...state, [ENTRY_KEY]: { id, href } }, "");
@@ -57,11 +82,24 @@ export function rememberHistoryReading(details: HTMLDetailsElement) {
   let frame = 0;
   let restoreTimer: ReturnType<typeof setTimeout> | undefined;
   let resize: ResizeObserver | undefined;
-  const isCurrent = () => window.location.href === href && details.isConnected;
+  const isCurrent = () => readingUrl(window.location.href) === readingHref && details.isConnected;
+  const rememberEntry = () => {
+    if (!isCurrent()) return;
+    const current = window.history.state;
+    const currentHref = window.location.href;
+    if (current?.[ENTRY_KEY]?.id === id && current[ENTRY_KEY].href === currentHref) return;
+    try {
+      // Next's router.refresh() can discard custom state (e.g. timezone detection on the first visit).
+      // Reattach our entry before saving/navigating, preserving the router's latest state.
+      window.history.replaceState({ ...current, [ENTRY_KEY]: { id, href: currentHref } }, "");
+    } catch { /* Reading still works if browser state is unavailable. */ }
+  };
   const persist = () => {
-    if (!isCurrent() || restoring) return;
+    if (!isCurrent()) return;
+    rememberEntry();
+    if (restoring) return;
     const top = details.getBoundingClientRect().top + window.scrollY;
-    saveView(id, { open: details.open, y: window.scrollY,
+    saveView(id, { open: details.open, y: window.scrollY, href: readingHref,
       historyOffset: details.open && window.scrollY >= top ? window.scrollY - top : null });
   };
   const stopRestoring = () => {
@@ -89,7 +127,7 @@ export function rememberHistoryReading(details: HTMLDetailsElement) {
     saveHistoryOpen(details.open);
     persist();
   };
-  const beforeNavigation = () => { if (!restoring) persist(); };
+  const beforeNavigation = () => { persist(); };
   const interrupt = () => { if (restoring) { stopRestoring(); persist(); } };
   details.addEventListener("toggle", toggle);
   window.addEventListener("scroll", scroll, { passive: true });
