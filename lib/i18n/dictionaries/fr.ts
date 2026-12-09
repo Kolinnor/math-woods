@@ -1711,7 +1711,7 @@ export const fr = {
     previewFailed: "L’aperçu n’a pas pu être généré.",
     untitledProblem: "Problème sans titre",
     untitledConcept: "Concept sans titre",
-    addDetails: "Ajouter des détails",
+    addDetails: "Ajouter des références",
     conflictReloadConfirm: "Recharger la dernière version ? Les modifications non enregistrées de ce formulaire seront perdues.",
     conflictTitle: "Ce problème a été modifié pendant que vous l’éditiez.",
     conflictIntro: "Rien n’a été écrasé. Vos modifications sont toujours présentes dans ce formulaire",

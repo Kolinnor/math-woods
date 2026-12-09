@@ -9,6 +9,7 @@ import { LibraryFormActions } from "@/components/library/LibraryFormActions";
 import { LibraryReferenceIconField } from "@/components/library/LibraryReferenceIconField";
 import { MarkdownEditor } from "@/components/markdown/MarkdownEditor";
 import { referenceTypeLabel } from "@/lib/library";
+import { aboutLabelText, citationLinkLabelText, citationLinkPromptText } from "@/lib/reference-citation-presentation";
 
 type ReferenceFormValues = {
   id?: number;
@@ -42,8 +43,28 @@ type ReferenceFormValues = {
   imageCredit?: string | null;
   imageCreditUrl?: string | null;
   imageLicense?: string | null;
-  translation?: { displayTitle: string | null; descriptionMarkdown: string } | null;
+  askCitationLink?: boolean;
+  aboutUrl?: string | null;
+  translation?: { displayTitle: string | null; descriptionMarkdown: string; citationLinkPrompt?: string | null; citationLinkLabel?: string | null; aboutLabel?: string | null } | null;
 };
+
+// How problems and concepts citing this reference present it. Messages belong
+// to the edited language; empty fields keep the default wording shown.
+function CitationPresentationFields({ locale, contentLanguage, values }: { locale: "en" | "fr"; contentLanguage: "en" | "fr"; values: ReferenceFormValues }) {
+  const fr = locale === "fr";
+  const name = values.translation?.displayTitle || values.canonicalTitle || (fr ? "cette source" : "this source");
+  const configured = Boolean(values.askCitationLink || values.aboutUrl || values.translation?.citationLinkPrompt || values.translation?.citationLinkLabel || values.translation?.aboutLabel);
+  return <details className="library-form-section" open={configured}><summary>{fr ? "Affichage dans les problèmes" : "Display in problems"}</summary><div>
+    <p className="muted">{fr ? "Par exemple, pour une chaîne YouTube : demander la vidéo précise à chaque citation et renvoyer vers la chaîne. L’illustration se règle dans « Pictogramme et crédits »." : "For instance, for a YouTube channel: ask for the precise video each time it is cited and link to the channel. The illustration is set in “Pictogram and credits”."}</p>
+    <label className="problem-citation-checkbox"><input type="checkbox" name="askCitationLink" defaultChecked={values.askCitationLink ?? false} /><span>{fr ? "Demander le lien précis (vidéo, page…) à chaque nouvelle citation" : "Ask for the precise link (video, page…) each time it is cited"}</span></label>
+    <div className="library-form-grid">
+      <label><span>{fr ? "Message de la fenêtre de demande" : "Request window message"}</span><textarea name="citationLinkPrompt" rows={2} defaultValue={values.translation?.citationLinkPrompt ?? ""} placeholder={citationLinkPromptText(contentLanguage, name)} /></label>
+      <label><span>{fr ? "Texte après « Cliquez ici »" : "Text after “Click here”"}</span><input name="citationLinkLabel" defaultValue={values.translation?.citationLinkLabel ?? ""} placeholder={citationLinkLabelText(contentLanguage)} /></label>
+      <label><span>{fr ? "Lien « Qui est … ? » (chaîne YouTube, site…)" : "“Who is …?” link (YouTube channel, website…)"}</span><input name="aboutUrl" type="url" defaultValue={values.aboutUrl ?? ""} placeholder="https://www.youtube.com/@…" /></label>
+      <label><span>{fr ? "Texte de ce lien" : "Text of this link"}</span><input name="aboutLabel" defaultValue={values.translation?.aboutLabel ?? ""} placeholder={aboutLabelText(contentLanguage, name)} /></label>
+    </div>
+  </div></details>;
+}
 
 export function ReferenceForm({ action, locale, contentLanguage = locale, baseUpdatedAt, values = {} }: { action: (state: { error: string }, data: FormData) => Promise<{ error: string }>; locale: "en" | "fr"; contentLanguage?: "en" | "fr"; baseUpdatedAt?: string; values?: ReferenceFormValues }) {
   const fr = locale === "fr";
@@ -99,6 +120,7 @@ export function ReferenceForm({ action, locale, contentLanguage = locale, baseUp
       <label><span>{fr ? "Alias, un par ligne" : "Aliases, one per line"}</span><textarea name="aliases" rows={3} defaultValue={values.aliases?.join("\n") ?? ""} /></label>
       <div className="library-editor-field"><span>{fr ? "Présentation" : "Description"}</span><MarkdownEditor name="descriptionMarkdown" ariaLabel={fr ? "Présentation" : "Description"} initialValue={values.translation?.descriptionMarkdown ?? ""} minHeight="14rem" /></div>
       </div></details>
+      <CitationPresentationFields locale={locale} contentLanguage={contentLanguage} values={values} />
       <details className="library-form-section"><summary>{fr ? "Pictogramme et crédits" : "Pictogram and credits"}</summary><div><LibraryReferenceIconField locale={locale} title={values.canonicalTitle ?? ""} initialUrl={values.iconUrl} initialSize={values.iconSize} /><div className="library-form-grid"><label><span>{fr ? "Description du pictogramme" : "Pictogram description"}</span><input name="imageAlt" defaultValue={values.imageAlt ?? ""} /></label><label><span>{fr ? "Crédit du pictogramme" : "Pictogram credit"}</span><input name="imageCredit" defaultValue={values.imageCredit ?? ""} /></label><label><span>{fr ? "Lien du crédit" : "Credit URL"}</span><input name="imageCreditUrl" type="url" defaultValue={values.imageCreditUrl ?? ""} /></label><label><span>{fr ? "Licence" : "License"}</span><input name="imageLicense" defaultValue={values.imageLicense ?? ""} /></label></div></div></details>
       <fieldset disabled={pending} style={{ border: 0, padding: 0 }}><LibraryFormActions locale={locale} saveChanges={saveChanges} cancelHref={values.slug ? `/library/references/${values.slug}` : "/library/references"} /></fieldset>
     </form>

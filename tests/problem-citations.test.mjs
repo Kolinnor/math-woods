@@ -170,3 +170,11 @@ test("PostgreSQL: migration preserves populated legacy citations and keeps delet
     });
   } finally { await db.$disconnect(); }
 });
+
+test("a catalogue citation does not repeat the author when it is the title", async () => {
+  const { catalogueCitationTitle } = await import("../lib/problem-citations.ts");
+  assert.equal(catalogueCitationTitle("Phil Caldero", "Phil Caldero"), "Phil Caldero");
+  assert.equal(catalogueCitationTitle(" phil  CALDERO ", "Phil Caldero"), "Phil Caldero");
+  assert.equal(catalogueCitationTitle("Euclide", "Éléments"), "Euclide — Éléments");
+  assert.equal(catalogueCitationTitle(null, "Éléments"), "Éléments");
+});

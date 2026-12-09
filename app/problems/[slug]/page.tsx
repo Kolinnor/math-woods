@@ -1391,7 +1391,7 @@ export default async function ProblemPage({
             }}
           />
         )}
-        <ProblemCitations citations={withCitationImages(readableCitations, problem.libraryReferences)} isOriginal={problem.isOriginal} locale={interfaceLocale} exportHref={`/problems/${problem.slug}/export`} />
+        <ProblemCitations citations={withCitationImages(readableCitations, problem.libraryReferences, interfaceLocale)} isOriginal={problem.isOriginal} locale={interfaceLocale} exportHref={`/problems/${problem.slug}/export`} />
 
         <AdditionalConceptLinks markdown={contentWithHistory(problem.bodyMarkdown, problem)} slugs={problem.additionalConceptSlugs} language={problem.language} locale={interfaceLocale} />
         <ContentHistory content={problem} locale={interfaceLocale} />

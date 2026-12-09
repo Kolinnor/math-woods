@@ -1706,7 +1706,7 @@ export const en = {
     previewFailed: "Preview could not be generated.",
     untitledProblem: "Untitled problem",
     untitledConcept: "Untitled concept",
-    addDetails: "Add details",
+    addDetails: "Add references",
     conflictReloadConfirm: "Reload the latest version? Your unsaved form changes will be discarded.",
     conflictTitle: "This problem changed while you were editing it.",
     conflictIntro: "Nothing was overwritten. Your changes are still in this form",

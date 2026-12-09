@@ -16,7 +16,7 @@ writeFileSync(entry, `import React from 'react';import {createRoot} from 'react-
 import {ProblemCitationEditor} from '@/components/ProblemCitationEditor';
 import {ProblemDetailsDisclosure} from '@/components/ProblemDetailsDisclosure';
 const root=createRoot(document.getElementById('root'));let sequence=0;
-window.mount=(locale,contentType)=>{const editor=React.createElement(ProblemCitationEditor,{initial:[],draftKey:'mw-citations:test',locale,contentType});root.render(React.createElement('form',{key:++sequence,onSubmit:e=>{e.preventDefault();window.submissions++;}},contentType==='problem'?React.createElement(ProblemDetailsDisclosure,{label:locale==='fr'?'Ajouter des détails':'Add details'},editor):editor,React.createElement('button',{type:'submit'},'Submit')));};window.submissions=0;`);
+window.mount=(locale,contentType)=>{const editor=React.createElement(ProblemCitationEditor,{initial:[],draftKey:'mw-citations:test',locale,contentType});root.render(React.createElement('form',{key:++sequence,onSubmit:e=>{e.preventDefault();window.submissions++;}},contentType==='problem'?React.createElement(ProblemDetailsDisclosure,{label:locale==='fr'?'Ajouter des références':'Add references'},editor):editor,React.createElement('button',{type:'submit'},'Submit')));};window.submissions=0;`);
 await new Promise((resolve,reject)=>webpack.webpack({mode:'development',devtool:false,entry,output:{path:dir,filename:'bundle.js'},resolve:{extensions:['.js','.ts','.tsx'],modules:[path.join(root,'node_modules')],alias:{'@':root}},module:{rules:[{test:/\.tsx?$/,exclude:/node_modules/,use:loader}]}},(error,stats)=>error||stats.hasErrors()?reject(error??new Error(stats.toString({all:false,errors:true}))):resolve()));
 const browser=await chromium.launch({headless:true});
 try {
@@ -34,7 +34,7 @@ try {
     const title=page.locator('fieldset textarea').first();
     const submit=page.getByRole('button',{name:'Submit',exact:true});
     await submit.click();assert.equal(await page.evaluate(()=>window.submissions),1);
-    const details=page.getByRole('button',{name:locale==='fr'?'Ajouter des détails':'Add details',exact:true});
+    const details=page.getByRole('button',{name:locale==='fr'?'Ajouter des références':'Add references',exact:true});
     if(kind==='problem') {
       assert.equal(await title.isVisible(),false);
       await details.click();

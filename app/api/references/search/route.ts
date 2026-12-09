@@ -22,8 +22,9 @@ export async function GET(request: Request) {
   const offset = Math.min(1000, Math.max(0, Number.parseInt(params.get("offset") ?? "0", 10) || 0));
   const match = workId ? Prisma.sql`TRUE` : referenceMatchSql(query, { includeEditions: true });
   const locale = await getInterfaceLocale();
-  const references = await prisma.$queryRaw<Array<{ id: number; title: string; authors: string | null; publisher: string | null; year: number | null; url: string | null; edition: string | null; volume: string | null; translator: string | null; editionCount: number }>>(Prisma.sql`
-    SELECT r.id, COALESCE((SELECT NULLIF(t."displayTitle", '') FROM "LibraryReferenceTranslation" t WHERE t."referenceId" = r.id AND t.language = ${locale} LIMIT 1), r."canonicalTitle") AS title, r.authors, r.publisher, r.year, r.url, r.edition, r.volume, r.translator,
+  const references = await prisma.$queryRaw<Array<{ id: number; title: string; authors: string | null; publisher: string | null; year: number | null; url: string | null; edition: string | null; volume: string | null; translator: string | null; editionCount: number; askCitationLink: boolean; citationLinkPrompt: string | null }>>(Prisma.sql`
+    SELECT r.id, COALESCE((SELECT NULLIF(t."displayTitle", '') FROM "LibraryReferenceTranslation" t WHERE t."referenceId" = r.id AND t.language = ${locale} LIMIT 1), r."canonicalTitle") AS title, r.authors, r.publisher, r.year, r.url, r.edition, r.volume, r.translator, r."askCitationLink",
+      (SELECT NULLIF(t."citationLinkPrompt", '') FROM "LibraryReferenceTranslation" t WHERE t."referenceId" = r.id AND t.language = ${locale} LIMIT 1) AS "citationLinkPrompt",
       (SELECT count(*)::int FROM "LibraryReference" e WHERE e."workId" = r.id AND e.status = 'PUBLISHED' AND e.searchable AND e."mergedIntoId" IS NULL) AS "editionCount"
     FROM "LibraryReference" r
     WHERE r.status = 'PUBLISHED' AND r.searchable AND r."mergedIntoId" IS NULL

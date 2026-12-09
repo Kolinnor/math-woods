@@ -34,6 +34,19 @@
 .problem-citations-reading li { padding-block: 4px; white-space: pre-wrap; }
 .problem-citation-title { display: flex; align-items: center; gap: 12px; }
 .problem-citation-title > span { min-width: 0; }
+.problem-citation-text { display: grid; gap: 2px; }
+.problem-citation-about { width: fit-content; color: var(--muted); font-size: .85rem; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 2px; white-space: normal; }
+.problem-citation-about:hover { color: var(--text); }
+.problem-citation-original { font-size: .9rem; white-space: normal; }
+.problem-citation-original a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+.problem-citation-link-dialog { max-width: min(560px, calc(100vw - 32px)); }
+.problem-citation-link-form { display: grid; gap: 12px; }
+.problem-citation-link-dialog h2 { margin: 0; font-size: 1.25rem; }
+.problem-citation-link-dialog p { margin: 0; }
+.problem-citation-link-dialog label { display: grid; gap: 6px; }
+.problem-citation-link-box { display: grid; gap: 6px; margin-block: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+.problem-citation-link-box > span { font-weight: 600; font-size: .9rem; }
+.problem-citation-link-box > small { color: var(--muted); }
 .problem-citation-image { position: relative; flex: 0 0 auto; }
 .problem-citation-image img { display: block; object-fit: contain; max-width: 56px; max-height: 56px; border-radius: 4px; }
 .problem-citations-details { margin-top: 8px; font-size: .9rem; }

@@ -2,13 +2,16 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { browserUUID } from "@/lib/browser-uuid";
 import { LibraryReferenceRole } from "@prisma/client";
-import { citationAdditionalDetails, parseProblemCitations, MAX_PROBLEM_CITATIONS, type ProblemCitation } from "@/lib/problem-citations";
+import { catalogueCitationTitle, citationAdditionalDetails, parseProblemCitations, MAX_PROBLEM_CITATIONS, type ProblemCitation } from "@/lib/problem-citations";
 import { FieldHelp } from "@/components/FieldHelp";
 import { clearAcknowledgedCitationDraft } from "@/components/CitationDraftReceipt";
 import { ProblemCitations } from "@/components/ProblemCitations";
 import { parseConceptCitations } from "@/lib/concept-citations";
+import { citationLinkPromptText } from "@/lib/reference-citation-presentation";
 
-type Result = { id: number; title: string; authors: string | null; publisher: string | null; year: number | null; url: string | null; edition?: string | null; volume?: string | null; translator?: string | null; editionCount?: number };
+type Result = { id: number; title: string; authors: string | null; publisher: string | null; year: number | null; url: string | null; edition?: string | null; volume?: string | null; translator?: string | null; editionCount?: number; askCitationLink?: boolean; citationLinkPrompt?: string | null };
+// A catalogue reference asking for its precise link (e.g. a video) when cited.
+type LinkRequest = { key: string; title: string; prompt: string };
 function blank(citationKey: string): ProblemCitation {
   return { citationKey, referenceId: null, text: "", url: null, locator: null, note: null, role: LibraryReferenceRole.SOURCE, isPrimary: false, spoiler: false };
 }
@@ -38,6 +41,9 @@ export function ProblemCitationEditor({ initial, initialOriginal = false, draftK
   const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
+  const linkDialog = useRef<HTMLDialogElement>(null);
+  const [linkRequest, setLinkRequest] = useState<LinkRequest | null>(null);
+  const [linkDraft, setLinkDraft] = useState("");
   const searchButton = useRef<HTMLButtonElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const section = useRef<HTMLElement>(null);
@@ -90,12 +96,29 @@ export function ProblemCitationEditor({ initial, initialOriginal = false, draftK
     if (existing) { close(); focusPassage(existing.citationKey); return; }
     const key = browserUUID();
     const editionDetails = [result.edition, result.volume ? `vol. ${result.volume}` : null, result.translator, result.publisher, result.year].filter(Boolean).join(", ");
-    const title = [result.authors, result.title].filter(Boolean).join(" — ");
-    const next = [...meaningful(citations), { ...blank(key), referenceId: result.id, text: `${title}${editionDetails ? ` (${editionDetails})` : ""}`, url: result.url }];
+    const title = catalogueCitationTitle(result.authors, result.title);
+    // A reference asking for its precise link starts without one: the channel
+    // itself is not the video the problem comes from.
+    const next = [...meaningful(citations), { ...blank(key), referenceId: result.id, text: `${title}${editionDetails ? ` (${editionDetails})` : ""}`, url: result.askCitationLink ? null : result.url }];
     change(next);
     close();
+    if (result.askCitationLink) {
+      setLinkDraft("");
+      setLinkRequest({ key, title: result.title, prompt: citationLinkPromptText(locale, result.title, { citationLinkPrompt: result.citationLinkPrompt }) });
+    } else focusPassage(key);
+  }
+  function finishLink(url: string | null) {
+    if (!linkRequest) return;
+    if (url) change(citations.map((c) => c.citationKey === linkRequest.key ? { ...c, url } : c));
+    linkDialog.current?.close();
+    const key = linkRequest.key;
+    setLinkRequest(null);
     focusPassage(key);
   }
+
+  useEffect(() => {
+    if (linkRequest && !linkDialog.current?.open) linkDialog.current?.showModal();
+  }, [linkRequest]);
 
   useEffect(() => {
     if (!open || (!work && query.trim().length < 2)) { setResults([]); setMore(false); setLoading(false); setError(""); return; }
@@ -136,9 +159,14 @@ export function ProblemCitationEditor({ initial, initialOriginal = false, draftK
         </label>}
         <button type="button" className="secondary" aria-label={fr ? `Retirer la référence ${index + 1}` : `Remove reference ${index + 1}`} onClick={() => change(citations.filter((item) => item.citationKey !== c.citationKey))}>{fr ? "Retirer" : "Remove"}</button>
       </div>
+      {c.referenceId !== null && <label className="problem-citation-link-box">
+        <span>{fr ? "Lien de la vidéo ou de la page citée (facultatif)" : "Link to the cited video or page (optional)"}</span>
+        <input type="url" inputMode="url" maxLength={2000} value={c.url ?? ""} placeholder="https://www.youtube.com/watch?v=…" onChange={(e) => update(c.citationKey, { url: e.target.value || null })} />
+        <small>{fr ? "Un clic sur cette référence, dans la page du problème, ouvrira ce lien." : "Clicking this reference on the problem page will open this link."}</small>
+      </label>}
       {!isConcept && <label className="problem-citation-checkbox"><input type="checkbox" checked={c.spoiler} onChange={(e) => update(c.citationKey, { spoiler: e.target.checked })} /><span>{fr ? "Masquer cette référence jusqu’à résolution" : "Hide this reference until solved"}</span></label>}
       <details data-details={c.citationKey}><summary id={`${id}-details-${c.citationKey}`}>{fr ? "Précisions supplémentaires" : "Additional details"}</summary>
-        <textarea aria-labelledby={`${id}-details-${c.citationKey}`} data-passage={c.citationKey} rows={3} maxLength={8000} value={citationAdditionalDetails(c)} onChange={(e) => update(c.citationKey, { note: e.target.value || null, locator: null, url: null })} placeholder={fr ? "Ex. : Livre I, proposition 10, lien ou commentaire…" : "E.g. Book I, proposition 10, link or comment…"} />
+        <textarea aria-labelledby={`${id}-details-${c.citationKey}`} data-passage={c.citationKey} rows={3} maxLength={8000} value={c.referenceId ? citationAdditionalDetails({ ...c, url: null }) : citationAdditionalDetails(c)} onChange={(e) => update(c.citationKey, c.referenceId ? { note: e.target.value || null, locator: null } : { note: e.target.value || null, locator: null, url: null })} placeholder={fr ? "Ex. : Livre I, proposition 10, lien ou commentaire…" : "E.g. Book I, proposition 10, link or comment…"} />
         {c.referenceId && <button type="button" className="secondary" onClick={() => update(c.citationKey, { referenceId: null })}>{fr ? "Conserver comme texte libre" : "Keep as a free reference"}</button>}
       </details>
     </fieldset>)}</div>
@@ -156,6 +184,20 @@ export function ProblemCitationEditor({ initial, initialOriginal = false, draftK
       {!loading && <ul className="problem-reference-results">{results.map((r) => <li key={r.id}><div><strong>{r.title}</strong><p>{[r.authors, r.edition, r.volume ? `vol. ${r.volume}` : null, r.translator, r.publisher, r.year].filter(Boolean).join(" · ")}</p></div><div className="problem-citation-buttons"><button type="button" className="secondary" onClick={() => choose(r)}>{citations.some(c => c.referenceId === r.id) ? (fr ? "Déjà ajoutée" : "Already added") : (fr ? "Choisir" : "Choose")}</button>{!!r.editionCount && <button type="button" className="secondary" onClick={() => { setWork(r); setOffset(0); }}>{fr ? `Voir les éditions (${r.editionCount})` : `View editions (${r.editionCount})`}</button>}</div></li>)}</ul>}
       <div className="problem-citation-buttons">{offset > 0 && <button type="button" className="secondary" onClick={() => setOffset(Math.max(0, offset - 10))}>{fr ? "Précédents" : "Previous"}</button>}{more && !loading && <button type="button" className="secondary" onClick={() => setOffset(offset + 10)}>{fr ? "Suivants" : "Next"}</button>}</div>
       <button type="button" className="secondary" onClick={() => { close(); const key = browserUUID(); change([...meaningful(citations), { ...blank(key), text: query }]); requestAnimationFrame(() => section.current?.querySelector<HTMLTextAreaElement>("fieldset:last-child textarea")?.focus()); }}>{fr ? "Utiliser un texte libre" : "Use a free reference"}</button>
+    </dialog>
+    <dialog ref={linkDialog} className="problem-reference-dialog problem-citation-link-dialog" aria-labelledby={`${id}-link-title`} onCancel={(e) => { e.preventDefault(); finishLink(null); }}>
+      {linkRequest && <div className="problem-citation-link-form">
+        <h2 id={`${id}-link-title`}>{linkRequest.title}</h2>
+        <p>{linkRequest.prompt}</p>
+        <label><span>{fr ? "Lien de la vidéo" : "Video link"}</span>
+          <input type="url" inputMode="url" maxLength={2000} autoFocus value={linkDraft} onChange={(e) => setLinkDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (e.currentTarget.checkValidity() && linkDraft.trim()) finishLink(linkDraft.trim()); else e.currentTarget.reportValidity(); } }} placeholder="https://www.youtube.com/watch?v=…" />
+        </label>
+        <p className="muted">{fr ? "Sans lien, la référence affichera seulement le nom, sans lien vers une vidéo." : "Without a link, the reference only shows the name, without a video link."}</p>
+        <div className="problem-citation-buttons">
+          <button type="button" className="primary" disabled={!linkDraft.trim()} onClick={(e) => { const input = e.currentTarget.closest("dialog")?.querySelector("input"); if (input && !input.checkValidity()) { input.reportValidity(); return; } finishLink(linkDraft.trim()); }}>{fr ? "Ajouter le lien" : "Add the link"}</button>
+          <button type="button" className="secondary" onClick={() => finishLink(null)}>{fr ? "Continuer sans lien" : "Continue without a link"}</button>
+        </div>
+      </div>}
     </dialog>
   </section>;
 }

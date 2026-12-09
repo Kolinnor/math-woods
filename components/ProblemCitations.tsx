@@ -14,7 +14,8 @@ function LinkedText({ text }: { text: string }) {
 function CitationTitle({ citation, locale }: { citation: IllustratedCitation; locale: "fr" | "en" }) {
   let url: string | null = null;
   try { url = citationUrl(citation.url); } catch { /* An incomplete draft URL stays plain text. */ }
-  const title = url
+  const presentation = citation.presentation;
+  const title = url && !presentation?.plainTitle
     ? <a href={url} target="_blank" rel="noreferrer">{citation.text}</a>
     : <span><LinkedText text={citation.text} /></span>;
   return <div className="problem-citation-title">
@@ -22,7 +23,13 @@ function CitationTitle({ citation, locale }: { citation: IllustratedCitation; lo
       <img src={citation.image.url} alt={citation.image.alt} width={citation.image.size} height={citation.image.size} loading="lazy" />
       <ImageCredit credit={citation.image.credit} creditUrl={citation.image.creditUrl} license={citation.image.license} label={locale === "fr" ? "Crédits de l’image" : "Image credits"} />
     </div>}
-    <span>{title}</span>
+    <span className="problem-citation-text">
+      {title}
+      {presentation?.link && <span className="problem-citation-original">
+        <a href={presentation.link.url} target="_blank" rel="noreferrer">{locale === "fr" ? "Cliquez ici" : "Click here"}</a> {presentation.link.label}
+      </span>}
+      {presentation?.about && <a className="problem-citation-about" href={presentation.about.url} target="_blank" rel="noreferrer">{presentation.about.label}</a>}
+    </span>
   </div>;
 }
 

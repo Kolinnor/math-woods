@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
-export function ProblemDetailsDisclosure({ children, label = "Add details" }: { children: ReactNode; label?: string }) {
+export function ProblemDetailsDisclosure({ children, label = "Add references" }: { children: ReactNode; label?: string }) {
   const [open, setOpen] = useState(false);
 
   return (
