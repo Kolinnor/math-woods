@@ -3032,3 +3032,17 @@ model LatexPreference {
   updatedAt                DateTime @updatedAt
   user                     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
+
+model GlossaryEntry {
+  id          Int      @id @default(autoincrement())
+  latex       String
+  /// Subdomain telling apart several meanings of the same notation.
+  domainCode  String   @default("other")
+  meaningFr   String
+  meaningEn   String   @default("")
+  createdById Int?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([latex, domainCode])
+}

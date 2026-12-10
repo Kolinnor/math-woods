@@ -17,6 +17,13 @@ label. Keep archived entries excluded and preserve the library access gate.
 Inserting a link must never publish the target or broaden its reading permissions.
 The PostgreSQL suggestion test covers status labels, roles, links and unchanged status.
 
+## 2026-12-02 - Link menu restricted to concepts in the notation glossary
+
+`MarkdownEditor` accepts an optional `linkTypes` prop. With a single type (the
+glossary meanings use `["concept"]`), the right-click link menu opens on that type,
+hides "All" and the other destinations, and reopening the menu resets to that type
+rather than to "All". Without the prop, the menu keeps every accessible destination.
+
 ## 2026-12-02 - Published forum messages must clear their drafts
 
 The reply composer was keyed on the topic's last post number, so server

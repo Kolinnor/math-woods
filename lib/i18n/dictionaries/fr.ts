@@ -51,6 +51,7 @@ export const fr = {
     moreTitle: "Plus",
     announcements: "Annonces",
     recentChanges: "Modifications récentes",
+    glossary: "Glossaire des notations",
     contributing: "Requêtes",
     contributionTasks: "Contribuer",
     suggestions: "Suggestions",

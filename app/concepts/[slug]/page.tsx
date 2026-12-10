@@ -72,6 +72,8 @@ import { ProblemCitations } from "@/components/ProblemCitations";
 import { withCitationImages } from "@/lib/citation-images";
 import { parseConceptCitations } from "@/lib/concept-citations";
 import { localizedTranslation } from "@/lib/library-queries";
+import { ProblemGlossary } from "@/components/ProblemGlossary";
+import { canViewGlossary } from "@/lib/glossary-db";
 
 export const dynamic = "force-dynamic";
 
@@ -704,6 +706,7 @@ export default async function ConceptPage({
 
         <section className="reading-surface concept-reading-surface">
           <MarkdownBlock html={conceptBodyHtml} />
+          {canViewGlossary(user) && <ProblemGlossary markdown={concept.bodyMarkdown} domainCodes={conceptDomainCodes(concept)} locale={interfaceLocale} kind="concept" />}
         </section>
 
         <ConceptProofs value={concept.proofs} language={concept.language} locale={interfaceLocale} />

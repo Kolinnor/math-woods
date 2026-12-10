@@ -274,6 +274,8 @@ type MarkdownEditorProps = {
   confirmDraftSave?: boolean;
   imageUploadEnabled?: boolean;
   sourceUpdatedAt?: number | null;
+  /** Restricts the right-click link menu to these destinations (all accessible ones by default). */
+  linkTypes?: readonly EditorLinkType[];
   characterGuide?: {
     target: number;
     label: string;
@@ -1503,6 +1505,7 @@ export function MarkdownEditor({
   confirmDraftSave = false,
   imageUploadEnabled = true,
   sourceUpdatedAt = null,
+  linkTypes,
   characterGuide
 }: MarkdownEditorProps) {
   const labels = useMarkdownEditorLabels();
@@ -1528,7 +1531,8 @@ export function MarkdownEditor({
   const [linkMenu, setLinkMenu] = useState<LinkMenuState | null>(null);
   const openLinkMenuRef = useRef<((x: number, y: number) => void) | null>(null);
   const [linkMenuPosition, setLinkMenuPosition] = useState<LinkMenuPosition | null>(null);
-  const [linkTargetType, setLinkTargetType] = useState<LinkTargetType>("all");
+  const defaultLinkTargetType: LinkTargetType = linkTypes?.length === 1 ? linkTypes[0] : "all";
+  const [linkTargetType, setLinkTargetType] = useState<LinkTargetType>(defaultLinkTargetType);
   const [linkTarget, setLinkTarget] = useState("");
   const [linkText, setLinkText] = useState("");
   const [linkSuggestions, setLinkSuggestions] = useState<LinkSuggestion[]>([]);
@@ -1943,7 +1947,7 @@ export function MarkdownEditor({
 
     view.focus();
     schedulePreviewFocus(view, true);
-    setLinkTargetType("all");
+    setLinkTargetType(defaultLinkTargetType);
     setSelectedLink(existingLink ? { targetType: existingLink.targetType, slug: ensureSlug(existingLink.target, ""), title: existingLink.missingTitle ?? existingLink.target, missingTitle: existingLink.missingTitle, titleHtml: "", aliases: [] } : null);
     setLinkTarget(existingLink?.missingTitle ?? existingLink?.target ?? (selectedText ? cleanWikiLinkTarget(selectedText) : ""));
     setLinkText(existingLink?.label ?? selectedText);
@@ -2236,8 +2240,8 @@ export function MarkdownEditor({
           <label className="markdown-link-menu-filter">
             <span>{labels.linkTypeAriaLabel}</span>
             <select value={linkTargetType} onChange={event => changeLinkTargetType(event.target.value as LinkTargetType)}>
-              <option value="all">{labels.linkTypeAll}</option>
-              {EDITOR_LINK_TYPES.filter(type => availableLinkTypes.includes(type)).map(type =>
+              {defaultLinkTargetType === "all" && <option value="all">{labels.linkTypeAll}</option>}
+              {EDITOR_LINK_TYPES.filter(type => availableLinkTypes.includes(type) && (!linkTypes || linkTypes.includes(type))).map(type =>
                 <option key={type} value={type}>{linkTypeLabels[type]}</option>)}
             </select>
           </label>
