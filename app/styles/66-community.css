@@ -253,6 +253,48 @@
 
 /* From 40-content-browsers.css */
 
+.users-avatar {
+  display: inline-flex;
+  position: relative;
+}
+
+.users-avatar > .users-online-dot {
+  left: -0.8rem;
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.users-online-dot {
+  background: #2f9e44;
+  border-radius: 999px;
+  box-shadow: 0 0 0 2px var(--panel, #fff);
+  display: inline-block;
+  height: 0.6rem;
+  width: 0.6rem;
+}
+
+.users-online-filter {
+  align-items: center;
+  border-radius: 999px;
+  color: inherit;
+  display: inline-flex;
+  gap: 0.35rem;
+  padding: 0.05rem 0.5rem;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 3px;
+}
+
+.users-online-filter:hover,
+.users-online-filter.is-active {
+  background: rgb(47 158 68 / 0.12);
+}
+
+.users-online-filter.is-active {
+  text-decoration: none;
+}
+
 .users-list {
   border: 1px solid var(--line);
   border-radius: 7px;

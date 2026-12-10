@@ -3126,7 +3126,11 @@ assert.match(usersPageSource, /users\.slice\(firstUserIndex, firstUserIndex \+ U
 assert.match(usersPageSource, /firstUserIndex \+ index \+ 1/);
 assert.match(usersPageSource, /name="q"/);
 assert.match(usersPageSource, /normalizeSearchText/);
-assert.match(usersPageSource, /usersHref\(mode, currentPage \+ 1, searchQuery\)/);
+assert.match(usersPageSource, /usersHref\(mode, currentPage \+ 1, searchQuery, onlineOnly\)/);
+// "x online" lists only the members online, ranked by reputation; 24 h count beside it.
+assert.match(usersPageSource, /const mode = onlineOnly \? "reputation" : parseRankingMode/);
+assert.match(usersPageSource, /!onlineOnly \|\| onlineIds\.has\(user\.userId\)/);
+assert.match(usersPageSource, /countRecentlyActiveUsers\(\)/);
 assert.match(usersPageSource, /user\.translationCount/);
 assert.match(usersPageSource, /mode === "translations"/);
 assert.match(usersRankingSelectSource, /new URLSearchParams\(searchParams\.toString\(\)\)/);
