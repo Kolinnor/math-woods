@@ -24,6 +24,7 @@ function harness(entity, overrides={}, actor={id:2,role:"ADMIN",emailVerifiedAt:
   const model={findFirst:async()=>null,findUnique:async()=>entry,create:async({data})=>{writes.push(data);return entry;},updateMany:async({where,data})=>{assert.equal(where.updatedAt,version);writes.push(data);return {count:1};}};
   const db={mathematician:model,libraryReference:model,historyMilestone:model,libraryReferenceContribution:{upsert:async args=>credits.push(args)},user:{findMany:async()=>{throw new Error('Library actions must not look up notification recipients');}},notification:{updateMany:async()=>{throw new Error('Library actions must not manage notifications');}},$transaction:async cb=>cb(db)};
   const modules={
+    '@/lib/content-edit-notifications': { libraryEditSnapshot: async () => null, notifyLibraryEdit: async () => {} },
     '@prisma/client':require('@prisma/client'),'@/lib/db':{prisma:db},
     '@/lib/auth':{requireAdmin:async()=>({id:2,role:'ADMIN',emailVerifiedAt:version}),requireVerifiedUser:async()=>actor,requireModerator:async()=>{if(!actor || !permissions.hasTrustedPrivileges(actor.role))throw Error("TRUSTED_GATE");return actor;}},
     '@/lib/permissions':permissions,'@/lib/content-limits':limits,'@/lib/mathematician-names':names,'@/lib/portrait':portraits,'@/lib/mathematician-related':related,'@/lib/mathematician-browser':browser,'@/lib/history-period':periods,'@/lib/reference-title':titles,

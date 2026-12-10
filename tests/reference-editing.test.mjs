@@ -36,6 +36,8 @@ function harness(status, race = false) {
   const redirects = [];
   const unexpected = () => { throw new Error("Unexpected notification or publication"); };
   const modules = {
+    '@/lib/content-edit-notifications': { libraryEditSnapshot: async () => null, notifyLibraryEdit: async () => {} },
+    '@/lib/user-display': { displayNameForUser: () => 'Editor' },
     "@prisma/client": require("@prisma/client"),
     "@/lib/auth": { requireModerator: async () => ({ id: 2, role: "ADMIN" }) },
     "@/lib/permissions": permissions,

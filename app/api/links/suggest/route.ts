@@ -1,9 +1,10 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, type LibraryStatus } from "@prisma/client";
 import { GET as conceptsGET } from "@/app/api/concepts/suggest/route";
 import { GET as problemsGET } from "@/app/api/problems/suggest/route";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { canUseAdminTools } from "@/lib/permissions";
+import { libraryStatusLabel } from "@/lib/library";
 import { getPreferredContentLanguage } from "@/lib/server-language";
 import { assertRateLimit } from "@/lib/rate-limit";
 import { clientAddressFromHeaders } from "@/lib/request-security";
@@ -15,7 +16,7 @@ import { resolveEditorLinkTarget } from "@/lib/editor-link-target";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
-type LibraryMatch = { slug: string; title: string; aliases: string[]; language?: string; meta?: string };
+type LibraryMatch = { slug: string; title: string; aliases: string[]; language?: string; meta?: string; status?: LibraryStatus };
 
 export async function GET(request: Request) {
   const user = await getCurrentUser();
@@ -42,13 +43,17 @@ export async function GET(request: Request) {
   if (wants("problem")) searches.push(problemsGET(new Request(`${new URL(request.url).origin}/api/problems/suggest?listed=1&q=${encodeURIComponent(q)}`)).then(r => r.json()).then(data => data.problems.map((row: LibraryMatch) => ({ ...row, aliases: [], targetType: "problem" }))));
   async function library(kind: "mathematician" | "history" | "reference", sql: Prisma.Sql) {
     const rows = await prisma.$queryRaw<LibraryMatch[]>(sql);
-    return Promise.all(rows.map(async row => ({ ...row, aliases: row.aliases ?? [], targetType: kind, titleHtml: await renderInlineMarkdown(row.title) })));
+    return Promise.all(rows.map(async ({ status, ...row }) => ({ ...row, aliases: row.aliases ?? [], targetType: kind,
+      meta: status && status !== "PUBLISHED" ? libraryStatusLabel(status, language === "fr" ? "fr" : "en") : row.meta,
+      titleHtml: await renderInlineMarkdown(row.title) })));
   }
+  // Library suggestions are restricted to admins/owners above. They can view
+  // every mathematician draft; archived entries stay out of new link suggestions.
   if (wants("mathematician")) searches.push(library("mathematician", Prisma.sql`
-    SELECT m.slug, COALESCE(t."displayName", m.name) AS title, m.aliases, t.language
+    SELECT m.slug, COALESCE(t."displayName", m.name) AS title, m.aliases, t.language, m.status
     FROM "Mathematician" m
     LEFT JOIN LATERAL (SELECT "displayName", language FROM "MathematicianTranslation" WHERE "mathematicianId" = m.id ORDER BY (language = ${language}) DESC, language LIMIT 1) t ON true
-    WHERE m.status = 'PUBLISHED' AND ${matches(Prisma.sql`concat_ws(' ', m.name, m.slug, array_to_string(m.aliases, ' '), (SELECT string_agg("displayName", ' ') FROM "MathematicianTranslation" WHERE "mathematicianId" = m.id))`)}
+    WHERE m.status IN ('PUBLISHED', 'DRAFT', 'PENDING_REVIEW', 'NEEDS_WORK') AND ${matches(Prisma.sql`concat_ws(' ', m.name, m.slug, array_to_string(m.aliases, ' '), (SELECT string_agg("displayName", ' ') FROM "MathematicianTranslation" WHERE "mathematicianId" = m.id))`)}
     ORDER BY (lower(COALESCE(t."displayName", m.name)) = lower(${q})) DESC, title, m.id LIMIT 20`));
   if (wants("history")) searches.push(library("history", Prisma.sql`
     SELECT m.slug, t.title, t.language, t."yearLabel" AS meta

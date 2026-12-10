@@ -32,6 +32,8 @@ test('creation and translation edits persist shared dates and leave displayed da
     historyMilestoneMathematician:{deleteMany:async()=>{}},historyMilestoneReference:{deleteMany:async()=>{}},historyMilestoneConcept:{deleteMany:async()=>{}}
   };
   const modules={
+    '@/lib/content-edit-notifications': { libraryEditSnapshot: async () => null, notifyLibraryEdit: async () => {} },
+    '@/lib/user-display': { displayNameForUser: () => 'Editor' },
     '@prisma/client':require('@prisma/client'), '@/lib/history-period':{submittedHistoryPeriod},
     '@/lib/auth':{requireModerator:async()=>({id:1,role:'ADMIN'})},
     '@/lib/permissions':{canCreateLibraryEntry:()=>true,canEditLibraryDraft:()=>true},

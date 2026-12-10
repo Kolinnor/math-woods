@@ -837,9 +837,11 @@ for (const language of ["en", "fr"] as const) {
     assert.equal(typeof value, "string", `${language}.markdownEditor.${key} must be serializable`);
   }
   assert.doesNotThrow(() => structuredClone(labels));
-  assert.ok(labels.newConceptLink.includes("{target}"));
-  for (const target of ["Polynomial", "$x$", "a$&b", "co$'t", "x$$y", "q$`z"]) {
-    assert.ok(labels.newConceptLink.replace("{target}", () => target).includes(target));
+  for (const message of [labels.newConceptLink, labels.newLibraryLink]) {
+    assert.ok(message.includes("{target}"));
+    for (const target of ["Polynomial", "$x$", "a$&b", "co$'t", "x$$y", "q$`z"]) {
+      assert.ok(message.replace("{target}", () => target).includes(target));
+    }
   }
 }
 assert.deepEqual(parseSelectedTranslationIds(["3", "2", "3", "bad", "0"]), [3, 2]);
@@ -2661,7 +2663,7 @@ assert.match(markdownEditorSource, /withLatexRenderFallback/);
 assert.match(markdownEditorSource, /cm-latex-preview-error/);
 assert.match(markdownEditorSource, /<Link2\b/);
 assert.match(markdownEditorSource, /openLinkMenuAt\(rect\.left, rect\.bottom \+ 4\)/);
-assert.match(markdownEditorSource, /labels\.newConceptLink\.replace\("\{target\}", \(\) => cleanLinkTarget\)/);
+assert.match(markdownEditorSource, /\(linkTargetType === "concept" \? labels\.newConceptLink : labels\.newLibraryLink\)\.replace\("\{target\}", \(\) => cleanLinkTarget\)/);
 assert.match(markdownEditorSource, /--visual-viewport-height/);
 for (const path of [join("components", "NotificationsMenu.tsx"), join("app", "notifications", "page.tsx")]) {
   const source = readFileSync(path, "utf-8");
@@ -4331,7 +4333,7 @@ const uninterestedDomainProfile = buildRecommendationProfile(
 );
 assert.equal(knownProblemDismissalProfile.domains.ALGEBRA.affinity, 0.35);
 assert.ok(uninterestedDomainProfile.domains.ALGEBRA.affinity < knownProblemDismissalProfile.domains.ALGEBRA.affinity);
-assert.equal(uninterestedDomainProfile.modelVersion, 6);
+assert.equal(uninterestedDomainProfile.modelVersion, 7);
 
 const fittingRecommendation = scoreProblemRecommendation(
   recommendationProfile,
@@ -4596,7 +4598,8 @@ const composedRecommendations = composeProblemRecommendations(
   42,
   recommendationProfile.domains
 );
-assert.equal(composedRecommendations[0]?.selectionReason, "continue");
+assert.equal(composedRecommendations[0]?.selectionReason, "fit");
+assert.ok(composedRecommendations.every(item => item.problem.id !== 1));
 assert.ok(composedRecommendations.some((item) => item.selectionReason === "confidence" && item.problem.id === 3));
 assert.ok(composedRecommendations.some((item) => item.selectionReason === "explore" && item.problem.id === 4));
 assert.equal(new Set(composedRecommendations.map((item) => item.problem.id)).size, composedRecommendations.length);

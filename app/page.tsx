@@ -39,6 +39,8 @@ import { renderMarkdown } from "@/lib/markdown";
 import { buildProgressMap } from "@/lib/progress";
 import { RECOMMENDABLE_PROBLEM_WHERE } from "@/lib/problem-recommendation-eligibility";
 import { visibleProblemWhere } from "@/lib/problem-visibility";
+import { recommendationBatchView } from "@/lib/recommendation-presentation";
+import { RecommendationBatchCards } from "@/components/RecommendationBatchCards";
 import { recommendationsForUser } from "@/lib/recommendation-engine";
 import { getPreferredContentLanguage } from "@/lib/server-language";
 import {
@@ -158,9 +160,9 @@ function relativeActivityTime(date: Date, locale: string, now = Date.now()) {
 export default async function HomePage({
   searchParams
 }: {
-  searchParams: Promise<{ tour?: string }>;
+  searchParams: Promise<{ tour?: string; recommendationSet?: string }>;
 }) {
-  const { tour = "" } = await searchParams;
+  const { tour = "", recommendationSet } = await searchParams;
   const tourMode = tour === "1";
   const user = await getCurrentUser();
   const [t, locale, preferredLanguage] = await Promise.all([
@@ -253,7 +255,7 @@ export default async function HomePage({
   );
 
   const [recommendedData, guestRecommendationRows, tip, recentProblemRows, explorationRows, friendships] = await Promise.all([
-    user ? recommendationsForUser(user.id, 5, locale) : null,
+    user ? recommendationsForUser(user.id, 5, preferredLanguage, { batchId: recommendationSet }) : null,
     !user
       ? prisma.problem.findMany({
           where: {
@@ -462,6 +464,7 @@ export default async function HomePage({
   const tipBodyHtml = tip ? await renderMarkdown(tip.body) : "";
   const selectedTipImage = tip ? dailyTipImage(tip.images, tip.id) : null;
   const publicRecommendations = sortHomeGuestProblemsByDifficulty(guestRecommendations);
+  const recommendationView = await recommendationBatchView(recommendedData, locale, "cards");
 
   const solvedSet = new Set(solvedGroups.map((attempt) => attempt.problem.translationGroupId));
   const dailyProblemIsSolved = Boolean(
@@ -802,27 +805,9 @@ export default async function HomePage({
             contestLabel={copy.weeklyContest}
           />
 
-          {recommendedData && recommendedData.recommendations.length > 0 && (
-            <section data-tour-target="recommendations">
-              <div className="mw-section-heading">
-                <h2>{copy.recommended}</h2>
-                <div className="recommendation-heading-actions">
-                  <Link href="/problems">{copy.more}</Link>
-                </div>
-              </div>
-              <div className="home-recommendation-grid">
-                {recommendedData.recommendations.slice(0, 4).map(({ problem }) => (
-                  <Link key={problem.id} href={`/problems/${problem.slug}?recommended=1`}>
-                    <Difficulty value={problem.difficulty} showBand />
-                    <span>
-                      <strong><AsyncMarkdownInline markdown={problem.title} /><ContentLanguageFallback language={problem.language} expectedLanguage={preferredLanguage} /></strong>
-                      <small>{translatedDomainLabel(problem.domains[0] ?? "OTHER", t.home.domainLabels)}</small>
-                    </span>
-                  </Link>
-                ))}
-              </div>
-            </section>
-          )}
+          {recommendationView && recommendationView.items.length > 0 && <RecommendationBatchCards
+            key={`${user.id}:${preferredLanguage}:${locale}`} initial={recommendationView} locale={locale} title={copy.recommended} more={copy.more}
+          />}
 
           {dailyTipCard}
 

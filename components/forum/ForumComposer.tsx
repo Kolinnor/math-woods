@@ -9,14 +9,45 @@ import { FORUM_BODY_LIMIT, FORUM_CATEGORIES, FORUM_TITLE_LIMIT } from "@/lib/for
 import { forumCopy } from "@/lib/forum-copy";
 
 type Draft = { title: string; bodyMarkdown: string; category: string; language: string };
-export function ForumComposer({ action, locale, userId, draftId, topicFields = false, initial, version, parentId, expanded = true, submitLabel }: {
+type ForumComposerProps = {
   action: (state: ForumActionState, data: FormData) => Promise<ForumActionState>;
   locale: "fr" | "en"; userId: number; draftId: string; topicFields?: boolean;
   initial?: Partial<Draft>; version?: number; parentId?: number; expanded?: boolean; submitLabel: string;
-}) {
+};
+
+export function ForumComposer(props: ForumComposerProps) {
+  const [revision, setRevision] = useState(0);
+  return <ForumComposerForm {...props} key={`${props.userId}:${props.draftId}:${props.version ?? "new"}:${revision}`}
+    expanded={revision === 0 ? props.expanded : false} onSaved={() => setRevision(n => n + 1)} />;
+}
+
+function ForumComposerForm({ action, locale, userId, draftId, topicFields = false, initial, version, parentId, expanded = true, submitLabel, onSaved }: ForumComposerProps & { onSaved: () => void }) {
   const copy = forumCopy[locale];
   const router = useRouter();
-  const [state, submit, pending] = useActionState(action, { error: "" });
+  const [state, submit, pending] = useActionState(async (previous: ForumActionState, data: FormData) => {
+    const receipt = submitted.current;
+    try {
+      const result = await action(previous, data);
+      if (result.saved) {
+        // Clear before navigation/revalidation can remount the composer. Never
+        // remove a newer draft saved by another tab while this request ran.
+        try {
+          const stored = localStorage.getItem(key);
+          if (receipt && (stored === receipt.stored || JSON.stringify(JSON.parse(stored ?? "null")?.draft) === receipt.draft)) {
+            localStorage.removeItem(key);
+          }
+        } catch { /* Storage is optional. */ }
+        onSaved();
+        if (result.href) router.push(result.href as never);
+      } else {
+        saving.current = false;
+      }
+      return result;
+    } catch (error) {
+      saving.current = false;
+      throw error;
+    }
+  }, { error: "" });
   const [open, setOpen] = useState(expanded);
   const [ready, setReady] = useState(false);
   const [draft, setDraft] = useState<Draft>({ title: initial?.title ?? "", bodyMarkdown: initial?.bodyMarkdown ?? "", category: initial?.category ?? "MATH", language: initial?.language ?? locale });
@@ -25,7 +56,8 @@ export function ForumComposer({ action, locale, userId, draftId, topicFields = f
   const [conflictingDraft, setConflictingDraft] = useState<Draft | null>(null);
   const key = `mw-forum-draft:${userId}:${draftId}`;
   const token = useRef("");
-  const submitted = useRef("");
+  const submitted = useRef<{ draft: string; stored: string | null } | null>(null);
+  const saving = useRef(false);
   const errorRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     token.current = browserUUID();
@@ -42,30 +74,30 @@ export function ForumComposer({ action, locale, userId, draftId, topicFields = f
     setReady(true);
   }, [key, version]);
   useEffect(() => {
-    if (!ready || conflictingDraft || state.saved) return;
+    if (!ready || conflictingDraft || pending || saving.current) return;
     const timer = setTimeout(() => {
+      if (saving.current) return;
       try { localStorage.setItem(key, JSON.stringify({ version, draft })); } catch { /* Keep editing when storage is unavailable. */ }
     }, 250);
     return () => clearTimeout(timer);
-  }, [draft, key, ready, version, conflictingDraft, state.saved]);
+  }, [draft, key, ready, version, conflictingDraft, pending]);
   useEffect(() => {
     if (state.error) errorRef.current?.focus();
-    if (!state.saved || !state.href) return;
-    try {
-      const saved = JSON.parse(localStorage.getItem(key) ?? "null");
-      if (JSON.stringify(saved?.draft) === submitted.current) localStorage.removeItem(key);
-    } catch { /* Preserve drafts if they cannot be checked. */ }
-    router.push(state.href as never);
-    setOpen(false);
-    setReady(false);
-  }, [state, router, key]);
+  }, [state.error]);
   if (!open) return <button type="button" onClick={() => setOpen(true)}>{copy.writeReply}</button>;
   return <form className="forum-composer" aria-busy={pending} onSubmit={event => {
     event.preventDefault();
-    if (pending || !ready) return;
+    if (pending || saving.current || !ready) return;
     const data = new FormData(event.currentTarget);
     data.set("submissionKey", token.current);
-    submitted.current = JSON.stringify(draft);
+    // Read the submitted editor value, including the last keystroke, rather
+    // than relying on its deferred onValueChange notification.
+    const sentDraft = { ...draft, bodyMarkdown: String(data.get("bodyMarkdown") ?? "") };
+    let stored: string | null = null;
+    try { stored = localStorage.getItem(key); } catch { /* Storage is optional. */ }
+    submitted.current = { draft: JSON.stringify(sentDraft), stored };
+    saving.current = true;
+    setDraft(sentDraft);
     startTransition(() => submit(data));
   }}>
     {state.error && <p className="quality-banner" ref={errorRef} tabIndex={-1} role="alert">{state.error}</p>}

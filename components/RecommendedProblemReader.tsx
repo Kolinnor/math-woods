@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, EllipsisVertical, EyeOff, Flag } from "lucide-react";
+import { ChevronLeft, ChevronRight, EllipsisVertical, EyeOff, Flag, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -13,22 +13,19 @@ import { DifficultyBandHelp } from "@/components/Difficulty";
 import { problemDifficultyTone } from "@/lib/problem-difficulty";
 import { displayTypography } from "@/lib/display-typography";
 
-export type RecommendedProblemItem = {
-  id: number;
-  slug: string;
-  title: string;
-  titleHtml: string;
-  bodyHtml: string;
-  domain: string;
-  difficulty: number | null;
-  isExercise: boolean;
-};
+import { useRecommendationImpression } from "@/components/useRecommendationImpression";
+import type { RecommendedProblemItem } from "@/lib/recommendation-view-types";
+export type { RecommendedProblemItem } from "@/lib/recommendation-view-types";
 
 export function RecommendedProblemReader({
   items,
+  batchId,
+  renewal,
   labels
 }: {
   items: RecommendedProblemItem[];
+  batchId?: string;
+  renewal?: { pending: boolean; message: string; label: string; refresh: () => void };
   labels: {
     open: string;
     previous: string;
@@ -62,6 +59,25 @@ export function RecommendedProblemReader({
   const statementRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const selected = visibleItems[selectedIndex];
+  const headingRef = useRef<HTMLElement>(null);
+  useRecommendationImpression(headingRef, batchId, selected?.id);
+  useEffect(() => {
+    // Incoming server data may remove a newly solved/dismissed problem from the same batch.
+    const next = items.filter(item => item.id !== dismissed?.item.id);
+    setVisibleItems(next);
+    let savedId = selected?.id;
+    try {
+      const stored = batchId ? sessionStorage.getItem(`math-woods:recommendation-selected:${batchId}`) : null;
+      if (stored) savedId = Number(stored);
+    } catch { /* Navigation does not depend on storage. */ }
+    setSelectedIndex(Math.max(0, next.findIndex(item => item.id === savedId)));
+  }, [batchId, items]);
+  function chooseItem(index: number) {
+    setSelectedIndex(index);
+    if (batchId && visibleItems[index]) {
+      try { sessionStorage.setItem(`math-woods:recommendation-selected:${batchId}`, String(visibleItems[index].id)); } catch {}
+    }
+  }
 
   useEffect(() => {
     const element = statementRef.current;
@@ -97,10 +113,10 @@ export function RecommendedProblemReader({
     };
   }, [menuOpen]);
 
-  if (!selected && !dismissed) return null;
+  if (!selected && !dismissed && !renewal) return null;
 
   function cycle(direction: number) {
-    setSelectedIndex((current) => (current + direction + visibleItems.length) % visibleItems.length);
+    chooseItem((selectedIndex + direction + visibleItems.length) % visibleItems.length);
     setMenuOpen(false);
   }
 
@@ -172,14 +188,14 @@ export function RecommendedProblemReader({
   }
 
   return (
-    <section className="recommendation-reader">
+    <section className="recommendation-reader" aria-busy={renewal?.pending}>
       <div className="recommendation-reader-list">
         {visibleItems.map((item, index) => (
           <button
             key={item.id}
             type="button"
             className={index === selectedIndex ? "selected" : undefined}
-            onClick={() => setSelectedIndex(index)}
+            onClick={() => chooseItem(index)}
           >
             <span style={{ color: problemDifficultyTone(item.difficulty) }}>
               {item.difficulty ?? "--"}
@@ -193,7 +209,7 @@ export function RecommendedProblemReader({
       <div className="recommendation-reader-panel">
         {selected ? (
           <>
-            <header>
+            <header ref={headingRef}>
               <div>
                 <p>
                   {selected.domain}
@@ -257,7 +273,11 @@ export function RecommendedProblemReader({
           </div>
         )}
         {error && <p className="recommendation-reader-error" role="alert">{error}</p>}
+        {renewal?.message && <p className="recommendation-renew-status" role="status">{renewal.message}</p>}
         <footer>
+          {renewal && <button type="button" className="recommendation-renew" onClick={renewal.refresh} disabled={renewal.pending || isPending}>
+            <RefreshCw size={15} aria-hidden="true"/>{renewal.label}
+          </button>}
           {selected && (
             <Link href={`/problems/${selected.slug}?recommended=1`} className="mw-primary-button">
               {labels.open}

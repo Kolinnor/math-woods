@@ -1,3 +1,5 @@
+import { contentEditNotificationCopy, parseEditNotificationPayload } from "./content-edit-notification-copy.ts";
+import { problemLikeNotificationCopy } from "./problem-like-notification-copy.ts";
 import { NotificationType } from "@prisma/client";
 import { forumNotificationCopy } from "./forum-policy.ts";
 import { siteImprovementReminderCopy } from "./site-improvement-reminder-copy.ts";
@@ -163,6 +165,15 @@ function localizedProblemEdit(notification: LocalizableNotification): LocalizedN
 }
 
 function localizedConceptEdit(notification: LocalizableNotification): LocalizedNotification {
+  const sectionTitles: Record<string, string> = {
+    "Concept history edited": "Histoire du concept modifiée",
+    "Concept proofs edited": "Preuves du concept modifiées",
+    "Concept history and proofs edited": "Histoire et preuves du concept modifiées"
+  };
+  if (sectionTitles[notification.title]) return {
+    title: sectionTitles[notification.title],
+    body: `${notificationActor(notification, " edited ")} a modifié « ${firstQuoted(notification.body) ?? "un concept"} ».`
+  };
   const exerciseMatch = notification.body.match(/^(.+?) added exercise "([\s\S]+)" to concept "([\s\S]+)"\.$/);
   if (exerciseMatch) {
     return {
@@ -267,6 +278,10 @@ function localizeFrenchNotification(notification: LocalizableNotification): Loca
   const problemTitle = firstQuoted(notification.body);
 
   switch (notification.type) {
+    case NotificationType.PROBLEM_LIKED:
+      return problemLikeNotificationCopy(Number(notification.title), notification.body, actorName(notification), "fr");
+    case NotificationType.FORUM_TOPIC_CREATED:
+      return { title: "Nouveau sujet sur le forum", body: notification.body };
     case NotificationType.FORUM_REPLIED:
       return forumNotificationCopy(Math.max(1, Number.parseInt(notification.title, 10) || 1), notification.body, "fr");
     case NotificationType.PROBLEM_ATTEMPTED: {
@@ -338,6 +353,11 @@ function localizeFrenchNotification(notification: LocalizableNotification): Loca
           ? `Vos modifications proposées pour « ${problemTitle} » n’ont pas été retenues.`
           : "Vos modifications proposées n’ont pas été retenues."}${reason ? ` Motif : ${reason}` : ""}`
       };
+    }
+    case NotificationType.SOLUTION_EDITED:
+    case NotificationType.LIBRARY_ENTRY_EDITED: {
+      const payload = parseEditNotificationPayload(notification.body);
+      return payload ? contentEditNotificationCopy(payload, "fr") : { title: notification.type === NotificationType.SOLUTION_EDITED ? "Votre solution a été modifiée" : "Fiche de la bibliothèque modifiée", body: notification.body };
     }
     case NotificationType.PROOF_ADDED: {
       if (notification.title === "Your solution was translated") {
@@ -661,6 +681,16 @@ export function localizeNotification(
   locale: InterfaceLocale,
   context: NotificationLocalizationContext = {}
 ) {
+  if (notification.type === NotificationType.SOLUTION_EDITED || notification.type === NotificationType.LIBRARY_ENTRY_EDITED) {
+    const payload = parseEditNotificationPayload(notification.body);
+    if (payload) return contentEditNotificationCopy(payload, locale);
+  }
+  if (notification.type === NotificationType.PROBLEM_LIKED) {
+    return problemLikeNotificationCopy(Number(notification.title), notification.body, actorName(notification), locale);
+  }
+  if (notification.type === NotificationType.FORUM_TOPIC_CREATED) {
+    return { title: locale === "fr" ? "Nouveau sujet sur le forum" : "New forum topic", body: notification.body };
+  }
   if (notification.type === NotificationType.FORUM_REPLIED) {
     return forumNotificationCopy(Math.max(1, Number.parseInt(notification.title, 10) || 1), notification.body, locale);
   }

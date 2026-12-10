@@ -38,6 +38,23 @@ export function parseFriendsMenuPreferences(raw: string | null): FriendsMenuPref
   }
 }
 
+// The localStorage getter itself can throw when browser storage is blocked.
+export function readFriendsMenuPreferences(storage: () => Pick<Storage, "getItem">) {
+  try {
+    return parseFriendsMenuPreferences(storage().getItem(FRIENDS_MENU_PREFERENCES_STORAGE_KEY));
+  } catch {
+    return { ...DEFAULT_FRIENDS_MENU_PREFERENCES };
+  }
+}
+
+export function writeFriendsMenuPreferences(storage: () => Pick<Storage, "setItem">, preferences: FriendsMenuPreferences) {
+  try {
+    storage().setItem(FRIENDS_MENU_PREFERENCES_STORAGE_KEY, JSON.stringify(preferences));
+  } catch {
+    // Preferences still apply in memory when persistence is unavailable.
+  }
+}
+
 export function friendsForMenu<Friend extends FriendsMenuPreferenceFriend>(
   friends: Friend[],
   preferences: FriendsMenuPreferences,

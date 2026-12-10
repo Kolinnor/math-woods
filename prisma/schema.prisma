@@ -163,6 +163,7 @@ enum ProblemRecommendationDismissalReason {
 }
 
 enum RecommendationEventType {
+  SHOWN
   OPENED
   STARTED
   SOLVED
@@ -335,7 +336,9 @@ enum SiteImprovementCompletionReviewStatus {
 }
 
 enum NotificationType {
+  PROBLEM_LIKED
   FORUM_REPLIED
+  FORUM_TOPIC_CREATED
   PROBLEM_ATTEMPTED
   PROBLEM_SOLVED
   PROBLEM_EDITED
@@ -346,6 +349,8 @@ enum NotificationType {
   CONCEPT_EDIT_APPROVED
   CONCEPT_EDIT_REJECTED
   PROOF_ADDED
+  SOLUTION_EDITED
+  LIBRARY_ENTRY_EDITED
   SOLUTION_VOTED
   SOLUTION_REPORTED
   DISCUSSION_POSTED
@@ -470,6 +475,7 @@ model User {
   attempts                        ProblemAttempt[]
   recommendationExposures         ProblemRecommendationExposure[]
   recommendationEvents            RecommendationEvent[]
+  recommendationBatches           RecommendationBatch[]
   problemDifficultyVotes          ProblemDifficultyVote[]
   problemReactions                ProblemReaction[]
   posts                           DiscussionPost[]
@@ -1701,6 +1707,21 @@ model ProblemRecommendationExposure {
   @@index([problemId])
 }
 
+model RecommendationBatch {
+  id               String   @id @default(cuid())
+  requestKey       String   @unique
+  userId           Int
+  language         String
+  dateKey          String   @db.VarChar(10)
+  modelVersion     Int
+  problemIds       Int[]
+  selectionReasons String[]
+  createdAt        DateTime @default(now())
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, language, dateKey, createdAt])
+}
+
 model RecommendationEvent {
   id                 Int                     @id @default(autoincrement())
   userId             Int
@@ -2781,6 +2802,7 @@ model Notification {
   userId                Int
   actorId               Int?
   type                  NotificationType
+  reactionActorIds      Int[]                            @default([])
   aggregationKey        String?
   title                 String
   body                  String

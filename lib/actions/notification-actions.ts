@@ -14,11 +14,15 @@ import { assertRateLimit } from "@/lib/rate-limit";
 import { canAccessForum } from "@/lib/forum-policy";
 
 const configurableNotificationTypes = [
+  NotificationType.PROBLEM_LIKED,
   NotificationType.FORUM_REPLIED,
+  NotificationType.FORUM_TOPIC_CREATED,
   NotificationType.PROBLEM_ATTEMPTED,
   NotificationType.PROBLEM_SOLVED,
   NotificationType.PROBLEM_EDITED,
   NotificationType.PROOF_ADDED,
+  NotificationType.SOLUTION_EDITED,
+  NotificationType.LIBRARY_ENTRY_EDITED,
   NotificationType.SOLUTION_VOTED,
   NotificationType.SOLUTION_REPORTED,
   NotificationType.DISCUSSION_POSTED,
@@ -109,7 +113,7 @@ export async function updateNotificationPreferencesAction(formData: FormData) {
   const enabledTypes = new Set(formData.getAll("enabledTypes").map(String));
 
   await prisma.$transaction(
-    configurableNotificationTypes.filter(type => type !== NotificationType.FORUM_REPLIED || canAccessForum(user)).map((type) =>
+    configurableNotificationTypes.filter(type => (type !== NotificationType.FORUM_REPLIED && type !== NotificationType.FORUM_TOPIC_CREATED) || canAccessForum(user)).map((type) =>
       prisma.notificationPreference.upsert({
         where: {
           userId_type: {

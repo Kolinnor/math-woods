@@ -1,0 +1,1 @@
+ALTER TYPE "NotificationType" ADD VALUE 'FORUM_TOPIC_CREATED';

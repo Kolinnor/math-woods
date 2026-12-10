@@ -23,7 +23,7 @@ export default async function ForumPage({ searchParams }: { searchParams: Promis
   const { topics, hasNext } = await findForumTopics(user.id, { query, category, language, view, page, hidden });
   const href = (changes: Record<string, string>) => `/forum?${new URLSearchParams({ q: query, category, language, view, ...(hidden ? { hidden: "1" } : {}), ...changes })}`;
   return <>
-    <header className="forum-heading"><div><h1>Forum</h1><p className="muted">{copy.intro}</p></div><Link className="button" href={"/forum/new" as never}>{copy.newTopic}</Link></header>
+    <header className="forum-heading"><h1>Forum</h1><Link className="button" href={"/forum/new" as never}>{copy.newTopic}</Link></header>
     <nav className="forum-tabs" aria-label="Forum">
       {(["recent", "followed", "unread", "unanswered"] as const).map(tab => <Link key={tab} href={href({ view: tab }) as never} aria-current={view === tab ? "page" : undefined}>{copy[tab]}</Link>)}
     </nav>

@@ -2,7 +2,7 @@ import { NotificationType } from "@prisma/client";
 import { canAccessForum } from "./forum-policy.ts";
 
 export function restrictedForumNotificationTypes(user: { role: string } | null) {
-  return canAccessForum(user) ? [] : [NotificationType.FORUM_REPLIED];
+  return canAccessForum(user) ? [] : [NotificationType.FORUM_REPLIED, NotificationType.FORUM_TOPIC_CREATED];
 }
 
 // Retired permanently. Keep the enum values readable for older database rows.

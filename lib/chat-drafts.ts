@@ -11,27 +11,29 @@ export function miniChatDraftStorageKey(currentUserId: number, recipientId: numb
 }
 
 export function readMiniChatDraft(
-  storage: ChatDraftStorage,
+  storage: ChatDraftStorage | (() => ChatDraftStorage),
   currentUserId: number,
   recipientId: number
 ) {
   try {
-    return storage.getItem(miniChatDraftStorageKey(currentUserId, recipientId)) ?? "";
+    const availableStorage = typeof storage === "function" ? storage() : storage;
+    return availableStorage.getItem(miniChatDraftStorageKey(currentUserId, recipientId)) ?? "";
   } catch {
     return "";
   }
 }
 
 export function writeMiniChatDraft(
-  storage: ChatDraftStorage,
+  storage: ChatDraftStorage | (() => ChatDraftStorage),
   currentUserId: number,
   recipientId: number,
   value: string
 ) {
   try {
+    const availableStorage = typeof storage === "function" ? storage() : storage;
     const key = miniChatDraftStorageKey(currentUserId, recipientId);
-    if (value) storage.setItem(key, value);
-    else storage.removeItem(key);
+    if (value) availableStorage.setItem(key, value);
+    else availableStorage.removeItem(key);
   } catch {
     // A draft should never prevent the chat from working when storage is unavailable.
   }

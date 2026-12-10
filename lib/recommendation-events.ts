@@ -54,7 +54,7 @@ export async function recordRecommendationEvent(
 export async function recordRecommendationOutcomeIfRelevant(
   input: {
     userId: number;
-    eventType: Exclude<RecommendationEventType, "OPENED">;
+    eventType: Exclude<RecommendationEventType, "OPENED" | "SHOWN">;
     problem: RecommendationProblemReference;
     now?: Date;
   },

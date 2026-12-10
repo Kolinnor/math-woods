@@ -8,12 +8,54 @@ The goal is not ceremony. The goal is to stop a new fix from quietly undoing an 
 
 Entries are ordered newest first; add new dated entries above the older ones.
 
+## 2026-12-03 - Link suggestions include accessible mathematician drafts
+
+The editor's global link search filtered mathematicians to published entries,
+even for admins who can open drafts. Include drafts, pending reviews and entries
+needing work for the existing admin-only library search, with a localized status
+label. Keep archived entries excluded and preserve the library access gate.
+Inserting a link must never publish the target or broaden its reading permissions.
+The PostgreSQL suggestion test covers status labels, roles, links and unchanged status.
+
 ## 2026-12-02 - Link menu restricted to concepts in the notation glossary
 
 `MarkdownEditor` accepts an optional `linkTypes` prop. With a single type (the
 glossary meanings use `["concept"]`), the right-click link menu opens on that type,
 hides "All" and the other destinations, and reopening the menu resets to that type
 rather than to "All". Without the prop, the menu keeps every accessible destination.
+
+## 2026-12-02 - Published forum messages must clear their drafts
+
+The reply composer was keyed on the topic's last post number, so server
+revalidation could remount it before its success effect removed the saved draft.
+A pending autosave and the editor's deferred value notification could also leave
+an older draft behind. Keep the composer stable across other users' replies,
+read the submitted FormData, pause autosave during submission, and clear the
+matching storage snapshot inside the action callback on confirmed success.
+Reset the composer and submission token only after success; preserve failed
+submissions and newer drafts saved in another tab.
+
+## 2026-12-02 - Copy images as reusable editor content
+
+The image toolbar copied only the storage URL, so pasting produced a link rather
+than an image. Copy the exact Markdown image range from the current editor state:
+this keeps the caption, optional title, width and border metadata. Do not fetch
+or upload the image again, rewrite the document or change the undo history.
+Clipboard success/failure is reported in the interface language; denied or missing
+clipboard access must not claim success or produce an unhandled rejection.
+The image clipboard browser test exercises copying and pasting between real
+editors, subsequent image edits, failures and form preservation in Chromium/WebKit.
+
+## 2026-12-02 - Links to future library entries
+
+The explicit mathematician, history and reference filters now allow a missing
+destination, just like concepts. Wait for a successful, current search and the
+server's available types; errors or stale results never authorize a missing link.
+Keep the original title in a validated query parameter, preserve it when reopening
+the link, and offer a prefilled creation form on genuinely absent library pages.
+Existing entries and access restrictions take precedence over the missing-page UI.
+Problems and the All filter still require a selected result. Unit and real-editor
+browser tests cover insertion, reopening, failures, permissions and custom labels.
 
 ## 2026-11-16 - Problem publication warnings preserve the whole form
 

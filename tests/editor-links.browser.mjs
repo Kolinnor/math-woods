@@ -75,6 +75,25 @@ for(const [engineName,engine] of [['chromium',chromium],['webkit',webkit]]) {
    }
    await open('les Éléments');await search.fill('missing');await page.waitForTimeout(230);assert.equal(await dialog.getByRole('link').count(),0);assert.equal(await add().isDisabled(),true);
    await filter.selectOption('concept');await dialog.getByRole('link').waitFor();await add().click();assert.equal(await page.locator('[name=body]').inputValue(),'[[missing|les Éléments]]');
+   for (const type of ['mathematician','history','reference']) {
+    await open('texte $x$');await filter.locator('option[value="reference"]').waitFor({state:'attached'});
+    await filter.selectOption(type);await search.fill('missing Éléments (I)');
+    const create = dialog.getByRole('link');await create.waitFor();
+    assert.equal(new URL(await create.getAttribute('href'),'http://localhost').searchParams.get('title'),'missing Éléments (I)');
+    await add().click();
+    const markup=await page.locator('[name=body]').inputValue();
+    assert.equal(markup,`[texte $x$](${paths[type]}missing-elements-i?missingTitle=missing%20%C3%89l%C3%A9ments%20%28I%29)`);
+    await open(markup);assert.equal(await search.inputValue(),'missing Éléments (I)');
+    await add().click();assert.equal(await page.locator('[name=body]').inputValue(),markup);
+    await open('texte');await filter.locator('option[value="reference"]').waitFor({state:'attached'});
+    await filter.selectOption(type);await search.fill('failure');
+    await dialog.getByRole('status').filter({hasText:locale==='fr'?'échoué':'failed'}).waitFor();
+    assert.equal(await add().isDisabled(),true);assert.equal(await dialog.getByRole('link').count(),0);
+    await search.fill(`Euclide ${types.indexOf(type)}`);await dialog.locator('[role=option]').first().waitFor();
+    assert.equal(await add().isDisabled(),true);assert.equal(await dialog.getByRole('link').count(),0);
+   }
+   await open('texte');await filter.selectOption('problem');await search.fill('missing');
+   await page.waitForTimeout(230);assert.equal(await add().isDisabled(),true);assert.equal(await dialog.getByRole('link').count(),0);
    await open('texte');await filter.selectOption('concept');await search.fill('failure');await dialog.getByRole('status').filter({hasText:locale==='fr'?'échoué':'failed'}).waitFor();assert.equal(await dialog.getByRole('link').count(),0);assert.equal(await add().isDisabled(),true);
    await search.fill('slow');await page.waitForTimeout(200);await search.fill('missing');await page.waitForTimeout(550);assert.equal(await dialog.locator('[role=option]').count(),0);
    await filter.selectOption('all');await search.fill('many');await dialog.locator('[role=option]').nth(19).waitFor({state:'attached'});

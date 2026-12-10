@@ -33,9 +33,9 @@ import type { FriendsMenuData } from "@/lib/friends-menu";
 import { readJsonResponse } from "@/lib/json-response";
 import {
   DEFAULT_FRIENDS_MENU_PREFERENCES,
-  FRIENDS_MENU_PREFERENCES_STORAGE_KEY,
   friendsForMenu,
-  parseFriendsMenuPreferences,
+  readFriendsMenuPreferences,
+  writeFriendsMenuPreferences,
   type FriendsMenuPreferences
 } from "@/lib/friends-menu-preferences";
 
@@ -76,14 +76,12 @@ export function FriendsMenuClient({ initialData }: { initialData: FriendsMenuDat
   }, [isAtBottom]);
 
   useEffect(() => {
-    setPreferences(parseFriendsMenuPreferences(
-      window.localStorage.getItem(FRIENDS_MENU_PREFERENCES_STORAGE_KEY)
-    ));
+    setPreferences(readFriendsMenuPreferences(() => window.localStorage));
   }, []);
 
   function updatePreferences(next: FriendsMenuPreferences) {
     setPreferences(next);
-    window.localStorage.setItem(FRIENDS_MENU_PREFERENCES_STORAGE_KEY, JSON.stringify(next));
+    writeFriendsMenuPreferences(() => window.localStorage, next);
   }
 
   useEffect(() => {
@@ -105,27 +103,28 @@ export function FriendsMenuClient({ initialData }: { initialData: FriendsMenuDat
     let controller: AbortController | null = null;
 
     async function refresh() {
-      controller?.abort();
+      if (stopped) return;
+      const previousController = controller;
       const requestController = new AbortController();
       controller = requestController;
 
       try {
+        previousController?.abort();
         const response = await fetch("/api/friends/menu", {
           cache: "no-store",
           signal: requestController.signal
         });
         if (response.ok) {
           const nextData = await readJsonResponse<FriendsMenuData>(response);
-          if (!stopped && nextData) setData(nextData);
+          if (!stopped && !requestController.signal.aborted && controller === requestController && nextData) setData(nextData);
         }
-      } catch (error) {
-        if (!requestController.signal.aborted) {
-          // Keep the last known state. The next poll will try again.
+      } catch {
+        // Cancellation, a failed request or an unavailable response body must
+        // leave the last known state intact. The next poll will try again.
+      } finally {
+        if (!stopped && controller === requestController) {
+          timeoutId = window.setTimeout(refresh, FRIENDS_MENU_POLL_MS);
         }
-      }
-
-      if (!stopped && controller === requestController) {
-        timeoutId = window.setTimeout(refresh, FRIENDS_MENU_POLL_MS);
       }
     }
 
@@ -149,7 +148,7 @@ export function FriendsMenuClient({ initialData }: { initialData: FriendsMenuDat
 
     return () => {
       stopped = true;
-      controller?.abort();
+      try { controller?.abort(); } catch { /* Cleanup must not crash the page. */ }
       if (timeoutId) window.clearTimeout(timeoutId);
       document.removeEventListener("visibilitychange", refreshOnVisible);
       window.removeEventListener(CHAT_READ_EVENT, refreshAfterChatRead);
@@ -176,7 +175,7 @@ export function FriendsMenuClient({ initialData }: { initialData: FriendsMenuDat
     latestMessageIdRef.current = 0;
     reactionCursorRef.current = 0;
     setMessages([]);
-    setDraft(readMiniChatDraft(window.localStorage, data.currentUserId, selectedFriend.id));
+    setDraft(readMiniChatDraft(() => window.localStorage, data.currentUserId, selectedFriend.id));
     setReplyingTo(null);
     setChatError(null);
     setChatLoading(true);
@@ -264,7 +263,7 @@ export function FriendsMenuClient({ initialData }: { initialData: FriendsMenuDat
     void refresh(true);
     return () => {
       stopped = true;
-      controller.abort();
+      try { controller.abort(); } catch { /* Cleanup must not crash the page. */ }
       if (timeoutId) window.clearTimeout(timeoutId);
       if (highlightTimerRef.current) {
         window.clearTimeout(highlightTimerRef.current);
@@ -293,7 +292,7 @@ export function FriendsMenuClient({ initialData }: { initialData: FriendsMenuDat
         ? current
         : [...current, result.message!]);
       latestMessageIdRef.current = Math.max(latestMessageIdRef.current, result.message.id);
-      writeMiniChatDraft(window.localStorage, data.currentUserId, selectedFriend.id, "");
+      writeMiniChatDraft(() => window.localStorage, data.currentUserId, selectedFriend.id, "");
       setDraft("");
       setReplyingTo(null);
       noteNewMessages(0, true);
@@ -533,7 +532,7 @@ export function FriendsMenuClient({ initialData }: { initialData: FriendsMenuDat
                 onChange={(event) => {
                   const nextDraft = event.target.value;
                   setDraft(nextDraft);
-                  writeMiniChatDraft(window.localStorage, data.currentUserId, selectedFriend.id, nextDraft);
+                  writeMiniChatDraft(() => window.localStorage, data.currentUserId, selectedFriend.id, nextDraft);
                 }}
                 onKeyDown={submitOnShortcut}
                 placeholder={data.labels.writeMessage}

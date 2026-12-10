@@ -1,6 +1,8 @@
 import { isProblemRecommendationEligible } from "./problem-recommendation-eligibility.ts";
 
-export const RECOMMENDATION_MODEL_VERSION = 6;
+import { recommendationVariation } from "./recommendation-rotation.ts";
+
+export const RECOMMENDATION_MODEL_VERSION = 7;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -15,6 +17,7 @@ export type RecommendationMathLevel =
 export type RecommendationAttemptStatus = "STARTED" | "BLOCKED" | "SOLVED" | "REVIEW_LATER";
 export type RecommendationQualityStatus = "UNREVIEWED" | "REVIEWED" | "NEEDS_WORK";
 export type RecommendationActivityEventType =
+  | "SHOWN"
   | "OPENED"
   | "STARTED"
   | "SOLVED"
@@ -117,9 +120,10 @@ export type ProblemRecommendationScore = {
   parts: RecommendationScorePart[];
 };
 
-export type RecommendationSelectionReason = "continue" | "fit" | "confidence" | "explore" | "ranked";
+export type RecommendationSelectionReason = "fit" | "confidence" | "explore" | "archive" | "ranked";
 
 export type RecommendationSelectionCandidate = {
+  archiveEligible?: boolean;
   problem: {
     id: number;
     difficulty: number | null;
@@ -159,6 +163,7 @@ export function recommendationDifficultyAdjustment(
 ): RecommendationDifficultyAdjustment {
   const eventsByDay = new Map<string, RecommendationActivityEventType[]>();
   for (const event of events) {
+    if (event.eventType === "SHOWN") continue;
     eventsByDay.set(event.dateKey, [...(eventsByDay.get(event.dateKey) ?? []), event.eventType]);
   }
 
@@ -238,53 +243,41 @@ export function recommendationDifficultyAdjustment(
 }
 
 export function composeProblemRecommendations<T extends RecommendationSelectionCandidate>(
-  candidates: T[],
-  requestedLimit: number,
-  adjustedTargetDifficulty: number,
-  domains: RecommendationProfile["domains"]
+  candidates: T[], requestedLimit: number, adjustedTargetDifficulty: number,
+  domains: RecommendationProfile["domains"], options: { seed?: string; avoidIds?: Set<number> } = {}
 ): Array<T & { selectionReason: RecommendationSelectionReason }> {
   const limit = Math.max(0, Math.trunc(requestedLimit));
-  const ranked = [...candidates].sort(
-    (left, right) => right.score - left.score || right.confidence - left.confidence || left.problem.id - right.problem.id
-  );
+  const ranked = candidates.filter(candidate => candidate.attemptStatus !== "STARTED"
+    && candidate.attemptStatus !== "SOLVED" && candidate.problem.difficulty !== null
+    && Math.abs(candidate.problem.difficulty - adjustedTargetDifficulty) <= 25).sort((a, b) => {
+      const avoided = Number(options.avoidIds?.has(a.problem.id) ?? false) - Number(options.avoidIds?.has(b.problem.id) ?? false);
+      const variation = options.seed ? 8 * (recommendationVariation(options.seed, b.problem.id) - recommendationVariation(options.seed, a.problem.id)) : 0;
+      return avoided || b.score - a.score + variation || b.confidence - a.confidence || a.problem.id - b.problem.id;
+    });
   const selected: Array<T & { selectionReason: RecommendationSelectionReason }> = [];
   const selectedIds = new Set<number>();
-
+  // Reserve the archive before filling other slots, so a good archive cannot be consumed by a fit slot.
+  const archive = limit >= 5 ? ranked.find(candidate => candidate.archiveEligible) : undefined;
   function add(candidate: T | undefined, selectionReason: RecommendationSelectionReason) {
     if (!candidate || selectedIds.has(candidate.problem.id) || selected.length >= limit) return;
-    selectedIds.add(candidate.problem.id);
-    selected.push({ ...candidate, selectionReason });
+    selectedIds.add(candidate.problem.id); selected.push({ ...candidate, selectionReason });
   }
-
-  add(ranked.find((candidate) => candidate.attemptStatus === "STARTED"), "continue");
-
-  const fitCount = selected.length ? 1 : 2;
-  ranked
-    .filter((candidate) =>
-      candidate.problem.difficulty !== null &&
-      Math.abs(candidate.problem.difficulty - adjustedTargetDifficulty) <= 8
-    )
-    .slice(0, fitCount + selected.length)
-    .forEach((candidate) => add(candidate, "fit"));
-
-  const easier = ranked.find((candidate) =>
-    candidate.problem.difficulty !== null &&
-    candidate.problem.difficulty <= adjustedTargetDifficulty - 10 &&
-    candidate.problem.difficulty >= adjustedTargetDifficulty - 25
-  ) ?? ranked.find((candidate) =>
-    candidate.problem.difficulty !== null && candidate.problem.difficulty < adjustedTargetDifficulty - 8
-  );
-  add(easier, "confidence");
-
-  const selectedDomains = new Set(selected.flatMap((candidate) => candidate.problem.domains));
-  const exploration = ranked.find((candidate) =>
-    candidate.problem.domains.some((domain) =>
-      !selectedDomains.has(domain) && (domains[domain]?.affinity ?? 0) < 0.35
-    )
-  );
+  const available = () => ranked.filter(candidate => !selectedIds.has(candidate.problem.id) && candidate !== archive);
+  const fits = available().filter(candidate => Math.abs(candidate.problem.difficulty! - adjustedTargetDifficulty) <= 8);
+  const firstDomains = new Set(fits[0]?.problem.domains ?? []);
+  const exploration = available().find(candidate => Math.abs(candidate.problem.difficulty! - adjustedTargetDifficulty) <= 15
+    && candidate.problem.domains.some(domain => !firstDomains.has(domain) && (domains[domain]?.affinity ?? 0) < 0.35));
+  fits.filter(candidate => candidate !== exploration).slice(0, 2).forEach(candidate => add(candidate, "fit"));
+  add(available().find(candidate => candidate.problem.difficulty! <= adjustedTargetDifficulty - 10
+    && candidate.problem.difficulty! >= adjustedTargetDifficulty - 25), "confidence");
   add(exploration, "explore");
-
-  ranked.forEach((candidate) => add(candidate, "ranked"));
+  // A missing category falls back to another suitable problem; it does not weaken archive requirements.
+  for (const candidate of available()) {
+    if (selected.length >= Math.min(4, limit)) break;
+    add(candidate, "ranked");
+  }
+  add(archive, "archive");
+  ranked.forEach(candidate => add(candidate, "ranked"));
   return selected;
 }
 

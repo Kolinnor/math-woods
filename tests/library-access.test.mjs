@@ -33,7 +33,8 @@ function fixture(user = null, entry = null) {
   };
   function load(name, from = root) {
     if (name in modules) return modules[name];
-    if (name.startsWith('@/components/') || name.startsWith('@/lib/actions/')) return new Proxy({}, { get: (_, key) => String(key) });
+    if (name.startsWith('@/lib/actions/')) return new Proxy({}, { get: () => async () => ({error:''}) });
+    if (name.startsWith('@/components/')) return new Proxy({}, { get: (_, key) => String(key) });
     if (!name.startsWith('@/') && !name.startsWith('.') && !path.isAbsolute(name)) return require(name);
     const base = name.startsWith('@/') ? path.join(root, name.slice(2)) : path.resolve(from, name);
     const file = [base, `${base}.ts`, `${base}.tsx`].find(candidate => existsSync(candidate));
@@ -95,4 +96,26 @@ test('restricted catalogues are not indexed and era management stays admin-only'
  assert.equal(f.queries.some(q=>['mathematician','historyMilestone','libraryReference'].includes(q.model)),false);
  assert.deepEqual(f.load('app/library/layout.tsx').metadata.robots,{index:false,follow:false});
  await assert.rejects(f.load('app/library/eras/page.tsx').default(args),/ADMIN_GATE/);
+});
+
+test('missing library links keep their original title and prefill the matching creation form', async () => {
+  for (const [section,type,field] of [['mathematicians','mathematician','name'],['history','history','translation'],['references','reference','canonicalTitle']]) {
+    const title='Éléments (I)', slug='elements-i';
+    const f=fixture({id:2,role:'ADMIN'});
+    const page=await f.load(`app/library/${section}/[slug]/page.tsx`).default({params:Promise.resolve({slug}),searchParams:Promise.resolve({missingTitle:title})});
+    assert.equal(page.type,'LibraryMissingEntry');assert.equal(page.props.title,title);assert.equal(page.props.type,type);
+    const component=f.load('components/library/LibraryMissingEntry.tsx');
+    const landing=component.LibraryMissingEntry(page.props);
+    assert.equal(landing.props.title,title);
+    assert.throws(()=>component.LibraryMissingEntry({...page.props,title:'Unrelated'}),/NOT_FOUND/);
+    assert.throws(()=>component.LibraryMissingEntry({...page.props,title:undefined}),/NOT_FOUND/);
+    const created=await f.load(`app/library/${section}/new/page.tsx`).default({searchParams:Promise.resolve({title})});
+    const form=created.props.children.find(child=>child.props?.values);
+    assert.equal(field==='translation'?form.props.values.translation.title:form.props.values[field],title);
+    for (const user of [null,{id:5,role:'USER',emailVerifiedAt:new Date()}]) {
+      await assert.rejects(fixture(user).load(`app/library/${section}/[slug]/page.tsx`).default({params:Promise.resolve({slug}),searchParams:Promise.resolve({missingTitle:title})}),/TRUSTED_GATE/);
+    }
+    const privateEntry={id:1,slug,status:'DRAFT',createdById:77,name:title,translations:[]};
+    await assert.rejects(fixture({id:2,role:'MODERATOR'},privateEntry).load(`app/library/${section}/[slug]/page.tsx`).default({params:Promise.resolve({slug}),searchParams:Promise.resolve({missingTitle:title})}),/NOT_FOUND/);
+  }
 });

@@ -5,7 +5,6 @@ import { ContentLanguageFallback } from "@/components/ContentLanguageFallback";
 import { LibraryPageLayout } from "@/components/library/LibraryPageLayout";
 import { ImageCredit } from "@/components/library/ImageCredit";
 import { LibraryEmptyState } from "@/components/library/LibraryEmptyState";
-import { LibraryEraStrip } from "@/components/library/LibraryEraStrip";
 import { LibraryFrise } from "@/components/library/LibraryFrise";
 import { LibraryMilestoneTypeIcon } from "@/components/library/LibraryIcons";
 import { LibraryPagination } from "@/components/library/LibraryPagination";
@@ -22,11 +21,11 @@ import { libraryCatalogueHref } from "@/lib/library-browser";
 import { libraryCopy } from "@/lib/library-copy";
 import { libraryDateLabel, libraryEraBySlug, libraryEraOfPeriod, libraryEraOfYear, libraryEraRange, libraryEraStyle } from "@/lib/library-display";
 import { getLibraryEras } from "@/lib/library-eras";
-import { historyEraWhere, milestoneEndYear, overlapsLibraryEra } from "@/lib/library-era-filters";
+import { historyEraWhere } from "@/lib/library-era-filters";
 import { libraryFriseCandidates, selectFriseEra } from "@/lib/library-frise";
 import { localizedTranslation, visibleLibraryEntryWhere } from "@/lib/library-queries";
 import { mathematicianPeriod } from "@/lib/mathematician-browser";
-import { canUseAdminTools, isVerifiedContributor } from "@/lib/permissions";
+import { isVerifiedContributor } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
 const PAGE_SIZE = 30;
@@ -47,9 +46,8 @@ export default async function LibraryHistoryPage({ searchParams }: { searchParam
     q ? { translations: { some: { OR: [{ title: { contains: q, mode: "insensitive" } }, { summaryMarkdown: { contains: q, mode: "insensitive" } }, { yearLabel: { contains: q, mode: "insensitive" } }] } } } : {}
   ];
   const where: Prisma.HistoryMilestoneWhereInput = { AND: [...filters, eraYears] };
-  const [total, years, candidates] = await Promise.all([
+  const [total, candidates] = await Promise.all([
     prisma.historyMilestone.count({ where }),
-    prisma.historyMilestone.findMany({ where: { AND: filters }, select: { sortYear: true, endYear: true, milestoneType: true } }),
     selectedEra ? libraryFriseCandidates(locale) : null
   ]);
   // One era seen up close, above its milestones.
@@ -69,12 +67,6 @@ export default async function LibraryHistoryPage({ searchParams }: { searchParam
   const currentYear = new Date().getFullYear();
   const activeQuery = { q, era, language, sort: sort === "oldest" ? undefined : sort };
   const returnTo = libraryCatalogueHref("/library/history", { ...activeQuery, page: pagination.page > 1 ? String(pagination.page) : undefined });
-  const eraCounts: Record<string, number> = {};
-  for (const item of years) {
-    for (const era of eras) if (overlapsLibraryEra(eras, era, item.sortYear, milestoneEndYear(item))) {
-      eraCounts[era.slug] = (eraCounts[era.slug] ?? 0) + 1;
-    }
-  }
   // Chronological orders are grouped under era headings.
   const grouped = sort !== "updated" && !selectedEra;
   const Title = grouped ? "h3" : "h2";
@@ -89,10 +81,6 @@ export default async function LibraryHistoryPage({ searchParams }: { searchParam
         </LibraryCatalogueForm>
       </aside>
       <section className="library-catalogue-results" aria-label={copy.history}>
-        <LibraryEraStrip locale={locale} eras={eras} counts={eraCounts} totalCount={years.length} active={era ?? null} label={fr ? "Époques" : "Eras"}
-          allHref={libraryCatalogueHref("/library/history", { ...activeQuery, era: undefined })}
-          hrefFor={value => libraryCatalogueHref("/library/history", { ...activeQuery, era: value })}
-          manageHref={user && canUseAdminTools(user) ? "/library/eras" : undefined} />
         {selectedEra && zoom && <section className="library-era-zoom" style={libraryEraStyle(selectedEra)} aria-label={fr ? `Frise : ${selectedEra.name.fr}` : `Timeline: ${selectedEra.name.en}`}>
           <div className="library-era-zoom-heading">
             <h2>{selectedEra.name[locale]}</h2>

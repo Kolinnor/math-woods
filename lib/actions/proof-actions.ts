@@ -1,5 +1,7 @@
 "use server";
 
+import { notifyContentEdit } from "@/lib/content-edit-notifications";
+
 import { notifyDiscussionFollowers } from "@/lib/discussion-follows";
 import { resolveDiscussionReply } from "@/lib/discussion-replies";
 
@@ -288,7 +290,7 @@ export async function updateProofAction(proofId: number, problemSlug: string, fo
 
   const proof = await prisma.problemProof.findUnique({
     where: { id: proofId },
-    select: { authorId: true, translatedById: true, language: true, problem: { select: { slug: true, language: true } } }
+    select: { authorId: true, translatedById: true, language: true, problem: { select: { slug: true, language: true, title: true } } }
   });
   if (!proof || proof.problem.slug !== problemSlug) {
     throw new Error("Solution not found.");
@@ -316,8 +318,14 @@ export async function updateProofAction(proofId: number, problemSlug: string, fo
       editSummary: editSummary || null
     } });
     await syncInternalLinks(SourceType.PROOF, proofId, bodyMarkdown, tx, language);
+    await notifyContentEdit(tx, {
+      kind: "solution", actorId: user.id, actorName: displayNameForUser(user),
+      creatorId: current.authorId, contentTitle: proof.problem.title,
+      href: `/problems/${proof.problem.slug}/proofs/${proofId}/discussion?history=1#solution-edit-history`
+    });
   });
 
+  revalidatePath("/", "layout");
   revalidatePath(`/problems/${problemSlug}`);
   revalidatePath(`/problems/${problemSlug}/proofs/${proofId}/discussion`);
   await acknowledgeCitationDraft(formData);

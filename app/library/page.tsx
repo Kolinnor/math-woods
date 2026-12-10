@@ -163,7 +163,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
 
         <section className="library-home-section">
           <div className="library-section-heading">
-            <div><h2>{fr ? "À la une" : "Featured"}</h2><p>{fr ? "Une personne, un moment et une lecture." : "A person, a moment and a reading."}</p></div>
+            <h2>{fr ? "À la une" : "Featured"}</h2>
             {curation && <div className="library-section-actions">{curation}</div>}
           </div>
           <div className="library-spotlight">
@@ -208,7 +208,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
 
         {recent.length > 0 && <section className="library-home-section">
           <div className="library-section-heading">
-            <div><h2>{fr ? "Récemment enrichi" : "Recently updated"}</h2><p>{fr ? "Les dernières fiches publiées ou modifiées." : "The latest published or edited entries."}</p></div>
+            <h2>{fr ? "Nouveautés" : "What’s new"}</h2>
             {pending > 0 && <div className="library-section-actions"><Link className="library-pending-link" href="/library/contribute">{fr ? `${libraryPlural(pending, "fiche", "fiches")} à relire` : `${libraryPlural(pending, "entry", "entries")} to review`}<ArrowRight size={15} aria-hidden="true" /></Link></div>}
           </div>
           <ol className="library-link-list library-recent-list">{recent.map(entry => <li key={entry.key} className="library-link-item">

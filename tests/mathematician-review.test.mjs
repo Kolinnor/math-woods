@@ -26,6 +26,7 @@ function harness(status, actorId = 2, race = false) {
   const writes = [];
   const notifications = [];
   const modules = {
+    '@/lib/content-edit-notifications': { libraryEditSnapshot: async () => null, notifyLibraryEdit: async () => {} },
     '@prisma/client': require('@prisma/client'),
     '@/lib/auth': { requireModerator: async () => ({ id: actorId, role: 'ADMIN' }) },
     '@/lib/permissions': permissions,

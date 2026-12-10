@@ -57,6 +57,11 @@ try {
       await admin.waitForURL(/\/forum\/\d+/);
       const id = Number(new URL(admin.url()).pathname.split('/')[2]); topicIds.push(id);
       await admin.locator('#post-1 .katex').first().waitFor();
+      await admin.goto(`${base}/forum/new`);
+      await admin.locator('.cm-content').waitFor();
+      assert.equal(await admin.locator('input[name="title"]').inputValue(), '', 'published topic title must not be restored');
+      assert.equal((await admin.locator('[name="bodyMarkdown"]').inputValue()).trim(), '', 'published topic body must not be restored');
+      await admin.goto(`${base}/forum/${id}`);
       const trusted = await login(users[1]);
       await trusted.goto(`${base}/forum/${id}`);
       assert.equal(await trusted.locator('.forum-moderation').count(), 0);
@@ -64,6 +69,54 @@ try {
       await trusted.locator('.cm-content').fill('On peut commencer par les mouvements de Reidemeister.');
       await trusted.locator('.forum-composer button[type="submit"]').click();
       await trusted.locator('#post-2').waitFor();
+      await trusted.getByRole('button', { name: 'Ajouter une réponse', exact: true }).click();
+      await trusted.locator('.cm-content').waitFor();
+      assert.equal((await trusted.locator('[name="bodyMarkdown"]').inputValue()).trim(), '', 'successful reply resets the editor');
+      await trusted.reload();
+      await trusted.getByRole('button', { name: 'Ajouter une réponse', exact: true }).click();
+      await trusted.locator('.cm-content').waitFor();
+      assert.equal((await trusted.locator('[name="bodyMarkdown"]').inputValue()).trim(), '', 'published reply stays cleared after reload');
+      await trusted.locator('.cm-content').fill('Un deuxième message avec un nouveau jeton.');
+      await trusted.locator('.forum-composer button[type="submit"]').click();
+      await trusted.locator('#post-3').waitFor();
+      assert.match(await trusted.locator('#post-3').innerText(), /deuxième message/);
+
+      // A server-side failure must retain the unsent draft, including the last keystroke.
+      await trusted.getByRole('button', { name: 'Ajouter une réponse', exact: true }).click();
+      await trusted.locator('.cm-content').fill('Ce texte doit survivre à un refus de publication.');
+      await db.forumTopic.update({ where: { id }, data: { closedAt: new Date() } });
+      await trusted.locator('.forum-composer button[type="submit"]').click();
+      await trusted.locator('.forum-composer [role="alert"]').waitFor();
+      assert.match(await trusted.locator('[name="bodyMarkdown"]').inputValue(), /survivre/);
+      const draftKey = `mw-forum-draft:${users[1].id}:reply:${id}:0`;
+      await trusted.waitForFunction(key => JSON.parse(localStorage.getItem(key) ?? 'null')?.draft?.bodyMarkdown?.includes('survivre'), draftKey);
+      await db.forumTopic.update({ where: { id }, data: { closedAt: null } });
+      await trusted.reload();
+      await trusted.getByRole('button', { name: 'Ajouter une réponse', exact: true }).click();
+      await trusted.locator('.cm-content').waitFor();
+      assert.match(await trusted.locator('[name="bodyMarkdown"]').inputValue(), /survivre/);
+
+      // Hold the real server action while another tab saves a newer draft.
+      let release, reached;
+      const held = new Promise(resolve => { reached = resolve; });
+      await trusted.route(`**/forum/${id}*`, async route => {
+        if (route.request().method() !== 'POST' || !route.request().headers()['next-action']) return route.continue();
+        reached();
+        await new Promise(resolve => { release = resolve; });
+        await route.continue();
+      });
+      await trusted.locator('.forum-composer button[type="submit"]').click();
+      await held;
+      const otherTab = await trusted.context().newPage();
+      await otherTab.goto(`${base}/robots.txt`);
+      await otherTab.evaluate(key => localStorage.setItem(key, JSON.stringify({ draft: { title: '', category: 'MATH', language: 'fr', bodyMarkdown: 'Un brouillon plus récent dans un autre onglet.' } })), draftKey);
+      release();
+      await trusted.locator('#post-4').waitFor();
+      await trusted.unroute(`**/forum/${id}*`);
+      await otherTab.close();
+      await trusted.getByRole('button', { name: 'Ajouter une réponse', exact: true }).click();
+      await trusted.locator('.cm-content').waitFor();
+      assert.match(await trusted.locator('[name="bodyMarkdown"]').inputValue(), /plus récent dans un autre onglet/, 'success must preserve a newer cross-tab draft');
       await trusted.getByRole('button', { name: 'Ne plus suivre', exact: true }).click();
       await trusted.getByRole('button', { name: 'Suivre', exact: true }).waitFor();
       assert.equal((await db.forumMembership.findUniqueOrThrow({ where: { topicId_userId: { topicId: id, userId: users[1].id } } })).following, false);
@@ -89,7 +142,7 @@ try {
       await admin.setViewportSize({ width: 1365, height: 900 });
       if (name === 'chromium') await admin.screenshot({ path: 'runtime/forum-preparation/forum-desktop.png', fullPage: true });
       assert.deepEqual(errors, []);
-      console.log(`${name}: login access, draft recovery, mathematical rendering, create/reply/edit, opt-out, moderation and mobile passed`);
+      console.log(`${name}: login access, draft recovery/cleanup, consecutive replies, failed saves, cross-tab preservation, mathematical rendering, create/reply/edit, opt-out, moderation and mobile passed`);
     } catch (error) {
       console.error('Browser diagnostics', name, errors);
       for (const [index, context] of contexts.entries()) for (const page of context.pages()) {
@@ -101,6 +154,8 @@ try {
   }
 } finally {
   // Also remove a topic whose creation succeeded before a browser assertion failed.
+  const createdTopics = await db.forumTopic.findMany({ where: { authorId: { in: users.map(u => u.id) } }, select: { id: true } });
+  await db.notification.deleteMany({ where: { type: 'FORUM_TOPIC_CREATED', aggregationKey: { in: createdTopics.map(t => `forum:${t.id}`) } } });
   await db.forumTopic.deleteMany({ where: { authorId: { in: users.map(u => u.id) } } });
   await db.user.deleteMany({ where: { id: { in: users.map(u => u.id) } } });
   await db.$disconnect();

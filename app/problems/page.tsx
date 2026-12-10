@@ -15,7 +15,6 @@ import { ProblemFilterBuilder, type ProblemFilterRow } from "@/components/Proble
 import { ProblemDifficultyFilter } from "@/components/ProblemDifficultyFilter";
 import { ProblemSortControl } from "@/components/ProblemSortControl";
 import { RandomProblemButton } from "@/components/RandomProblemButton";
-import { RecommendedProblemReader } from "@/components/RecommendedProblemReader";
 import { ProblemShortcutPanels } from "@/components/ProblemShortcutPanels";
 import { UserAvatar } from "@/components/UserAvatar";
 import { getCurrentUser } from "@/lib/auth";
@@ -40,7 +39,6 @@ import { problemLinkClass } from "@/lib/problem-link";
 import { matchingProblemReferences, type ProblemReferenceMatch } from "@/lib/problem-reference-search";
 import { selectProblemBrowserTranslation } from "@/lib/problem-browser-translations";
 import { PROBLEM_STYLE_OPTIONS, parseProblemStyle, problemStyleLabel } from "@/lib/problem-styles";
-import { renderInlineMarkdown } from "@/lib/markdown";
 import {
   PROBLEM_CONTENT_TYPES,
   defaultProblemContentTypesForMathLevel,
@@ -52,9 +50,10 @@ import {
 import { problemDifficultyBars, problemDifficultyTone } from "@/lib/problem-difficulty";
 import { avatarAchievementFromStats, contestAchievementStatsByUser, publicContestAchievementWhere } from "@/lib/problem-contests";
 import { buildProgressMap } from "@/lib/progress";
+import { recommendationBatchView } from "@/lib/recommendation-presentation";
+import { RecommendationBatchReader } from "@/components/RecommendationBatchReader";
 import { recommendationsForUser } from "@/lib/recommendation-engine";
 import { inProgressTranslationGroups } from "@/lib/in-progress-problems";
-import { renderMarkdownForContentLanguage } from "@/lib/translated-markdown";
 import { combineSearchFilters } from "@/lib/search-filters";
 import { rankSearchMatches, searchDatabaseVariants, searchMorphologyVariants } from "@/lib/search-ranking";
 import { getPreferredContentLanguage } from "@/lib/server-language";
@@ -295,6 +294,7 @@ export default async function ProblemsPage({
   searchParams
 }: {
   searchParams: Promise<{
+    recommendationSet?: string;
     q?: string;
     tag?: string;
     style?: string;
@@ -325,6 +325,7 @@ export default async function ProblemsPage({
   const user = await getCurrentUser();
   const [t, interfaceLocale] = await Promise.all([getTranslations(), getInterfaceLocale()]);
   const {
+    recommendationSet,
     q = "",
     tag = "",
     style = "",
@@ -840,20 +841,9 @@ export default async function ProblemsPage({
       ? t.problems.showingProblemsAndExercises(totalProblems)
       : t.problems.showingResults(totalProblems);
   const [recommendationData, shortcutGroups] = user && !inProgressView
-    ? await Promise.all([recommendationsForUser(user.id, 5, interfaceLocale), inProgressTranslationGroups(user.id)])
+    ? await Promise.all([recommendationsForUser(user.id, 5, preferredLanguage, { batchId: recommendationSet }), inProgressTranslationGroups(user.id)])
     : [null, []];
-  const recommendationItems = await Promise.all(
-    (recommendationData?.recommendations ?? []).map(async ({ problem }) => ({
-      id: problem.id,
-      slug: problem.slug,
-      title: problem.title,
-      titleHtml: await renderInlineMarkdown(problem.title),
-      bodyHtml: await renderMarkdownForContentLanguage(problem.bodyMarkdown, problem.language),
-      difficulty: problem.difficulty,
-      domain: problem.visibleDomains.map(domain => translatedDomainLabel(domain, t)).join(" · "),
-      isExercise: problem.isExercise
-    }))
-  );
+  const recommendationView = await recommendationBatchView(recommendationData, interfaceLocale);
 
   return (
     <div className="problems-page-shell">
@@ -891,8 +881,8 @@ export default async function ProblemsPage({
         <ProblemShortcutPanels
           key={`${user.id}:${preferredLanguage}:${interfaceLocale}`}
           labels={{ recommended: t.problems.recommendedForYou, inProgress: t.problems.inProgressProblems, viewAll: t.problems.viewAllInProgress }}
-          recommended={recommendationItems.length > 0 ? <RecommendedProblemReader
-            items={recommendationItems}
+          recommended={recommendationView && recommendationView.items.length > 0 ? <RecommendationBatchReader
+            initial={recommendationView} locale={interfaceLocale}
             labels={{
               open: t.problems.openRecommendation,
               previous: t.problems.previousRecommendation,

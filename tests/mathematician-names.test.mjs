@@ -63,6 +63,8 @@ function harness() {
   } }, mathematicianTranslation: { findUniqueOrThrow: async ({ where }) => ({ id: where.mathematicianId_language.language === "fr" ? 11 : 12 }) } };
   const redirects = [];
   const modules = {
+    '@/lib/content-edit-notifications': { libraryEditSnapshot: async () => null, notifyLibraryEdit: async () => {} },
+    '@/lib/user-display': { displayNameForUser: () => 'Editor' },
     "@prisma/client": require("@prisma/client"),
     "@/lib/auth": { requireModerator: async () => ({ id: 2 }) },
     "@/lib/db": { prisma: { mathematician: { findUnique: async () => state }, $transaction: async fn => fn(tx) } },

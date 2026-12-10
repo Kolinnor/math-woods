@@ -61,6 +61,21 @@ function isDeletedUser(user: ManagedUser) {
 
 const notificationOptions = [
   {
+    type: NotificationType.SOLUTION_EDITED,
+    title: "Edits to your solutions",
+    description: "When someone else edits one of your solutions."
+  },
+  {
+    type: NotificationType.LIBRARY_ENTRY_EDITED,
+    title: "Edits to library pages",
+    description: "When someone else edits a page you created. The owner receives edits to all library pages."
+  },
+  {
+    type: NotificationType.FORUM_TOPIC_CREATED,
+    title: "New forum topics",
+    description: "A notification for each new topic, excluding your own."
+  },
+  {
     type: NotificationType.FORUM_REPLIED,
     title: "Replies in forum topics you follow",
     description: "New replies are grouped by topic. You can unfollow each topic from its page."
@@ -74,6 +89,11 @@ const notificationOptions = [
     type: NotificationType.PROBLEM_ATTEMPTED,
     title: "Someone started working on your problem",
     description: "When another user starts working on one of your problems."
+  },
+  {
+    type: NotificationType.PROBLEM_LIKED,
+    title: "Likes on your problems",
+    description: "When someone likes your problem, grouped by problem and day."
   },
   {
     type: NotificationType.PROBLEM_SOLVED,
@@ -163,7 +183,7 @@ const notificationOptions = [
   {
     type: NotificationType.CONCEPT_EDITED,
     title: "A concept was edited",
-    description: "For the owner: when a user edits or rolls back a concept."
+    description: "For concept creators and the owner: changes to concepts, their history and proofs."
   },
   {
     type: NotificationType.CONTRIBUTION_REQUEST_CLAIMED,
@@ -826,7 +846,7 @@ export default async function SettingsPage({
           <form action={updateNotificationPreferencesAction} className="grid gap-3">
             {notificationOptions.filter(option => option.type !== NotificationType.SITE_IMPROVEMENT_REMINDER
               || (canUseOwnerTools(user) && user.username.toLowerCase() === "ancient-tree"))
-              .filter(option => option.type !== NotificationType.FORUM_REPLIED || canAccessForum(user)).map((option) => {
+              .filter(option => (option.type !== NotificationType.FORUM_REPLIED && option.type !== NotificationType.FORUM_TOPIC_CREATED) || canAccessForum(user)).map((option) => {
               const enabled = notificationPreferenceMap.get(option.type)
                 ?? notificationPreferenceDefault(option.type, user.role);
 

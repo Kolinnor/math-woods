@@ -89,6 +89,8 @@ test('history edits invalidate translation freshness, without a false change for
 
 test('reader starts collapsed, warns before revealing spoilers and supports both interface languages', () => {
   const { ContentHistorySection } = load('components/ContentHistorySection.tsx', {
+    'next/navigation': { usePathname: () => '/concepts/test' },
+    '@/lib/history-reading-state': { rememberHistoryReading: () => () => {} },
     '@/lib/content-history': history,
     '@/components/MarkdownBlock': { MarkdownBlock: ({ html }) => React.createElement('div', null, html) }
   });
