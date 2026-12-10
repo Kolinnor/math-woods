@@ -83,10 +83,13 @@ export const getCurrentSession = cache(async function getCurrentSession() {
     }
 
     if (now.getTime() - session.lastSeenAt.getTime() >= LAST_SEEN_UPDATE_INTERVAL_MS) {
-      await prisma.session.update({
-        where: { id: session.id },
-        data: { lastSeenAt: now }
-      });
+      await Promise.all([
+        prisma.session.update({
+          where: { id: session.id },
+          data: { lastSeenAt: now }
+        }),
+        markUserActive(session.userId, now)
+      ]);
     }
 
     return session;
@@ -254,18 +257,26 @@ export async function revokeOtherSessionsForCurrentUser() {
   });
 }
 
+// Raw SQL so that recording activity leaves the profile's updatedAt untouched.
+function markUserActive(userId: number, at: Date) {
+  return prisma.$executeRaw`UPDATE "User" SET "lastActiveAt" = ${at} WHERE "id" = ${userId}`;
+}
+
 export async function createSession(userId: number) {
   const store = await cookies();
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + SESSION_MAX_AGE_SECONDS * 1000);
 
-  await prisma.session.create({
-    data: {
-      tokenHash: hashSessionToken(token)!,
-      userId,
-      expiresAt
-    }
-  });
+  await prisma.$transaction([
+    prisma.session.create({
+      data: {
+        tokenHash: hashSessionToken(token)!,
+        userId,
+        expiresAt
+      }
+    }),
+    markUserActive(userId, new Date())
+  ]);
 
   store.set(SESSION_COOKIE, token, {
     httpOnly: true,

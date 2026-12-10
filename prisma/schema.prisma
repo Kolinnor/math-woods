@@ -462,6 +462,8 @@ model User {
   updatedAt                       DateTime                        @updatedAt
   deletedAt                       DateTime?
   lastSeenAnnouncementAt          DateTime?
+  /// Last signed-in activity; kept after logout, unlike sessions.
+  lastActiveAt                    DateTime?
   conceptGuideAcknowledgedAt      DateTime?
   problems                        Problem[]
   reviewedProblems                Problem[]                       @relation("ProblemReviewedBy")
@@ -562,6 +564,7 @@ model User {
   trustedRecommendationsDecided   TrustedUserRecommendation[]     @relation("TrustedUserRecommendationDecider")
   displayNameChanges              DisplayNameChange[]             @relation("DisplayNameChangeUser")
   displayNameChangesMade          DisplayNameChange[]             @relation("DisplayNameChangeActor")
+  @@index([lastActiveAt])
 }
 
 model DisplayNameChange {

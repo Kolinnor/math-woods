@@ -7,7 +7,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { formatCompactNumber } from "@/lib/compact-number";
 import { prisma } from "@/lib/db";
 import { getTranslations } from "@/lib/i18n/server";
-import { countOnlineUsers } from "@/lib/online-users";
+import { countRecentlyActiveUsers, onlineUserIds } from "@/lib/online-users";
 import { avatarAchievementFromStats, contestAchievementStatsByUser, publicContestAchievementWhere } from "@/lib/problem-contests";
 import { normalizeSearchText } from "@/lib/search-ranking";
 import { getReputationLeaderboard, type UserReputationSummary } from "@/lib/user-reputation";
@@ -70,9 +70,10 @@ function rankingPositions(users: UserReputationSummary[], mode: RankingMode) {
   return positions;
 }
 
-function usersHref(mode: RankingMode, page: number, query: string) {
+function usersHref(mode: RankingMode, page: number, query: string, onlineOnly = false) {
   const params = new URLSearchParams();
-  if (mode !== "reputation") params.set("sort", mode);
+  if (onlineOnly) params.set("online", "1");
+  else if (mode !== "reputation") params.set("sort", mode);
   if (query) params.set("q", query);
   if (page > 1) params.set("page", String(page));
   const queryString = params.toString();
@@ -82,15 +83,19 @@ function usersHref(mode: RankingMode, page: number, query: string) {
 export default async function UsersPage({
   searchParams
 }: {
-  searchParams: Promise<{ page?: string; q?: string; sort?: string }>;
+  searchParams: Promise<{ page?: string; q?: string; sort?: string; online?: string }>;
 }) {
-  const [t, currentUser, onlineCount] = await Promise.all([
+  const [t, currentUser, onlineIds, recentlyActiveCount] = await Promise.all([
     getTranslations(),
     getCurrentUser(),
-    countOnlineUsers()
+    onlineUserIds(),
+    countRecentlyActiveUsers()
   ]);
+  const onlineCount = onlineIds.size;
   const queryParams = await searchParams;
-  const mode = parseRankingMode(queryParams.sort);
+  // "x online" shows only the members online, ranked by reputation.
+  const onlineOnly = queryParams.online === "1";
+  const mode = onlineOnly ? "reputation" : parseRankingMode(queryParams.sort);
   const searchQuery = queryParams.q?.trim() ?? "";
   const normalizedQuery = normalizeSearchText(searchQuery);
   const rankingOptions = rankingModes.map((value) => ({ value, ...t.users.rankingOptions[value] }));
@@ -106,13 +111,28 @@ export default async function UsersPage({
   const currentUserPage = currentUserIndex >= 0
     ? Math.floor(currentUserIndex / USERS_PER_PAGE) + 1
     : null;
-  const users = normalizedQuery
-    ? rankedUsers.filter((user) =>
-        normalizeSearchText(
-          [displayNameForUser(user), user.username, user.profileSlug].join(" ")
-        ).includes(normalizedQuery)
-      )
-    : rankedUsers;
+  const memberCount = rankedUsers.length;
+  const users = rankedUsers.filter((user) =>
+    (!onlineOnly || onlineIds.has(user.userId)) &&
+    (!normalizedQuery || normalizeSearchText(
+      [displayNameForUser(user), user.username, user.profileSlug].join(" ")
+    ).includes(normalizedQuery))
+  );
+  const presence = (
+    <>
+      {t.users.members(memberCount)} ·{" "}
+      <Link
+        href={(onlineOnly ? usersHref(mode, 1, searchQuery) : usersHref(mode, 1, searchQuery, true)) as never}
+        className={`users-online-filter${onlineOnly ? " is-active" : ""}`}
+        aria-pressed={onlineOnly}
+        title={onlineOnly ? t.users.showAllMembers : t.users.onlineFilterHelp}
+      >
+        <span className="users-online-dot" aria-hidden="true" />
+        {t.users.online(onlineCount)}
+      </Link>{" "}
+      · <span title={t.users.recentlyActiveHelp}>{t.users.recentlyActive(recentlyActiveCount)}</span>
+    </>
+  );
   const totalPages = Math.max(1, Math.ceil(users.length / USERS_PER_PAGE));
   const requestedPage = Math.max(1, Number.parseInt(queryParams.page ?? "1", 10) || 1);
   const currentPage = Math.min(requestedPage, totalPages);
@@ -135,18 +155,16 @@ export default async function UsersPage({
       heroAlt="Ivan Shishkin, The Forest Clearing"
       meta={
         <>
-          <p>
-            {t.users.members(users.length)} · {t.users.online(onlineCount)}
-          </p>
-          <p>{selectedOption.label}</p>
+          <p>{presence}</p>
+          <p>{onlineOnly ? t.users.onlineTitle : selectedOption.label}</p>
         </>
       }
     >
       <section className="panel p-5">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold">{selectedOption.title}</h2>
-            <p className="muted text-sm">{selectedOption.subtitle}</p>
+            <h2 className="text-lg font-semibold">{onlineOnly ? t.users.onlineTitle : selectedOption.title}</h2>
+            <p className="muted text-sm">{onlineOnly ? t.users.onlineSubtitle : selectedOption.subtitle}</p>
           </div>
           <div className="users-controls">
             <LiveSearchForm
@@ -154,6 +172,7 @@ export default async function UsersPage({
               className="users-search-form"
               updatingLabel={t.users.searchUpdating}
             >
+              {onlineOnly && <input type="hidden" name="online" value="1" />}
               <label className="users-search-field">
                 <span className="sr-only">{t.users.search}</span>
                 <Search size={17} aria-hidden="true" />
@@ -166,14 +185,16 @@ export default async function UsersPage({
                 />
               </label>
             </LiveSearchForm>
-            <UsersRankingSelect options={rankingOptions} value={mode} label={t.users.rankingMode} />
+            {onlineOnly ? (
+              <Link href={usersHref("reputation", 1, searchQuery) as never} className="button secondary">{t.users.showAllMembers}</Link>
+            ) : (
+              <UsersRankingSelect options={rankingOptions} value={mode} label={t.users.rankingMode} />
+            )}
           </div>
         </div>
-        <p className="result-summary">
-          {t.users.members(users.length)} · {t.users.online(onlineCount)}
-        </p>
+        <p className="result-summary">{presence}</p>
 
-        {currentUser && currentUserRank !== null && currentUserPage !== null && (
+        {!onlineOnly && currentUser && currentUserRank !== null && currentUserPage !== null && (
           <div className="users-current-position">
             <span>{t.users.yourPosition(currentUserRank)}</span>
             <Link
@@ -197,7 +218,10 @@ export default async function UsersPage({
               className={`users-row${user.userId === currentUser?.id ? " is-current-user" : ""}`}
             >
               <span className="users-rank">#{rankByUserId.get(user.userId) ?? firstUserIndex + index + 1}</span>
-              <UserAvatar user={user} size="lg" achievement={achievement} />
+              <span className="users-avatar">
+                {onlineIds.has(user.userId) && <span className="users-online-dot" role="img" aria-label={t.users.onlineNow} title={t.users.onlineNow} />}
+                <UserAvatar user={user} size="lg" achievement={achievement} />
+              </span>
               <span className="users-main">
                 <strong>
                   {displayNameForUser(user)}
@@ -239,14 +263,14 @@ export default async function UsersPage({
             );
           })}
           {visibleUsers.length === 0 && (
-            <p className="empty-state">{searchQuery ? t.users.noMatches : t.users.noUsers}</p>
+            <p className="empty-state">{searchQuery ? t.users.noMatches : onlineOnly ? t.users.noOnlineUsers : t.users.noUsers}</p>
           )}
         </div>
 
         {totalPages > 1 && (
           <nav className="pagination" aria-label={t.users.paginationLabel}>
             {currentPage > 1 ? (
-              <Link href={usersHref(mode, currentPage - 1, searchQuery) as never} aria-label={t.users.previous}>
+              <Link href={usersHref(mode, currentPage - 1, searchQuery, onlineOnly) as never} aria-label={t.users.previous}>
                 &larr;
               </Link>
             ) : (
@@ -256,7 +280,7 @@ export default async function UsersPage({
             )}
             <span className="pagination-status">{t.users.pageStatus(currentPage, totalPages)}</span>
             {currentPage < totalPages ? (
-              <Link href={usersHref(mode, currentPage + 1, searchQuery) as never} aria-label={t.users.next}>
+              <Link href={usersHref(mode, currentPage + 1, searchQuery, onlineOnly) as never} aria-label={t.users.next}>
                 &rarr;
               </Link>
             ) : (
