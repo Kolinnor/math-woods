@@ -6,9 +6,10 @@ import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { boundedText } from "@/lib/content-limits";
 import { prisma } from "@/lib/db";
+import { findDomainOption } from "@/lib/domains";
 import { GLOSSARY_LIMITS, glossaryLatexKey } from "@/lib/glossary";
 
-type GlossaryFormError = "duplicate" | "meaning" | "latex";
+type GlossaryFormError = "duplicate" | "meaning" | "latex" | "domain";
 
 function glossaryRedirect(error?: GlossaryFormError, entryId?: number): never {
   const params = new URLSearchParams();
@@ -27,15 +28,18 @@ async function parseGlossaryForm(formData: FormData, entryId?: number) {
 
   if (!latex || !glossaryLatexKey(latex)) glossaryRedirect("latex", entryId);
   if (!meaningFr && !meaningEn) glossaryRedirect("meaning", entryId);
+  const domainCode = findDomainOption(String(formData.get("domainCode") ?? "").trim())?.value;
+  if (!domainCode) glossaryRedirect("domain", entryId);
 
-  // Equivalent spellings (`\mathbb Q`, `\Q`, `\mathbb{Q}`) are the same notation.
+  // Equivalent spellings (`\mathbb Q`, `\Q`, `\mathbb{Q}`) are the same notation;
+  // it may have one meaning per subdomain.
   const key = glossaryLatexKey(latex);
-  const existing = await prisma.glossaryEntry.findMany({ select: { id: true, latex: true } });
-  if (existing.some((entry) => entry.id !== entryId && glossaryLatexKey(entry.latex) === key)) {
+  const existing = await prisma.glossaryEntry.findMany({ select: { id: true, latex: true, domainCode: true } });
+  if (existing.some((entry) => entry.id !== entryId && entry.domainCode === domainCode && glossaryLatexKey(entry.latex) === key)) {
     glossaryRedirect("duplicate", entryId);
   }
 
-  return { latex, meaningFr, meaningEn };
+  return { latex, domainCode, meaningFr, meaningEn };
 }
 
 function isUniqueViolation(error: unknown) {

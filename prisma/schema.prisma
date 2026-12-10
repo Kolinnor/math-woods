@@ -3013,10 +3013,14 @@ model LatexPreference {
 
 model GlossaryEntry {
   id          Int      @id @default(autoincrement())
-  latex       String   @unique
+  latex       String
+  /// Subdomain telling apart several meanings of the same notation.
+  domainCode  String   @default("other")
   meaningFr   String
   meaningEn   String   @default("")
   createdById Int?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  @@unique([latex, domainCode])
 }

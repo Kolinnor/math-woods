@@ -67,3 +67,24 @@ test("sorts concept links by their displayed text", () => {
   assert.deepEqual(sortGlossaryEntries(entries, "fr").map(({ id }) => id), [2, 3, 1]);
   assert.equal(glossaryInitial(entries[0].meaningFr, "fr"), "P");
 });
+
+test("a notation with several meanings is resolved by the content's domain", async () => {
+  const { glossaryEntriesForContent } = await import("../lib/glossary.ts");
+  const entries = [
+    { id: 1, latex: r`\mathcal{C}`, domainCode: "general-topology", meaningFr: "Ensemble de Cantor", meaningEn: "" },
+    { id: 2, latex: r`\mathcal C`, domainCode: "category-theory", meaningFr: "Catégorie", meaningEn: "" },
+    { id: 3, latex: r`\mathbb{R}`, domainCode: "other", meaningFr: "Réels", meaningEn: "" }
+  ];
+  const ids = (markdown, domains) => glossaryEntriesForContent(entries, markdown, domains).map((entry) => entry.id).sort();
+  // Exact subdomain first; a lone notation is always shown.
+  assert.deepEqual(ids(r`Soit $\mathcal{C}$ et $x\in\R$.`, ["category-theory"]), [2, 3]);
+  // No domain matches: every meaning is listed.
+  assert.deepEqual(ids(r`Soit $\mathcal{C}$.`, ["algebra-groups"]), [1, 2]);
+  // Same parent domain when no exact subdomain matches.
+  const sameParent = [
+    { id: 4, latex: "G", domainCode: "algebra-groups", meaningFr: "Groupe", meaningEn: "" },
+    { id: 5, latex: "G", domainCode: "graphs-discrete-math", meaningFr: "Graphe", meaningEn: "" }
+  ];
+  assert.deepEqual(glossaryEntriesForContent(sameParent, "$G$", ["algebra-fields"]).map((entry) => entry.id), [4]);
+  assert.deepEqual(glossaryEntriesForContent(sameParent, "Pas de formule.", ["algebra"]), []);
+});

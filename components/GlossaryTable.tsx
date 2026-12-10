@@ -1,7 +1,10 @@
 import katex from "katex";
 import type { ReactNode } from "react";
 import { AsyncMarkdownInline } from "@/components/AsyncMarkdownInline";
+import { translatedDomainLabel } from "@/lib/domains";
 import { glossaryCopy, glossaryInitial, glossaryMeaning, type GlossaryEntryLike } from "@/lib/glossary";
+import { en } from "@/lib/i18n/dictionaries/en";
+import { fr } from "@/lib/i18n/dictionaries/fr";
 import { MATH_WOODS_KATEX_MACROS } from "@/lib/latex-macros";
 import { withLatexRenderFallback } from "@/lib/safe-latex-render";
 
@@ -54,6 +57,9 @@ export function GlossaryTable({
               <span role="cell" className="glossary-symbol" dangerouslySetInnerHTML={{ __html: renderSymbol(entry.latex) }} />
               <span role="cell" className="glossary-code">
                 <code>{entry.latex}</code>
+                <span className="glossary-domain" title={copy.domainLabel}>
+                  {translatedDomainLabel(entry.domainCode, (locale === "fr" ? fr : en).home.domainLabels)}
+                </span>
               </span>
               <span role="cell" className="glossary-meaning">
                 <AsyncMarkdownInline markdown={meaning} />

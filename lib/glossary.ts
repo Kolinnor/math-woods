@@ -1,5 +1,6 @@
 import { MATH_WOODS_KATEX_MACROS } from "./latex-macros.ts";
 import { findLatexRanges } from "./latex-ranges.ts";
+import { parentProblemDomainForCode, parseDomainCode } from "./domains.ts";
 
 export const GLOSSARY_LIMITS = {
   latex: 300,
@@ -9,6 +10,7 @@ export const GLOSSARY_LIMITS = {
 export type GlossaryEntryLike = {
   id: number;
   latex: string;
+  domainCode: string;
   meaningFr: string;
   meaningEn: string;
 };
@@ -119,6 +121,40 @@ export function glossaryEntriesInMarkdown<T extends Pick<GlossaryEntryLike, "lat
   });
 }
 
+/**
+ * Several entries may share a notation, one per subdomain. For each notation found,
+ * keep the entries of the content's subdomains, else of the same parent domain, else
+ * all of them (each one shows its subdomain).
+ */
+export function resolveGlossaryEntriesByDomain<T extends Pick<GlossaryEntryLike, "latex" | "domainCode">>(
+  entries: readonly T[],
+  domainCodes: readonly string[]
+): T[] {
+  const codes = new Set(domainCodes.map((code) => parseDomainCode(code)));
+  const parents = new Set([...codes].map((code) => parentProblemDomainForCode(code)?.value).filter(Boolean));
+  const byNotation = new Map<string, T[]>();
+  for (const entry of entries) {
+    const key = glossaryLatexKey(entry.latex);
+    byNotation.set(key, [...(byNotation.get(key) ?? []), entry]);
+  }
+  return [...byNotation.values()].flatMap((group) => {
+    if (group.length === 1) return group;
+    const exact = group.filter((entry) => codes.has(parseDomainCode(entry.domainCode)));
+    if (exact.length) return exact;
+    const sameParent = group.filter((entry) => parents.has(parentProblemDomainForCode(entry.domainCode)?.value));
+    return sameParent.length ? sameParent : group;
+  });
+}
+
+/** Glossary entries to show under a problem or concept: notations found, resolved by domain. */
+export function glossaryEntriesForContent<T extends Pick<GlossaryEntryLike, "latex" | "domainCode">>(
+  entries: readonly T[],
+  markdown: string,
+  domainCodes: readonly string[]
+): T[] {
+  return resolveGlossaryEntriesByDomain(glossaryEntriesInMarkdown(entries, markdown), domainCodes);
+}
+
 export function glossaryMeaning(entry: Pick<GlossaryEntryLike, "meaningFr" | "meaningEn">, locale: string) {
   const french = entry.meaningFr.trim();
   const english = entry.meaningEn.trim();
@@ -190,9 +226,13 @@ export function glossaryCopy(locale: string) {
         adminHelp:
           "La notation est reconnue dans les énoncés même si elle est écrite autrement : espaces, \\mathbb Q ou \\Q pour \\mathbb{Q}, \\le pour \\leq, \\left( pour (.",
         problemSummary: "Notations de l’énoncé",
+        conceptSummary: "Notations de ce concept",
+        domainLabel: "Sous-domaine",
+        domainPlaceholder: "Choisir un sous-domaine",
+        domainHelp: "Une même notation peut avoir un sens différent selon le domaine : le sous-domaine permet d’afficher le bon sens sous chaque problème ou concept.",
         problemHelp: "Signification des notations utilisées dans cet énoncé.",
         openGlossary: "Tout le glossaire",
-        duplicate: "Cette notation existe déjà dans le glossaire.",
+        duplicate: "Cette notation existe déjà dans le glossaire pour ce sous-domaine.",
         saved: "Notation enregistrée."
       }
     : {
@@ -225,9 +265,13 @@ export function glossaryCopy(locale: string) {
         adminHelp:
           "The notation is recognised in statements even when written differently: spaces, \\mathbb Q or \\Q for \\mathbb{Q}, \\le for \\leq, \\left( for (.",
         problemSummary: "Notation in this statement",
+        conceptSummary: "Notation in this concept",
+        domainLabel: "Subdomain",
+        domainPlaceholder: "Choose a subdomain",
+        domainHelp: "The same notation can mean different things depending on the field: the subdomain shows the right meaning under each problem or concept.",
         problemHelp: "Meaning of the notation used in this statement.",
         openGlossary: "Full glossary",
-        duplicate: "This notation is already in the glossary.",
+        duplicate: "This notation is already in the glossary for this subdomain.",
         saved: "Notation saved."
       };
 }

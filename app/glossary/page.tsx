@@ -21,7 +21,8 @@ import {
   type GlossaryEntryLike
 } from "@/lib/glossary";
 import { canViewGlossary, loadGlossaryEntries } from "@/lib/glossary-db";
-import { getInterfaceLocale } from "@/lib/i18n/server";
+import { getInterfaceLocale, getTranslations } from "@/lib/i18n/server";
+import { PROBLEM_DOMAINS, translatedDomainLabel, translatedDomainOptions } from "@/lib/domains";
 import { canUseAdminTools } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
@@ -30,12 +31,16 @@ function foldText(value: string) {
   return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
 
+type DomainLabels = Partial<Record<string, string>>;
+
 function GlossaryEntryFields({
   copy,
-  entry
+  entry,
+  domainLabels
 }: {
   copy: ReturnType<typeof glossaryCopy>;
   entry?: GlossaryEntryLike;
+  domainLabels: DomainLabels;
 }) {
   return (
     <>
@@ -50,6 +55,21 @@ function GlossaryEntryFields({
           spellCheck={false}
           className="glossary-latex-input"
         />
+      </label>
+      <label className="grid gap-2">
+        <span className="text-sm font-medium">{copy.domainLabel}</span>
+        <select name="domainCode" required defaultValue={entry?.domainCode ?? ""}>
+          <option value="" disabled>{copy.domainPlaceholder}</option>
+          {translatedDomainOptions(PROBLEM_DOMAINS, domainLabels).map((domain) => (
+            <optgroup key={domain.value} label={domain.label}>
+              <option value={domain.value}>{domain.label}</option>
+              {(domain.children ?? []).map((subdomain) => (
+                <option key={subdomain.value} value={subdomain.value}>{subdomain.label}</option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+        <span className="text-sm text-[var(--muted)]">{copy.domainHelp}</span>
       </label>
       <div className="grid gap-2">
         <span className="text-sm font-medium">{copy.meaningFrLabel}</span>
@@ -91,11 +111,13 @@ export default async function GlossaryPage({
 }: {
   searchParams: Promise<{ q?: string; edit?: string; error?: string }>;
 }) {
-  const [user, locale, params] = await Promise.all([
+  const [user, locale, params, t] = await Promise.all([
     getCurrentUser(),
     getInterfaceLocale(),
-    searchParams
+    searchParams,
+    getTranslations()
   ]);
+  const domainLabels: DomainLabels = t.home.domainLabels;
   if (!canViewGlossary(user)) notFound();
   const copy = glossaryCopy(locale);
   const canEdit = Boolean(user && canUseAdminTools(user));
@@ -108,7 +130,9 @@ export default async function GlossaryPage({
         ? copy.missingMeaning
         : params.error === "latex"
           ? copy.invalidLatex
-          : null;
+          : params.error === "domain"
+            ? copy.domainPlaceholder
+            : null;
 
   const { entries: allEntries, unavailable } = await loadGlossaryEntries();
   const foldedQuery = foldText(query);
@@ -117,7 +141,7 @@ export default async function GlossaryPage({
     query
       ? allEntries.filter(
           (entry) =>
-            foldText(`${entry.latex} ${entry.meaningFr} ${entry.meaningEn}`).includes(foldedQuery) ||
+            foldText(`${entry.latex} ${entry.meaningFr} ${entry.meaningEn} ${translatedDomainLabel(entry.domainCode, domainLabels)}`).includes(foldedQuery) ||
             (queryKey !== "" && glossaryLatexKey(entry.latex).includes(queryKey))
         )
       : allEntries,
@@ -139,7 +163,7 @@ export default async function GlossaryPage({
             <h2 className="mb-3 font-semibold">{copy.add}</h2>
             {errorMessage && !editId && <p className="quality-banner quality-needs-work mb-3" role="alert">{errorMessage}</p>}
             <form action={createGlossaryEntryAction} className="grid gap-3 glossary-form">
-              <GlossaryEntryFields copy={copy} />
+              <GlossaryEntryFields copy={copy} domainLabels={domainLabels} />
               <p className="text-sm text-[var(--muted)]">{copy.adminHelp}</p>
               <button type="submit">{copy.add}</button>
             </form>
@@ -178,7 +202,7 @@ export default async function GlossaryPage({
                       <div className="glossary-edit">
                         {errorMessage && <p className="quality-banner quality-needs-work" role="alert">{errorMessage}</p>}
                         <form action={updateGlossaryEntryAction.bind(null, entry.id)} className="grid gap-3 glossary-form">
-                          <GlossaryEntryFields copy={copy} entry={entry} />
+                          <GlossaryEntryFields copy={copy} entry={entry} domainLabels={domainLabels} />
                           <div className="flex flex-wrap gap-2">
                             <button type="submit">{copy.save}</button>
                             <Link href={`/glossary#notation-${entry.id}` as never} className="button secondary">

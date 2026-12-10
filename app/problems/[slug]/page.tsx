@@ -1265,7 +1265,7 @@ export default async function ProblemPage({
 
         <section className="problem-statement reading-surface" data-tour-target="statement">
           <MarkdownBlock html={problemBodyHtml} />
-          {canViewGlossary(user) && <ProblemGlossary markdown={problem.bodyMarkdown} locale={interfaceLocale} />}
+          {canViewGlossary(user) && <ProblemGlossary markdown={problem.bodyMarkdown} domainCodes={problemDomains} locale={interfaceLocale} />}
         </section>
         <section
           className={`problem-primary-actions${isConjecture ? " conjecture" : ""}`}

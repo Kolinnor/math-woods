@@ -10,7 +10,7 @@ export function canViewGlossary(user: PermissionUser | null) {
 export async function loadGlossaryEntries(): Promise<{ entries: GlossaryEntryLike[]; unavailable: boolean }> {
   try {
     const entries = await prisma.glossaryEntry.findMany({
-      select: { id: true, latex: true, meaningFr: true, meaningEn: true }
+      select: { id: true, latex: true, domainCode: true, meaningFr: true, meaningEn: true }
     });
     return { entries, unavailable: false };
   } catch (error) {
