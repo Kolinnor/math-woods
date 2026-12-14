@@ -5,6 +5,7 @@ import { ConceptProofsEditor } from "@/components/ConceptProofsEditor";
 import { parseConceptProofs } from "@/lib/concept-proofs";
 import { AdditionalConceptLinksEditor } from "@/components/AdditionalConceptLinksEditor";
 import { resolveAdditionalConceptLinks } from "@/lib/additional-concept-links-db";
+import { contentHistory } from "@/lib/content-history";
 import { ContentHistoryEditor } from "@/components/ContentHistoryEditor";
 import { redirectHistoricalContentSlug } from "@/lib/content-slug-redirect";
 import { notFound, redirect } from "next/navigation";
@@ -16,6 +17,7 @@ import { ForestPageLayout } from "@/components/ForestPageLayout";
 import { LanguageField } from "@/components/LanguageField";
 import { LiveMarkdownTitleField } from "@/components/LiveMarkdownTitleField";
 import { MarkdownEditor } from "@/components/markdown/MarkdownEditor";
+import { canUseModerationTools as canLinkLibraryPages } from "@/lib/permissions";
 import { ProblemCitationEditor } from "@/components/ProblemCitationEditor";
 import { parseConceptCitations } from "@/lib/concept-citations";
 import { ContentPreviewButton } from "@/components/ContentPreviewButton";
@@ -234,7 +236,7 @@ export default async function EditConceptPage({
         </div>
         <ConceptProofsEditor locale={interfaceLocale} initial={parseConceptProofs(concept.proofs)} draftKey={`concept:${concept.id}:proofs`} />
         <AdditionalConceptLinksEditor locale={interfaceLocale} initial={await resolveAdditionalConceptLinks(concept.additionalConceptSlugs, concept.language)} excludeSlug={concept.slug} />
-        <ContentHistoryEditor locale={interfaceLocale} initial={concept} allowSpoiler={false}
+        <ContentHistoryEditor locale={interfaceLocale} initial={contentHistory(concept)} allowSpoiler={false}
           draftKey={`concept:${concept.id}:history`} resetSignal={draftResetSignal} sourceUpdatedAt={concept.updatedAt.getTime()} />
         <details className="concept-linked-exercises-editor">
           <summary>
@@ -264,7 +266,7 @@ export default async function EditConceptPage({
             />
           </div>
         </details>
-        <ProblemCitationEditor contentType="concept" locale={interfaceLocale} initial={parseConceptCitations(concept.libraryReferences)} draftKey={`mw-citations:${user.id}:concept:${concept.id}`} />
+        <ProblemCitationEditor allowPages={canLinkLibraryPages(user)} contentType="concept" locale={interfaceLocale} initial={parseConceptCitations(concept.libraryReferences)} draftKey={`mw-citations:${user.id}:concept:${concept.id}`} />
         {canFeatureConcept && (
           <label className="checkbox-field">
             <input

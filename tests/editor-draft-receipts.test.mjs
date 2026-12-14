@@ -5,6 +5,18 @@ import vm from "node:vm";
 import ts from "typescript";
 import * as receipts from "../lib/editor-draft-receipts.ts";
 
+test("summary drafts are isolated by user, book, stable page key and language", () => {
+  const draft = "math-woods-markdown-draft:reference-page:8:31:book-2:fr:4:";
+  const b = browser();
+  b.save(draft,"Livre II");
+  b.save(draft.replace(":fr:",":en:"),"Book II");
+  b.markEditorDraftSubmission(b.form,draft,"Livre II");
+  assert.equal(b.inputs.length,1);
+  b.acknowledge(b.inputs.map(input => JSON.parse(input.value)));
+  assert.equal(b.stored.has(draft),false);
+  assert.equal(b.stored.has(draft.replace(":fr:",":en:")),true);
+});
+
 const key = "math-woods-markdown-draft:concept:42:body";
 const summaryKey = "math-woods-text-field-draft:concept:42:edit-summary";
 

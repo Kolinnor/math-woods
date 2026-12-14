@@ -66,10 +66,7 @@ try {
       await page.goto(base+'/?viewLanguage=fr',{timeout:120000});
       const home=page.locator('[data-tour-target="recommendations"]');
       await expect(home.locator('.home-recommendation-grid > a')).toHaveCount(5);
-      const oldHomeId=new URL(page.url()).searchParams.get('recommendationSet');
-      await home.getByRole('button',{name:'D’autres problèmes',exact:true}).click();
-      await expect.poll(()=>new URL(page.url()).searchParams.get('recommendationSet')).not.toBe(oldHomeId);
-      await expect(home.locator('.home-recommendation-grid > a')).toHaveCount(5);
+      await expect(home.getByRole('button',{name:'D’autres problèmes',exact:true})).toHaveCount(0);
       assert.deepEqual(errors,[]);
       console.log(`${engine.name()}: five slots, archive, renewal, native back, selected item, hidden impressions, home cards and mobile layout passed`);
     } finally {await browser.close()}

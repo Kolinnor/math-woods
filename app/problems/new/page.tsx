@@ -1,5 +1,6 @@
 import { AdditionalConceptLinksEditor } from "@/components/AdditionalConceptLinksEditor";
 import { resolveAdditionalConceptLinks } from "@/lib/additional-concept-links-db";
+import { contentHistory } from "@/lib/content-history";
 import { ContentHistoryEditor } from "@/components/ContentHistoryEditor";
 import { prepareMarkdownForTranslation as prepareHistoryForTranslation } from "@/lib/translated-markdown";
 import type { Route } from "next";
@@ -9,6 +10,7 @@ import { ProblemCreateForm } from "@/components/ProblemCreateForm";
 import { ContentPreviewButton } from "@/components/ContentPreviewButton";
 import { ForestPageLayout } from "@/components/ForestPageLayout";
 import { LanguageField } from "@/components/LanguageField";
+import { canUseModerationTools as canLinkLibraryPages } from "@/lib/permissions";
 import { ProblemCitationEditor } from "@/components/ProblemCitationEditor";
 import { canRevealProblemCitations } from "@/lib/problem-citation-access";
 import { parseProblemCitations } from "@/lib/problem-citations";
@@ -383,9 +385,9 @@ export default async function NewProblemPage({
             <ProblemDetailsDisclosure label={t.contentEditor.addDetails}>
                 <AdditionalConceptLinksEditor locale={interfaceLocale} initial={await resolveAdditionalConceptLinks(sourceProblem?.additionalConceptSlugs ?? [], initialLanguage)} />
         <ContentHistoryEditor locale={interfaceLocale} allowSpoiler={true}
-          initial={sourceProblem ? { ...sourceProblem, historyMarkdown: await prepareHistoryForTranslation(sourceProblem.historyMarkdown, initialLanguage) } : undefined}
+          initial={sourceProblem ? { ...contentHistory(sourceProblem), historyMarkdown: await prepareHistoryForTranslation(sourceProblem.historyMarkdown, initialLanguage) } : undefined}
           draftKey={`problem:new:${draftSession}:history`} />
-        <ProblemCitationEditor locale={interfaceLocale} initialOriginal={sourceProblem?.isOriginal ?? false} initial={parseProblemCitations(sourceProblem?.libraryReferences.filter((item) => revealSourceCitations || !item.spoiler) ?? [])} draftKey={`mw-citations:${user.id}:new:${draftSession}`} />
+        <ProblemCitationEditor allowPages={canLinkLibraryPages(user)} locale={interfaceLocale} initialOriginal={sourceProblem?.isOriginal ?? false} initial={parseProblemCitations(sourceProblem?.libraryReferences.filter((item) => revealSourceCitations || !item.spoiler) ?? [])} draftKey={`mw-citations:${user.id}:new:${draftSession}`} />
 
                 <ProblemClassificationFields
                   initialStyles={sourceProblem?.styles}

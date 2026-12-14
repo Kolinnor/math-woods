@@ -34,7 +34,9 @@ test('PostgreSQL global search respects access, translations, accents, draft vis
       CREATE TABLE "MathematicianTranslation" ("mathematicianId" INT, language TEXT, "displayName" TEXT);
       CREATE TABLE "HistoryMilestone" (id INT PRIMARY KEY, slug TEXT, status TEXT);
       CREATE TABLE "HistoryMilestoneTranslation" ("milestoneId" INT, title TEXT, language TEXT, "yearLabel" TEXT);
-      CREATE TABLE "LibraryReference" (id INT PRIMARY KEY, slug TEXT, "canonicalTitle" TEXT, authors TEXT, publisher TEXT, year INT, doi TEXT, isbn TEXT, "citationKey" TEXT, url TEXT, edition TEXT, volume TEXT, translator TEXT, editors TEXT, journal TEXT, aliases TEXT[] DEFAULT '{}', "workId" INT, status TEXT DEFAULT 'PUBLISHED', searchable BOOLEAN DEFAULT true, "mergedIntoId" INT, "referenceType" TEXT DEFAULT 'BOOK');
+      CREATE TABLE "LibraryReference" (id INT PRIMARY KEY, slug TEXT, "canonicalTitle" TEXT, authors TEXT, publisher TEXT, year INT, doi TEXT, isbn TEXT, "citationKey" TEXT, url TEXT, edition TEXT, volume TEXT, translator TEXT, editors TEXT, journal TEXT, aliases TEXT[] DEFAULT '{}', "workId" INT, "containerId" INT, "collectionTitle" TEXT, status TEXT DEFAULT 'PUBLISHED', searchable BOOLEAN DEFAULT true, "mergedIntoId" INT, "referenceType" TEXT DEFAULT 'BOOK');
+      CREATE TABLE "LibraryReferencePage" (id INT, "referenceId" INT);
+      CREATE TABLE "LibraryReferencePageTranslation" ("pageId" INT, title TEXT);
       CREATE TABLE "LibraryReferenceTranslation" ("referenceId" INT, language TEXT, "displayTitle" TEXT, "descriptionMarkdown" TEXT);
       INSERT INTO "Mathematician" VALUES (1,'euclide','Euclid',ARRAY['Εὐκλείδης','Euclide'],'PUBLISHED'),(2,'euclide-private','Euclide privé','{}','DRAFT'),(3,'euclide-archived','Euclide archivé','{}','ARCHIVED'),(4,'euclide-review','Euclide en relecture','{}','PENDING_REVIEW'),(5,'euclide-work','Euclide à retravailler','{}','NEEDS_WORK');
       INSERT INTO "MathematicianTranslation" VALUES (1,'fr','Euclide'),(1,'en','Euclid');

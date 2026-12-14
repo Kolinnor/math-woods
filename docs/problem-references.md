@@ -9,11 +9,30 @@ Implemented from the [September 5 audit](problem-references-audit-2026-09-05.md)
 Free text is the default in problem creation and editing; leaving it blank is allowed.
 An optional "Original" checkbox records that the problem was created by its author
 and is not available elsewhere. It is included in drafts, revisions, proposals,
-translations, preview and export. Each citation has one "Additional details" field;
-legacy passages, notes and URLs are combined without losing their text. Unedited
+translations, preview and export. Linked citations show the exact passage separately
+from additional details. Free citations keep the combined details field. Unedited
 legacy structured metadata remains unchanged. The optional search
 dialog queries published records in pages of ten results, supports accents and
 localized titles, and leaves free entry available during a search failure.
+
+## Citing several passages
+
+In the details panel on a problem or concept, choose a catalogue record, fill in
+the passage and use **Cite another passage** to reuse the same source. Each row
+has its own stable key, passage and note. A problem can hide one passage while
+leaving another visible. The server rejects duplicate linked passages and keeps
+hidden rows during edits by readers who cannot see them.
+
+A trusted member can optionally link a citation to an existing summary on the
+record, its parent work or its containing book. A citation of a physical volume
+can therefore link to Book II even when the volume number is I. The server checks
+the relationship and the viewer before accepting a new link. Translations can
+retain links already present on a sibling. A reader without library access still
+sees the bibliographic text and passage of each visible citation.
+
+Per-page JSON exports keep one entry per visible citation. BibTeX combines visible
+passages in citation order under one key per catalogue record. Neither export
+includes private summaries.
 
 ## Storage and permissions
 
@@ -21,12 +40,12 @@ localized titles, and leaves free entry available during a search failure.
 citations. Stable `citationKey` values identify rows across edits and snapshots.
 `text` retains a readable label even if the catalogue record is deleted. Links
 accept only HTTP(S), without credentials. Limits: 20 citations, 2,000 characters
-of text/URL, 1,000 for a legacy passage and 8,000 for additional details.
+of text/URL, 1,000 for a passage and 8,000 for additional details.
 
 Verified contributors can search and propose references. Normal problem editing
 permissions still decide whether a problem change is published or reviewed.
-Catalogue proposals remain pending until admin review and never automatically
-replace a free citation. Library management routes remain restricted.
+Adding a record through the contribution form publishes it immediately and leaves
+the free citation unchanged. Library management routes remain restricted.
 
 Spoiler citations are omitted server-side from pages, editors, history and exports
 until the reader solves a translation of the problem. Authors and editors can see
@@ -99,6 +118,8 @@ all migrations and seed demo settings. Build and start the application on
 npm run test:citations:browser
 node tests/concept-citations.browser.mjs
 node tests/reference-bibliography.browser.mjs
+node --experimental-strip-types --test tests/reference-pages.test.mjs
+node tests/reference-pages.browser.mjs
 ```
 
 The runner also requires `CITATION_TEST_DATABASE_URL` and the same test secret.

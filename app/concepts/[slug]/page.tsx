@@ -70,6 +70,7 @@ import {
   TRANSLATION_VIEW_LANGUAGE_PARAM
 } from "@/lib/translation-routing";
 import { cleanWikiLinkTarget, missingConceptHref } from "@/lib/wikilinks";
+import { readerPageLinks } from "@/lib/citation-pages-db";
 import { ProblemCitations } from "@/components/ProblemCitations";
 import { withCitationImages } from "@/lib/citation-images";
 import { parseConceptCitations } from "@/lib/concept-citations";
@@ -425,6 +426,7 @@ export default async function ConceptPage({
     )
   ]);
   const isLanguageFallback = targetViewLanguage !== concept.language;
+  const visibleCitations = parseConceptCitations(concept.libraryReferences);
   const conceptStatusLabel = t.concepts.statuses[concept.status] ?? concept.status.toLowerCase();
   const downgradeTargets = user
     ? [ConceptStatus.STUB, ConceptStatus.USABLE].filter((status) =>
@@ -735,7 +737,7 @@ export default async function ConceptPage({
         </div>
         )}
 
-        <ProblemCitations citations={withCitationImages(parseConceptCitations(concept.libraryReferences), concept.libraryReferences)} locale={interfaceLocale} exportHref={`/concepts/${concept.slug}/export`} />
+        <ProblemCitations pageLinks={await readerPageLinks(prisma, user, visibleCitations, interfaceLocale)} citations={withCitationImages(visibleCitations, concept.libraryReferences)} locale={interfaceLocale} exportHref={`/concepts/${concept.slug}/export`} />
         {user?.emailVerifiedAt && concept.libraryReferences.some(item => item.referenceId === null) && <details className="zen-meta">
           <summary>{interfaceLocale === "fr" ? "Proposer une ressource au catalogue (facultatif)" : "Propose a catalogue resource (optional)"}</summary>
           <ul>{concept.libraryReferences.filter(item => item.referenceId === null).map(item => <li key={item.citationKey}>

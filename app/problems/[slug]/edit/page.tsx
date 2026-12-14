@@ -1,5 +1,6 @@
 import { AdditionalConceptLinksEditor } from "@/components/AdditionalConceptLinksEditor";
 import { resolveAdditionalConceptLinks } from "@/lib/additional-concept-links-db";
+import { contentHistory } from "@/lib/content-history";
 import { ContentHistoryEditor } from "@/components/ContentHistoryEditor";
 import { redirectHistoricalContentSlug } from "@/lib/content-slug-redirect";
 import { notFound } from "next/navigation";
@@ -12,6 +13,7 @@ import { EditSummaryInput } from "@/components/EditSummaryInput";
 import { FieldHelp } from "@/components/FieldHelp";
 import { ForestPageLayout } from "@/components/ForestPageLayout";
 import { LanguageField } from "@/components/LanguageField";
+import { canUseModerationTools as canLinkLibraryPages } from "@/lib/permissions";
 import { ProblemCitationEditor } from "@/components/ProblemCitationEditor";
 import { canRevealProblemCitations } from "@/lib/problem-citation-access";
 import { parseProblemCitations } from "@/lib/problem-citations";
@@ -229,9 +231,9 @@ export default async function EditProblemPage({
               <ContentPreviewButton contentType="problem" locale={interfaceLocale} />
               <ProblemDetailsDisclosure label={t.contentEditor.addDetails}>
                   <AdditionalConceptLinksEditor locale={interfaceLocale} initial={await resolveAdditionalConceptLinks(problem.additionalConceptSlugs, problem.language)} />
-        <ContentHistoryEditor locale={interfaceLocale} initial={problem} allowSpoiler={true}
+        <ContentHistoryEditor locale={interfaceLocale} initial={contentHistory(problem)} allowSpoiler={true}
           draftKey={`problem:${problem.id}:history`} resetSignal={draftResetSignal} sourceUpdatedAt={problem.updatedAt.getTime()} />
-        <ProblemCitationEditor locale={interfaceLocale} initialOriginal={problem.isOriginal} initial={parseProblemCitations(problem.libraryReferences.filter((item) => revealCitations || !item.spoiler))} draftKey={`mw-citations:${user.id}:problem:${problem.id}`} />
+        <ProblemCitationEditor allowPages={canLinkLibraryPages(user)} locale={interfaceLocale} initialOriginal={problem.isOriginal} initial={parseProblemCitations(problem.libraryReferences.filter((item) => revealCitations || !item.spoiler))} draftKey={`mw-citations:${user.id}:problem:${problem.id}`} />
 
                   <ProblemClassificationFields
                     initialStyles={problem.styles}

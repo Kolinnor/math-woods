@@ -85,7 +85,7 @@ try {
     const authorResponse = await author.context.request.get(`/problems/${problem.slug}/export?format=${format}`);
     assert.ok((await authorResponse.text()).includes('NEVER-LEAK-SECRET'));
   }
-  assert.equal((await anonymous.request.get('/library/references/export?format=json')).status(), 401);
+  assert.equal((await anonymous.request.get('/library/references/export?format=json')).status(), 403);
   console.log('PASS: anonymous per-page BibTeX/JSON exports, free refs without invented metadata, hidden problem refs filtered, full catalogue still private');
 
   await author.page.goto('/concepts/new');

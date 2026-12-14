@@ -3,6 +3,7 @@ import { LibraryReferenceRole } from "@prisma/client";
 export type ProblemCitation = {
   citationKey: string;
   referenceId: number | null;
+  pageId?: number | null;
   text: string;
   url: string | null;
   locator: string | null;
@@ -30,10 +31,17 @@ function textField(value: unknown, max: number, required = false): string | null
   return text || null;
 }
 
-export function parseProblemCitations(value: unknown): ProblemCitation[] {
+// A passage and a bibliographic identity have different lifetimes.
+export function samePassage(a: ProblemCitation, b: ProblemCitation) {
+  return a.referenceId !== null && a.referenceId === b.referenceId &&
+    (a.locator?.trim() || null) === (b.locator?.trim() || null) &&
+    (a.note?.trim() || null) === (b.note?.trim() || null) && a.url === b.url;
+}
+
+export function parseProblemCitations(value: unknown, draft = false): ProblemCitation[] {
   if (!Array.isArray(value) || value.length > MAX_PROBLEM_CITATIONS) throw new Error("Invalid references (maximum 20).");
   const keys = new Set<string>();
-  const references = new Set<number>();
+  const references: ProblemCitation[] = [];
   return value.map((raw) => {
     if (!raw || typeof raw !== "object") throw new Error("Invalid reference.");
     const key = textField(raw.citationKey, 100, true)!;
@@ -41,18 +49,24 @@ export function parseProblemCitations(value: unknown): ProblemCitation[] {
     keys.add(key);
     const referenceId = raw.referenceId ?? null;
     if (referenceId !== null) {
-      if (!Number.isSafeInteger(referenceId) || referenceId <= 0 || references.has(referenceId)) throw new Error("Invalid or duplicate reference.");
-      references.add(referenceId);
+      if (!Number.isSafeInteger(referenceId) || referenceId <= 0) throw new Error("Invalid or duplicate reference.");
+    }
+    const pageId = referenceId === null ? null : raw.pageId;
+    if (pageId != null && (!Number.isSafeInteger(pageId) || pageId < 1 || pageId > 2147483647)) {
+      throw new Error("Invalid presentation page.");
     }
     if (!Object.values(LibraryReferenceRole).includes(raw.role)) throw new Error("Invalid reference role.");
-    return {
-      citationKey: key, referenceId,
+    const citation = {
+      citationKey: key, referenceId, ...(pageId != null ? { pageId } : {}),
       text: textField(raw.text, 2000, true)!,
       url: citationUrl(raw.url),
       locator: textField(raw.locator, 1000),
       note: textField(raw.note, 8000),
       role: raw.role, isPrimary: raw.isPrimary === true, spoiler: raw.spoiler === true
     };
+    if (!draft && references.some(r => samePassage(r, citation))) throw new Error("Duplicate passage.");
+    references.push(citation);
+    return citation;
   });
 }
 
@@ -79,7 +93,7 @@ export function preserveHiddenCitations(current: ProblemCitation[], submitted: P
   if (canReveal) return submitted;
   const hidden = current.filter((item) => item.spoiler);
   if (submitted.some((item) => hidden.some((protectedItem) =>
-    item.citationKey === protectedItem.citationKey || (item.referenceId !== null && item.referenceId === protectedItem.referenceId)))) {
+    item.citationKey === protectedItem.citationKey || samePassage(item, protectedItem)))) {
     throw new Error("This reference cannot be modified before solving the problem.");
   }
   return [...submitted, ...hidden];
@@ -98,9 +112,17 @@ export function mergeProblemCitations(
 
 export function translatedProblemCitations(base: ProblemCitation[], next: ProblemCitation[], translated: ProblemCitation[]) {
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-  const shared = ["referenceId", "locator", "url", "role", "spoiler", "isPrimary"] as const;
+  const shared = ["referenceId", "pageId", "locator", "url", "role", "spoiler", "isPrimary"] as const;
+  const baseKeys = new Set(base.map(item => item.citationKey));
+  const translatedKeys = new Set(translated.map(item => item.citationKey));
   const result = translated.flatMap((citation) => {
-    const original = base.find((item) => item.citationKey === citation.citationKey || (item.referenceId !== null && item.referenceId === citation.referenceId));
+    // Older translations sometimes used different keys. Match by reference only
+    // when the pairing is unambiguous in both languages.
+    const candidates = base.filter(item => item.referenceId !== null && item.referenceId === citation.referenceId &&
+      !translatedKeys.has(item.citationKey));
+    const remaining = translated.filter(item => item.referenceId === citation.referenceId && !baseKeys.has(item.citationKey));
+    const original = base.find(item => item.citationKey === citation.citationKey) ??
+      (candidates.length === 1 && remaining.length === 1 ? candidates[0] : candidates.find(item => samePassage(item, citation)));
     if (!original || original.referenceId === null) return [citation];
     const updated = next.find((item) => item.citationKey === original.citationKey);
     if (!updated) return shared.every((field) => same(citation[field], original[field])) && citation.note === original.note && citation.text === original.text ? [] : [citation];
@@ -108,12 +130,13 @@ export function translatedProblemCitations(base: ProblemCitation[], next: Proble
     for (const field of shared) {
       if (same(citation[field], original[field])) (copy as Record<string, unknown>)[field] = updated[field];
     }
+    if (!copy.pageId || copy.referenceId !== updated.referenceId) delete copy.pageId;
     if (citation.text === original.text) copy.text = updated.text;
     if (citation.note === original.note) copy.note = updated.note;
     return [copy];
   });
   for (const citation of next) {
-    if (citation.referenceId !== null && !base.some((item) => item.citationKey === citation.citationKey) && !result.some((item) => item.referenceId === citation.referenceId)) result.push(citation);
+    if (citation.referenceId !== null && !base.some((item) => item.citationKey === citation.citationKey) && !result.some(item => item.citationKey === citation.citationKey || samePassage(item, citation))) result.push(citation);
   }
   return result;
 }

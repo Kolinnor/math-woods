@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 
-export function ReferenceWorkPicker({ locale, initial, excludeId }: { locale: "fr" | "en"; initial: { id: number; canonicalTitle: string } | null; excludeId?: number }) {
+export function ReferenceWorkPicker({ locale, initial, excludeId, container = false }: { container?: boolean; locale: "fr" | "en"; initial: { id: number; canonicalTitle: string } | null; excludeId?: number }) {
   const fr = locale === "fr", id = useId();
   const [work, setWork] = useState(initial);
   const [query, setQuery] = useState("");
@@ -24,10 +24,10 @@ export function ReferenceWorkPicker({ locale, initial, excludeId }: { locale: "f
     return () => { clearTimeout(timer); controller.abort(); };
   }, [query, work, excludeId, offset, fr]);
   return <div>
-    <input type="hidden" name="workId" value={work?.id ?? ""} />
-    <p id={`${id}-help`} className="muted">{fr ? "Si cette fiche décrit une édition, rattachez-la à l’œuvre générale. Laissez vide pour une œuvre générale ou une référence indépendante." : "If this record describes an edition, link it to the general work. Leave blank for a general work or a standalone reference."}</p>
-    {work ? <p>{fr ? "Œuvre : " : "Work: "}<strong>{work.canonicalTitle}</strong> <button type="button" className="secondary" onClick={() => { setWork(null); setQuery(""); setOffset(0); }}>{fr ? "Détacher" : "Unlink"}</button></p> : <>
-      <label><span>{fr ? "Rechercher l’œuvre générale (facultatif)" : "Find the general work (optional)"}</span><input aria-describedby={`${id}-help`} value={query} maxLength={120} onChange={e => { setQuery(e.target.value); setOffset(0); }} onKeyDown={e => { if (e.key === "Enter") e.preventDefault(); }} /></label>
+    <input type="hidden" name={container ? "containerId" : "workId"} value={work?.id ?? ""} />
+    <p id={`${id}-help`} className="muted">{container ? (fr ? "Pour un article publié dans un livre, indiquez le recueil qui le contient." : "If this article appears in a book, select that book.") : fr ? "Si cette fiche décrit une édition, rattachez-la à l’œuvre générale. Laissez vide pour une œuvre générale ou une référence indépendante." : "If this record describes an edition, link it to the general work. Leave blank for a general work or a standalone reference."}</p>
+    {work ? <p>{container ? (fr ? "Recueil · " : "Book · ") : (fr ? "Œuvre : " : "Work: ")}<strong>{work.canonicalTitle}</strong> <button type="button" className="secondary" onClick={() => { setWork(null); setQuery(""); setOffset(0); }}>{fr ? "Détacher" : "Unlink"}</button></p> : <>
+      <label><span>{container ? (fr ? "Rechercher le recueil (facultatif)" : "Find the book (optional)") : fr ? "Rechercher l’œuvre générale (facultatif)" : "Find the general work (optional)"}</span><input aria-describedby={`${id}-help`} value={query} maxLength={120} onChange={e => { setQuery(e.target.value); setOffset(0); }} onKeyDown={e => { if (e.key === "Enter") e.preventDefault(); }} /></label>
       <p role="status">{message}</p>
       <ul className="problem-reference-results">{results.map(result => <li key={result.id}><span>{result.title}{result.authors ? ` — ${result.authors}` : ""}</span><button type="button" className="secondary" onClick={() => setWork({ id: result.id, canonicalTitle: result.title })}>{fr ? "Choisir" : "Choose"}</button></li>)}</ul>
       <div className="problem-citation-buttons">{offset > 0 && <button type="button" className="secondary" onClick={() => setOffset(offset - 10)}>{fr ? "Précédents" : "Previous"}</button>}{more && <button type="button" className="secondary" onClick={() => setOffset(offset + 10)}>{fr ? "Suivants" : "Next"}</button>}</div>

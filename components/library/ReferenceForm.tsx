@@ -26,6 +26,8 @@ type ReferenceFormValues = {
   journal?: string | null;
   issue?: string | null;
   pages?: string | null;
+  container?: { id: number; canonicalTitle: string } | null;
+  collectionTitle?: string | null;
   work?: { id: number; canonicalTitle: string } | null;
   year?: number | null;
   yearLabel?: string | null;
@@ -49,6 +51,7 @@ export function ReferenceForm({ action, locale, contentLanguage = locale, baseUp
   const fr = locale === "fr";
   const saveChanges = values.status === "PUBLISHED" || values.status === "PENDING_REVIEW" || values.status === "ARCHIVED";
   const [state, submit, pending] = useActionState(action, { error: "" });
+  const [type, setType] = useState<LibraryReferenceType>(values.referenceType ?? LibraryReferenceType.BOOK);
   const [authors, setAuthors] = useState(() => referenceAuthorsFromText(values.authors, values.authorEntries));
   return (
     <form onSubmit={event => {
@@ -65,14 +68,16 @@ export function ReferenceForm({ action, locale, contentLanguage = locale, baseUp
       {baseUpdatedAt && <input type="hidden" name="baseUpdatedAt" value={baseUpdatedAt} />}
       <div className="library-form-grid">
         <label><span>{fr ? "Titre" : "Title"}</span><input name="title" required defaultValue={values.translation?.displayTitle || values.canonicalTitle || ""} /></label>
-        <label><span>{fr ? "Type" : "Type"}</span><select name="referenceType" defaultValue={values.referenceType ?? LibraryReferenceType.BOOK}>{Object.values(LibraryReferenceType).map((type) => <option key={type} value={type}>{referenceTypeLabel(type, locale)}</option>)}</select></label>
+        <label><span>{fr ? "Type" : "Type"}</span><select name="referenceType" value={type} onChange={event => setType(event.target.value as LibraryReferenceType)}>{Object.values(LibraryReferenceType).map((type) => <option key={type} value={type}>{referenceTypeLabel(type, locale)}</option>)}</select></label>
         <label><span>{fr ? "Lien (facultatif)" : "Link (optional)"}</span><input name="url" type="url" defaultValue={values.url ?? ""} /></label>
       </div>
       <ReferenceAuthorsField locale={locale} authors={authors} onChange={setAuthors} />
       <p className="muted">{fr ? "Ces informations suffisent pour commencer. Complétez les détails ci-dessous seulement si vous les connaissez." : "This is enough to get started. Add details below only if you know them."}</p>
       <details className="library-form-section"><summary>{fr ? "Édition et bibliographie" : "Edition and bibliography"}</summary><div>
-        <ReferenceWorkPicker locale={locale} initial={values.work ?? null} excludeId={values.id} />
-        <p className="muted">{fr ? "Une œuvre peut avoir plusieurs éditions ou traductions. Le livre interne, chapitre ou passage cité se précise sur le problème (ex. : Livre I, proposition 10)." : "A work can have several editions or translations. Specify the internal book, chapter or passage on the problem (e.g. Book I, proposition 10)."}</p>
+        {type === "BOOK" ? <ReferenceWorkPicker locale={locale} initial={values.work ?? null} excludeId={values.id} /> : <input name="workId" type="hidden" value="" />}
+        {type === "ARTICLE" ? <ReferenceWorkPicker container locale={locale} initial={values.container ?? null} excludeId={values.id} /> : <input name="containerId" type="hidden" value="" />}
+        <label><span>{fr ? "Collection (facultatif)" : "Series (optional)"}</span><input name="collectionTitle" maxLength={160} defaultValue={values.collectionTitle ?? ""} /></label>
+        <p className="muted">{fr ? "Indiquez le passage précis dans la citation du problème ou du concept, par exemple « Livre II, proposition 4 »." : "Specify the passage when citing the work on a problem or concept, for example “Book II, proposition 4”."}</p>
         <div className="library-form-grid">
         <label><span>{fr ? "Édition" : "Edition"}</span><input name="edition" defaultValue={values.edition ?? ""} placeholder={fr ? "Ex. : 2e édition" : "E.g. Second edition"} /></label>
         <label><span>{fr ? "Volume publié" : "Published volume"}</span><input name="volume" defaultValue={values.volume ?? ""} /></label>
@@ -97,7 +102,7 @@ export function ReferenceForm({ action, locale, contentLanguage = locale, baseUp
       <details className="library-form-section"><summary>{fr ? "Présentation personnalisée" : "Custom presentation"}</summary><div>
       <label><span>{fr ? "Citation affichée personnalisée" : "Custom displayed citation"}</span><textarea name="formattedOverride" rows={2} defaultValue={values.formattedOverride ?? ""} /></label>
       <label><span>{fr ? "Alias, un par ligne" : "Aliases, one per line"}</span><textarea name="aliases" rows={3} defaultValue={values.aliases?.join("\n") ?? ""} /></label>
-      <div className="library-editor-field"><span>{fr ? "Présentation" : "Description"}</span><p className="muted text-sm">{fr ? "Pour créer des pages dans cette œuvre, utilisez des titres comme « ## Livre I » ou « ## Chapitre 2 ». Pour les sous-titres, utilisez ###." : "Use headings such as “## Book I” or “## Chapter 2” to create separate pages within this work. Use ### for subheadings."}</p><MarkdownEditor name="descriptionMarkdown" ariaLabel={fr ? "Présentation" : "Description"} initialValue={values.translation?.descriptionMarkdown ?? ""} minHeight="14rem" /></div>
+      <div className="library-editor-field"><span>{fr ? "Présentation" : "Description"}</span><p className="muted text-sm">{fr ? "Pour rédiger une partie séparément, choisissez « Ajouter une page » sur la fiche du livre. Les sections existantes restent accessibles." : "To write a separate section, choose “Add a page” on the book’s record. Existing sections remain available."}</p><MarkdownEditor name="descriptionMarkdown" ariaLabel={fr ? "Présentation" : "Description"} initialValue={values.translation?.descriptionMarkdown ?? ""} minHeight="14rem" /></div>
       </div></details>
       <details className="library-form-section"><summary>{fr ? "Pictogramme et crédits" : "Pictogram and credits"}</summary><div><LibraryReferenceIconField locale={locale} title={values.canonicalTitle ?? ""} initialUrl={values.iconUrl} initialSize={values.iconSize} /><div className="library-form-grid"><label><span>{fr ? "Description du pictogramme" : "Pictogram description"}</span><input name="imageAlt" defaultValue={values.imageAlt ?? ""} /></label><label><span>{fr ? "Crédit du pictogramme" : "Pictogram credit"}</span><input name="imageCredit" defaultValue={values.imageCredit ?? ""} /></label><label><span>{fr ? "Lien du crédit" : "Credit URL"}</span><input name="imageCreditUrl" type="url" defaultValue={values.imageCreditUrl ?? ""} /></label><label><span>{fr ? "Licence" : "License"}</span><input name="imageLicense" defaultValue={values.imageLicense ?? ""} /></label></div></div></details>
       <fieldset disabled={pending} style={{ border: 0, padding: 0 }}><LibraryFormActions locale={locale} saveChanges={saveChanges} cancelHref={values.slug ? `/library/references/${values.slug}` : "/library/references"} /></fieldset>

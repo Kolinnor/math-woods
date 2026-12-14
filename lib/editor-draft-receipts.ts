@@ -8,6 +8,7 @@ export function parseEditorDraftReceipt(value: unknown): EditorDraftReceipt | nu
   const { key, token } = value as Partial<EditorDraftReceipt>;
   const knownKey = typeof key === "string" && (
     /^math-woods-(?:markdown|text-field)-draft:(?:concept|problem|proof):\d+:[a-z-]{1,50}$/.test(key)
+    || /^math-woods-markdown-draft:reference-page:\d+:\d+:(?:new|book-\d{1,4}|chapter-\d{1,4}|page-[a-f0-9-]{36}):(?:fr|en):\d+:(?:\d+)?$/.test(key)
     || /^math-woods-markdown-draft:(?:concept-talk|problem-discussion|solution-discussion):\d+:reply-to:\d+$/.test(key)
   );
   return typeof key === "string" && key.length <= 160 && knownKey

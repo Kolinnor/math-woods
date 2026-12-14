@@ -46,6 +46,7 @@ try {
   const path = `/problems/${problem.slug}`;
   const page = author.page;
   await page.goto(`${path}/edit`);
+  await page.locator(".problem-compose-details-toggle").click();
   const editor = page.locator(".problem-citation-editor");
   await expect(editor).toBeVisible();
   await expect(editor.getByText('Vous pouvez laisser les références vides.')).toBeVisible();
@@ -61,11 +62,11 @@ try {
   await editor.locator('fieldset').last().locator('summary').click();
   await editor.locator('fieldset').last().getByRole('textbox', { name: 'Précisions supplémentaires' }).fill("Livre I, proposition 10");
   await page.reload();
+  await page.locator(".problem-compose-details-toggle").click();
   await expect(editor.getByText("Brouillon de références récupéré.")).toBeVisible();
   await expect(editor.locator('fieldset').last().getByRole('textbox', { name: 'Précisions supplémentaires', includeHidden: true })).toHaveValue("Livre I, proposition 10");
   await expect(editor.getByRole('checkbox', { name: 'Original', exact: true })).toBeChecked();
   await expect(editor.locator("fieldset").first().locator("textarea").first()).toHaveValue("Olympiades 2026, exercice 3");
-  await page.locator('.problem-compose-details-toggle').click();
   await page.locator('input[name="editSummary"]').fill("Références simplifiées");
   await page.locator('form.problem-compose-form button[type="submit"]').first().click();
   await expect(page).toHaveURL(new RegExp(`${path}(\\?|$)`));
@@ -89,10 +90,10 @@ try {
   assert.ok(markdown.includes("Olympiades 2026"));
   assert.equal(markdown.includes("SECRET-CITATION"), false);
   await reader.page.goto(`${path}/edit`);
+  await reader.page.locator(".problem-compose-details-toggle").click();
   assert.equal((await reader.page.content()).includes("SECRET-CITATION"), false);
   await reader.page.locator(".problem-citation-editor fieldset").first().locator("textarea").first().fill("Correction proposée par un contributeur");
   await reader.page.getByRole('checkbox', { name: 'Original', exact: true }).uncheck();
-  await reader.page.locator('.problem-compose-details-toggle').click();
   await reader.page.locator('input[name="editSummary"]').fill("Proposition sur les références");
   await reader.page.locator('form.problem-compose-form button[type="submit"]').first().click();
   await expect(reader.page).toHaveURL(/editProposal=submitted/);
@@ -122,13 +123,13 @@ try {
   await expect(reader.page.locator('input[name="title"]')).toHaveValue("Correction proposée par un contributeur");
   await reader.page.locator('input[name="title"]').fill(`Ouvrage ${prefix}`);
   await reader.page.getByRole("button", { name: "Proposer au catalogue", exact: true }).click();
-  await expect(reader.page.getByRole("status").filter({ hasText: "Proposition envoyée" })).toBeVisible();
+  await expect(reader.page.getByRole("status").filter({ hasText: "Référence publiée dans le catalogue" })).toBeVisible();
   const proposedBook = await db.libraryReference.findFirst({ where: { canonicalTitle: `Ouvrage ${prefix}` } });
-  assert.equal(proposedBook.status, "PENDING_REVIEW");
+  assert.equal(proposedBook.status, "PUBLISHED");
   assert.equal((await db.problemLibraryReference.findFirst({ where: { problemId: problem.id, citationKey: "free-original" } })).referenceId, null);
-  const pendingSearch = await reader.context.request.get(`/api/references/search?q=${encodeURIComponent(`Ouvrage ${prefix}`)}`);
-  assert.deepEqual((await pendingSearch.json()).references, []);
-  console.log("PASS: optional catalogue proposal remains pending and does not change the problem citation");
+  const publishedSearch = await reader.context.request.get(`/api/references/search?q=${encodeURIComponent(`Ouvrage ${prefix}`)}`);
+  assert.deepEqual((await publishedSearch.json()).references.map(r => r.id), [proposedBook.id]);
+  console.log("PASS: optional catalogue addition is published immediately and does not change the problem citation");
 
   await page.goto(`${path}/history`);
   await page.locator(`#revision-${savedRevision.id} button[type="submit"]`).click();
@@ -138,8 +139,10 @@ try {
   console.log("PASS: history rollback restores all references and visibility");
 
   await page.goto(`${path}/edit`);
+  await page.locator(".problem-compose-details-toggle").click();
   await page.locator(".problem-citation-editor fieldset").first().locator("textarea").first().fill("Draft from the first editor");
   await admin.page.goto(`${path}/edit`);
+  await admin.page.locator(".problem-compose-details-toggle").click();
   await admin.page.locator(".problem-citation-editor fieldset").first().locator("textarea").first().fill("Saved by the second editor");
   await admin.page.locator('.problem-citation-editor fieldset').last().locator('summary').click();
   await admin.page.locator('.problem-citation-editor fieldset').last().getByRole('textbox', { name: 'Précisions supplémentaires' }).fill('Livre I, proposition 11');
@@ -151,6 +154,7 @@ try {
   assert.equal((await db.problemLibraryReference.findFirst({ where: { problemId: problem.id, citationKey: "free-original" } })).text, "Saved by the second editor");
   assert.ok(await page.evaluate((key) => localStorage.getItem(key), `mw-citations:${author.user.id}:problem:${problem.id}`));
   await page.reload();
+  await page.locator(".problem-compose-details-toggle").click();
   await expect(page.locator(".problem-citation-editor fieldset").first().locator("textarea").first()).toHaveValue("Draft from the first editor");
   await page.getByRole("button", { name: "Reprendre les références enregistrées" }).click();
   await expect(page.locator(".problem-citation-editor fieldset").first().locator("textarea").first()).toHaveValue("Saved by the second editor");
@@ -165,6 +169,7 @@ try {
   console.log('PASS: catalogue passages propagate on edit and rollback without overwriting translated text or notes');
 
   await page.goto(`${path}/edit`);
+  await page.locator(".problem-compose-details-toggle").click();
   await page.setViewportSize({ width: 390, height: 844 });
   await editor.scrollIntoViewIfNeeded();
   assert.equal(await editor.evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
@@ -172,7 +177,7 @@ try {
   await editor.getByRole("button", { name: "Rechercher dans le catalogue" }).click();
   await expect(dialog.getByLabel("Titre, auteur, ISBN ou DOI")).toBeFocused();
   await dialog.getByLabel("Titre, auteur, ISBN ou DOI").fill(`elements ${prefix}`);
-  await expect(dialog.getByRole("button", { name: "Déjà ajoutée" }).first()).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Citer un autre passage" }).first()).toBeVisible();
   await dialog.screenshot({ path: "runtime/citation-tests/search-mobile.png" });
   await page.keyboard.press("Escape");
   await expect(editor.getByRole("button", { name: "Rechercher dans le catalogue" })).toBeFocused();
@@ -185,8 +190,11 @@ try {
   console.log("PASS: mobile layout, unaccented search, Escape and focus return, search error fallback");
 
   await reader.page.goto('/problems/new');
+  await reader.page.locator(".problem-compose-details-toggle").click();
   await reader.page.locator('.cm-content').first().fill(`Création ${prefix}`);
   await reader.page.locator('.cm-content').nth(1).fill('Démontrer que $1+1=2$.');
+  await reader.page.getByRole("slider").first().press("ArrowRight");
+  await reader.page.locator(".domain-picker-tile").first().click();
   await reader.page.locator('.problem-citation-editor fieldset textarea').first().fill('Une simple référence dès la création');
   await reader.page.getByRole('checkbox', { name: 'Original', exact: true }).check();
   await reader.page.locator('.content-preview-button').click();
@@ -194,6 +202,10 @@ try {
   await reader.page.keyboard.press('Escape');
   const newDraftKey = await reader.page.locator('input[name="citationDraftKey"]').inputValue();
   await reader.page.locator('form.problem-compose-form button[type="submit"]').first().click();
+  await expect.poll(async () => !new URL(reader.page.url()).pathname.endsWith("/new") ||
+    await reader.page.locator(".concept-link-reminder").isVisible()).toBe(true);
+  if (await reader.page.locator(".concept-link-reminder").isVisible())
+    await reader.page.locator('form.problem-compose-form button[type="submit"]').first().click();
   await expect(reader.page).toHaveURL(/\/problems\/(?!new(?:\?|$))[^/?]+(?:\?|$)/);
   const createdProblem = await db.problem.findFirst({ where: { title: `Création ${prefix}` }, include: { libraryReferences: true } });
   assert.equal(createdProblem.libraryReferences[0].text, 'Une simple référence dès la création');
@@ -203,6 +215,7 @@ try {
   console.log('PASS: ordinary contributor creates a problem with a free reference; full preview matches and success clears draft');
   await reader.context.addCookies([{ name: 'math-woods-language', value: 'en', url: baseURL }]);
   await reader.page.goto(`/problems/${createdProblem.slug}/edit?viewLanguage=en`);
+  await reader.page.locator(".problem-compose-details-toggle").click();
   const englishEditor = reader.page.locator('.problem-citation-editor');
   await expect(englishEditor.getByText('It’s fine to leave references blank.')).toBeVisible();
   await expect(englishEditor.getByRole('checkbox', { name: 'Original', exact: true })).toBeChecked();
@@ -217,6 +230,7 @@ try {
   await englishEditor.screenshot({ path: 'runtime/citation-tests/simplified-english.png' });
   await reader.context.addCookies([{ name: 'math-woods-language', value: 'fr', url: baseURL }]);
   await reader.page.goto(`/problems/${createdProblem.slug}/edit?viewLanguage=fr`);
+  await reader.page.locator(".problem-compose-details-toggle").click();
   await expect(reader.page.locator('.problem-citation-original .field-help')).toHaveAttribute('data-tooltip', 'Cochez cette case si vous avez créé ce problème et qu’il n’est pas disponible ailleurs.');
   await reader.page.locator('.problem-citation-editor').screenshot({ path: 'runtime/citation-tests/simplified-french.png' });
   console.log('PASS: simplified fields and Original tooltip in French and English, keyboard focus and persisted original state');

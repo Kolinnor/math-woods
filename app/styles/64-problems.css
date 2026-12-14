@@ -1,6 +1,5 @@
 /* Public problem browser, recommendations, and problem detail experience. */
 /* From 10-reading-recommendations.css */
-.recommendation-heading-actions,
 .problems-recommendations-heading {
   align-items: center;
   display: flex;
@@ -3895,5 +3894,4 @@ body:has(.problem-detail-shell) {
 .recommendation-renew:disabled { opacity: .6; cursor: wait; }
 .recommendation-renew-status { color: var(--mw-secondary); font-size: .85rem; margin: .6rem 0; }
 .recommendation-reader-panel > footer { gap: .75rem; flex-wrap: wrap; }
-.recommendation-heading-actions { flex-wrap: wrap; }
 .home-recommendation-grid > a:last-child:nth-child(odd) { grid-column: 1 / -1; }

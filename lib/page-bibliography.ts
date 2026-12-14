@@ -7,6 +7,8 @@ type Page = { type: "problem" | "concept"; slug: string; title: string; language
 export function publicBibliographyRecord(reference: BibliographicReference) {
   const r = upgradeLegacyBibliography(reference);
   return { slug: r.slug, type: r.referenceType, title: r.canonicalTitle, authors: r.authors ?? null, editors: r.editors ?? null,
+    collectionTitle: r.collectionTitle ?? null,
+    containerTitle: r.container?.status === "PUBLISHED" && r.container.searchable && !r.container.mergedIntoId ? r.container.canonicalTitle : null,
     publisher: r.publisher ?? null, year: r.year ?? null, yearLabel: r.yearLabel ?? null, edition: r.edition ?? null,
     volume: r.volume ?? null, translator: r.translator ?? null, journal: r.journal ?? null, issue: r.issue ?? null,
     pages: r.pages ?? null, url: r.url ?? null, doi: r.doi ?? null, isbn: r.isbn ?? null, citationKey: r.citationKey || `mw-${r.id ?? r.slug}`,
@@ -16,7 +18,7 @@ export function publicBibliographyRecord(reference: BibliographicReference) {
 // The caller must check page access and filter spoilers BEFORE invoking this helper.
 export async function pageBibliographyResponse(db: Prisma.TransactionClient, page: Page, citations: ProblemCitation[], format: "json" | "bibtex", excludedReferenceIds: number[] = []) {
   const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
-  const records = await db.libraryReference.findMany({ where: { id: { in: citations.flatMap(c => c.referenceId === null ? [] : [c.referenceId]) }, status: "PUBLISHED", searchable: true, mergedIntoId: null } });
+  const records = await db.libraryReference.findMany({ include: { container: { select: { canonicalTitle: true, status: true, searchable: true, mergedIntoId: true } } }, where: { id: { in: citations.flatMap(c => c.referenceId === null ? [] : [c.referenceId]) }, status: "PUBLISHED", searchable: true, mergedIntoId: null } });
   const entries = citations.map(citation => {
     const record = records.find(r => r.id === citation.referenceId);
     return { citation, record };
@@ -27,9 +29,24 @@ export async function pageBibliographyResponse(db: Prisma.TransactionClient, pag
       const payload = { schemaVersion: 1, page, references: entries.map(({ citation: c, record }) => ({ key: c.citationKey, text: c.text, url: c.url, locator: c.locator, note: c.note, role: c.role, bibliography: record ? publicBibliographyRecord(record) : null })) };
       return new Response(JSON.stringify(payload, null, 2), { headers: { ...headers, "Content-Type": "application/json; charset=utf-8", "Content-Disposition": `attachment; filename="${filename}.json"` } });
     }
-    const bibliography: BibliographicReference[] = entries.map(({ citation: c, record }) => record
-      ? { ...record, citationNote: [c.locator, c.note, c.url && c.url !== record.url ? c.url : null].filter(Boolean).join("; ") }
-      : { slug: c.citationKey, citationKey: `mw-free-${c.citationKey}`, canonicalTitle: "", referenceType: "OTHER", freeText: c.text, url: c.url, citationNote: [c.locator, c.note].filter(Boolean).join("; ") });
+    // BibTeX needs a unique key per record. Keep all visible passages in citation order.
+    const bibliography: BibliographicReference[] = [];
+    const linked = new Map<number, BibliographicReference>();
+    for (const { citation: c, record } of entries) {
+      const note = [c.locator, c.note, record && c.url !== record.url ? c.url : null].filter(Boolean).join("; ");
+      if (!record) {
+        bibliography.push({ slug: c.citationKey, citationKey: `mw-free-${c.citationKey}`, canonicalTitle: "",
+          referenceType: "OTHER", freeText: c.text, url: c.url, citationNote: note });
+        continue;
+      }
+      const existing = linked.get(record.id);
+      if (existing) existing.citationNote = [existing.citationNote, note].filter(Boolean).join(" / ");
+      else {
+        const item = { ...record, citationNote: note };
+        linked.set(record.id, item);
+        bibliography.push(item);
+      }
+    }
     // Export only dependencies required by this page, and only published metadata.
     const known = new Set(bibliography.map(r => (r.citationKey || `mw-${r.id ?? r.slug}`).toLowerCase()));
     for (let index = 0; index < bibliography.length; index++) {

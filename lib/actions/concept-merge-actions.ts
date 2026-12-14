@@ -421,8 +421,13 @@ export async function mergeDuplicateConceptsAction(proposalId: number, survivorC
     const references = new Map<string, { title: string; url: string | null; note: string | null }>();
     const mergedCitations = parseConceptCitations(survivor.libraryReferences);
     for (const incoming of parseConceptCitations(duplicate.libraryReferences)) {
-      if (mergedCitations.some(c => c.text === incoming.text && c.url === incoming.url && c.note === incoming.note && c.locator === incoming.locator && c.referenceId === incoming.referenceId)) continue;
-      mergedCitations.push({ ...incoming, citationKey: `merged-${duplicate.id}-${incoming.citationKey}`.slice(0, 100), referenceId: mergedCitations.some(c => c.referenceId !== null && c.referenceId === incoming.referenceId) ? null : incoming.referenceId });
+      const existing = mergedCitations.find(c => (c.text === incoming.text || incoming.referenceId !== null) &&
+        c.url === incoming.url && c.note === incoming.note && c.locator === incoming.locator && c.referenceId === incoming.referenceId);
+      if (existing) {
+        if (incoming.pageId && !existing.pageId) existing.pageId = incoming.pageId;
+        continue;
+      }
+      mergedCitations.push({ ...incoming, citationKey: `merged-${duplicate.id}-${incoming.citationKey}`.slice(0, 100) });
     }
     parseConceptCitations(mergedCitations);
     for (const reference of [...survivor.references, ...duplicate.references]) {

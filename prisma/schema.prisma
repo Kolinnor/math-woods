@@ -1056,6 +1056,14 @@ model LibraryReference {
   authorEntries LibraryReferenceAuthor[]
   contributions LibraryReferenceContribution[]
   presentationRevisions LibraryReferencePresentationRevision[]
+  presentationPages LibraryReferencePage[]
+  collectionTitle String?
+  containerId Int?
+  container LibraryReference? @relation("ReferenceContainer", fields: [containerId], references: [id], onDelete: SetNull)
+  chapters LibraryReference[] @relation("ReferenceContainer")
+
+  @@index([containerId])
+  @@index([collectionTitle])
   mathematicianRelatedItems MathematicianRelatedItem[]
   featuredIn         LibraryHomepageSelection[]
 
@@ -1065,8 +1073,39 @@ model LibraryReference {
   @@index([isbn])
 }
 
-// Snapshots of presentation text only, independently for each language.
+// Keys are immutable, including after a rename or a translation.
+model LibraryReferencePage {
+  id            Int @id @default(autoincrement())
+  referenceId   Int
+  key           String
+  reference     LibraryReference @relation(fields: [referenceId], references: [id], onDelete: Cascade)
+  translations  LibraryReferencePageTranslation[]
+  revisions     LibraryReferencePresentationRevision[]
+  problemLinks  ProblemLibraryReference[]
+  conceptLinks  ConceptLibraryReference[]
+
+  @@unique([referenceId, key])
+}
+
+model LibraryReferencePageTranslation {
+  pageId    Int
+  language  String
+  title     String
+  markdown  String
+  html      String
+  version   Int @default(1)
+  page      LibraryReferencePage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@id([pageId, language])
+}
+
+// The original presentation keeps its full history with pageId = null.
 model LibraryReferencePresentationRevision {
+  pageId           Int?
+  page             LibraryReferencePage? @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  title            String?
+  previousTitle    String?
+  @@index([pageId, language, id])
   id               Int @id @default(autoincrement())
   referenceId      Int
   language         String
@@ -1139,7 +1178,10 @@ model ProblemLibraryReference {
   problem     Problem              @relation(fields: [problemId], references: [id], onDelete: Cascade)
   reference   LibraryReference?    @relation(fields: [referenceId], references: [id], onDelete: SetNull)
 
-  @@unique([problemId, referenceId])
+  pageId      Int?
+  page        LibraryReferencePage? @relation(fields: [pageId], references: [id], onDelete: SetNull)
+
+  @@index([pageId])
   @@unique([problemId, citationKey])
   @@index([referenceId])
   @@index([problemId, position])
@@ -1159,7 +1201,10 @@ model ConceptLibraryReference {
   concept     Concept              @relation(fields: [conceptId], references: [id], onDelete: Cascade)
   reference   LibraryReference?    @relation(fields: [referenceId], references: [id], onDelete: SetNull)
 
-  @@unique([conceptId, referenceId])
+  pageId      Int?
+  page        LibraryReferencePage? @relation(fields: [pageId], references: [id], onDelete: SetNull)
+
+  @@index([pageId])
   @@unique([conceptId, citationKey])
   @@index([referenceId])
   @@index([conceptId, position])

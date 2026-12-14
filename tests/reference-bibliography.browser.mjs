@@ -31,11 +31,12 @@ try {
   await page.goto("/library/references/new");
   const form = page.locator("form.library-entry-form");
   assert.equal(await form.locator("details[open]").count(), 0);
-  await expect(form.locator('[name="canonicalTitle"]')).toBeVisible();
+  await expect(form.locator('[name="title"]')).toBeVisible();
   await expect(form.locator('[name="edition"]')).not.toBeVisible();
-  await form.locator('[name="canonicalTitle"]').fill(`Éléments — édition test ${prefix}`);
-  await form.locator('[name="authors"]').fill("Euclide");
-  assert.ok((await form.locator('[name="authors"]').boundingBox()).height < 100, "The simple author field must remain compact");
+  await form.locator('[name="title"]').fill(`Éléments — édition test ${prefix}`);
+  await form.getByRole("button", { name: "Ajouter un auteur libre" }).click();
+  await form.getByLabel("Nom de l’auteur 1").fill("Euclide");
+  assert.ok((await form.getByLabel("Nom de l’auteur 1").boundingBox()).height < 100, "The simple author field must remain compact");
   assert.ok((await form.locator('[name="url"]').boundingBox()).height < 65, "The optional URL must remain a normal input");
   await page.screenshot({ path: "runtime/citation-tests/bibliography-minimal-fr.png", fullPage: true });
   await form.getByText("Édition et bibliographie", { exact: true }).click();
@@ -49,7 +50,7 @@ try {
   await expect(form.getByRole("status")).toContainText("Syntaxe BibTeX invalide");
   await form.locator('button[name="intent"][value="draft"]').click();
   await expect(form.getByRole("alert")).toContainText("Syntaxe BibTeX invalide");
-  await expect(form.locator('[name="canonicalTitle"]')).toHaveValue(`Éléments — édition test ${prefix}`);
+  await expect(form.locator('[name="title"]')).toHaveValue(`Éléments — édition test ${prefix}`);
   await expect(form.locator('[name="translator"]')).toHaveValue("Heath, Thomas");
   await expect(form.locator('[name="bibtex"]')).toHaveValue("@book{broken,title={Oops}");
   const raw = `@book{${prefix},title={{Elements}},author={Euclid},publisher={Cambridge},year={1908},volume={1}}`;
@@ -60,18 +61,18 @@ try {
   await expect(proposal.locator('label').filter({ hasText: 'Elements' }).getByRole('checkbox')).not.toBeChecked();
   await expect(proposal.locator('label').filter({ hasText: 'Euclid' }).getByRole('checkbox')).not.toBeChecked();
   await proposal.getByRole('button', { name: 'Appliquer les champs sélectionnés' }).click();
-  await expect(form.locator('[name="canonicalTitle"]')).toHaveValue(`Éléments — édition test ${prefix}`);
+  await expect(form.locator('[name="title"]')).toHaveValue(`Éléments — édition test ${prefix}`);
   await expect(form.locator('[name="citationKey"]')).toHaveValue(prefix);
   await form.getByRole('button', { name: 'Importer vers les champs…' }).click();
   await proposal.locator('label').filter({ hasText: 'Elements' }).getByRole('checkbox').check();
   await proposal.getByRole('button', { name: 'Appliquer les champs sélectionnés' }).click();
-  await expect(form.locator('[name="canonicalTitle"]')).toHaveValue('Elements');
-  await form.locator('[name="canonicalTitle"]').fill(`Éléments — édition test ${prefix}`);
+  await expect(form.locator('[name="title"]')).toHaveValue('Elements');
+  await form.locator('[name="title"]').fill(`Éléments — édition test ${prefix}`);
   await form.locator('button[name="intent"][value="draft"]').click();
   await expect(page).toHaveURL(/\/library\/references\/(?!new)[^/]+$/);
   const edition = await db.libraryReference.findUniqueOrThrow({ where: { citationKey: prefix } });
   assert.equal(edition.workId, work.id); assert.equal(edition.translator, "Heath, Thomas"); assert.equal(edition.bibtex, raw);
-  await expect(page.getByText("Détails bibliographiques et BibTeX", { exact: true })).toBeVisible();
+  await expect(page.locator(".library-bibtex-panel summary")).toContainText("Citer cette référence (BibTeX)");
   assert.equal(await page.locator("details.library-form-section[open]").count(), 0);
   await db.libraryReference.update({ where: { id: edition.id }, data: { status: "PUBLISHED", isbn: `${prefix}-isbn` } });
   console.log("PASS: minimal French form, collapsed fields, BibTeX feedback, failed save preserves input, edition creation");
@@ -83,9 +84,14 @@ try {
   assert.equal(editions.references[0].id, edition.id);
   const hidden = await db.libraryReference.create({ data: { slug: `${prefix}-hidden`, dedupeKey: `${prefix}-hidden`, canonicalTitle: "Private edition", workId: work.id, referenceType: "BOOK", status: "DRAFT" } });
   assert.equal((await (await member.context.request.get(`/api/references/search?workId=${work.id}`)).json()).references.length, 1);
-  assert.equal((await member.context.request.post("/api/references/bibtex", { data: { bibtex: raw } })).status(), 403);
+  // A verified member may check their own BibTeX, but cannot browse private summaries.
+  assert.equal((await member.context.request.post("/api/references/bibtex", { data: { bibtex: raw } })).status(), 200);
+  assert.equal((await member.context.request.get("/api/library/reference-pages?ids="+work.id)).status(), 403);
+  const guest = await browser.newContext({ baseURL }); contexts.push(guest);
+  assert.equal((await guest.request.post("/api/references/bibtex", { data: { bibtex: raw } })).status(), 403);
   const problem = await db.problem.create({ data: { slug: prefix, title: "Éditions en test", bodyMarkdown: "Démontrer.", bodyHtml: "<p>Démontrer.</p>", authorId: member.user.id, language: "fr", thread: { create: {} } } });
   await member.page.goto(`/problems/${problem.slug}/edit`);
+  await member.page.locator(".problem-compose-details-toggle").click();
   await member.page.getByRole("button", { name: "Rechercher dans le catalogue" }).click();
   const dialog = member.page.getByRole("dialog", { name: "Rechercher une référence" });
   await dialog.getByLabel("Titre, auteur, ISBN ou DOI").fill(`${prefix}-isbn`);
@@ -99,6 +105,7 @@ try {
   await expect(card).toContainText("Heath, Thomas");
   assert.equal(await card.locator("details[open]").count(), 0);
   await expect(card.locator("textarea")).not.toBeVisible();
+  await expect(card.locator("input[data-locator]")).toBeVisible();
   console.log("PASS: member search groups editions, ISBN search, hidden editions excluded, mobile selection keeps details closed");
 
   await db.libraryReference.update({ where: { id: work.id }, data: { status: "ARCHIVED" } });

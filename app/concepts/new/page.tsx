@@ -5,6 +5,7 @@ import { ConceptProofsEditor } from "@/components/ConceptProofsEditor";
 import { parseConceptProofs } from "@/lib/concept-proofs";
 import { AdditionalConceptLinksEditor } from "@/components/AdditionalConceptLinksEditor";
 import { resolveAdditionalConceptLinks } from "@/lib/additional-concept-links-db";
+import { contentHistory } from "@/lib/content-history";
 import { ContentHistoryEditor } from "@/components/ContentHistoryEditor";
 import { prepareMarkdownForTranslation as prepareHistoryForTranslation } from "@/lib/translated-markdown";
 import { ConceptCreateForm, ConceptSubmitButton } from "@/components/ConceptCreateForm";
@@ -16,6 +17,7 @@ import { ForestPageLayout } from "@/components/ForestPageLayout";
 import { LanguageField } from "@/components/LanguageField";
 import { LiveMarkdownTitleField } from "@/components/LiveMarkdownTitleField";
 import { MarkdownEditor } from "@/components/markdown/MarkdownEditor";
+import { canUseModerationTools as canLinkLibraryPages } from "@/lib/permissions";
 import { ProblemCitationEditor } from "@/components/ProblemCitationEditor";
 import { parseConceptCitations } from "@/lib/concept-citations";
 import { ProblemDomainPicker } from "@/components/ProblemDomainPicker";
@@ -214,7 +216,7 @@ export default async function NewConceptPage({
           initial={await Promise.all(parseConceptProofs(sourceConcept?.proofs ?? []).map(async proof => ({ ...proof, markdown: await prepareMarkdownForTranslation(proof.markdown, initialLanguage) })))} />
         <AdditionalConceptLinksEditor locale={interfaceLocale} initial={await resolveAdditionalConceptLinks(sourceConcept?.additionalConceptSlugs ?? [], initialLanguage)} />
         <ContentHistoryEditor locale={interfaceLocale} allowSpoiler={false}
-          initial={sourceConcept ? { ...sourceConcept, historyMarkdown: await prepareHistoryForTranslation(sourceConcept.historyMarkdown, initialLanguage) } : undefined}
+          initial={sourceConcept ? { ...contentHistory(sourceConcept), historyMarkdown: await prepareHistoryForTranslation(sourceConcept.historyMarkdown, initialLanguage) } : undefined}
           draftKey={`concept:new:${draftSession}:history`} />
         {sourceConcept && targetTranslationLanguage && sourceConcept.practiceExercises.length > 0 && (
           <section className="translation-exercise-options">
@@ -246,7 +248,7 @@ export default async function NewConceptPage({
             </div>
           </section>
         )}
-        <ProblemCitationEditor contentType="concept" locale={interfaceLocale} initial={parseConceptCitations(sourceConcept?.libraryReferences ?? [])} draftKey={`mw-citations:${user.id}:concept-new:${draftSession}`} />
+        <ProblemCitationEditor allowPages={canLinkLibraryPages(user)} contentType="concept" locale={interfaceLocale} initial={parseConceptCitations(sourceConcept?.libraryReferences ?? [])} draftKey={`mw-citations:${user.id}:concept-new:${draftSession}`} />
           {sourceConcept && !targetTranslationLanguage && (
             <p className="quality-banner quality-needs-work text-sm" role="status">
               {t.contentEditor.allConceptLanguagesExist}

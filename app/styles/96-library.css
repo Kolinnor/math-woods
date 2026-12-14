@@ -2093,3 +2093,9 @@ a.library-link-title:hover { color: var(--mw-green); text-decoration-color: var(
   .library-section-heading { align-items: flex-start; flex-direction: column; }
   .library-curation-panel form { left: 0; right: auto; }
 }
+
+.reference-page-form { max-width: 56rem; margin-inline: auto; }
+.reference-page-form .reference-transfer { display: flex; align-items: flex-start; gap: .65rem; }
+.reference-transfer input[type=checkbox] { width: auto; margin-block: .28rem 0; }
+.reference-add-page { align-self: flex-start; justify-self: start; }
+.reference-part-nav a { overflow-wrap: anywhere; min-width: 0; }

@@ -8,6 +8,8 @@ export type BibliographicReference = {
   volume?: string | null; translator?: string | null; journal?: string | null;
   issue?: string | null; pages?: string | null; url?: string | null;
   doi?: string | null; isbn?: string | null; citationKey?: string | null; bibtex?: string | null;
+  collectionTitle?: string | null;
+  container?: { canonicalTitle: string; status: string; searchable: boolean; mergedIntoId: number | null } | null;
   citationNote?: string | null;
   freeText?: string | null;
   bibliographyVersion?: number;
@@ -126,6 +128,11 @@ export function generatedBibtex(reference: BibliographicReference, locale: "fr" 
         output.set(canonical, raw);
       }
     }
+  }
+  if (reference.collectionTitle) output.set("series", bibtexText(reference.collectionTitle));
+  if (reference.container?.status === "PUBLISHED" && reference.container.searchable && !reference.container.mergedIntoId) {
+    type = "incollection";
+    output.set("booktitle", bibtexText(reference.container.canonicalTitle));
   }
   if (reference.freeText) { output.delete("title"); output.set("note", bibtexText(reference.freeText)); }
   if (reference.citationNote) output.set("note", [output.get("note"), bibtexText(reference.citationNote)].filter(Boolean).join("; "));

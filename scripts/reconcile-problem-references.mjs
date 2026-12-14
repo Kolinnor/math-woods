@@ -37,7 +37,7 @@ export async function reconcileProblemReferences(prisma, { check = true } = {}) 
         }
         plan.push({ from: ref.id, to: target.id, title: ref.canonicalTitle, passage,
           problems: ref.problemLinks.map((link) => ({ key: link.citationKey, id: link.problemId, locator: passages(passage, link.locator), note: link.note })),
-          concepts: ref.conceptLinks.map((link) => ({ id: link.conceptId, locator: passages(passage, link.locator), note: link.note })) });
+          concepts: ref.conceptLinks.map((link) => ({ key: link.citationKey, id: link.conceptId, locator: passages(passage, link.locator), note: link.note })) });
       }
     }
     if (check) return plan;
@@ -53,7 +53,7 @@ export async function reconcileProblemReferences(prisma, { check = true } = {}) 
             data: { referenceId: target.id, text: "Euclide — Éléments", locator: link.locator } });
         }
         for (const link of item.concepts) {
-          await tx.conceptLibraryReference.update({ where: { conceptId_referenceId: { conceptId: link.id, referenceId: item.from } },
+          await tx.conceptLibraryReference.update({ where: { conceptId_citationKey: { conceptId: link.id, citationKey: link.key } },
             data: { referenceId: target.id, text: "Euclide — Éléments", locator: link.locator } });
         }
         // Preserve each original record and slug for historical links and redirection.

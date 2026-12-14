@@ -24,8 +24,12 @@ export function referenceMatchSql(query: string, { includeEditions = false, incl
   const words = referenceSearchWords(query);
   if (!words.length) return Prisma.sql`FALSE`;
   const ownText = Prisma.sql`concat_ws(' ', r."canonicalTitle", r.authors, r.publisher, r.year::text, r.doi, r.isbn, r."citationKey", r.url,
-    r.edition, r.volume, r.translator, r.editors, r.journal, array_to_string(r.aliases, ' '),
+    r.edition, r.volume, r.translator, r.editors, r.journal, r."collectionTitle", array_to_string(r.aliases, ' '),
+    (SELECT c."canonicalTitle" FROM "LibraryReference" c WHERE c.id = r."containerId"
+      AND c.status = 'PUBLISHED' AND c.searchable AND c."mergedIntoId" IS NULL),
     regexp_replace(COALESCE(r.isbn, ''), '[^[:alnum:]]', '', 'g'),
+    ${includeDescriptions ? Prisma.sql`(SELECT string_agg(pt.title, ' ') FROM "LibraryReferencePage" p
+      JOIN "LibraryReferencePageTranslation" pt ON pt."pageId" = p.id WHERE p."referenceId" = r.id)` : Prisma.sql`NULL`},
     (SELECT string_agg(concat_ws(' ', t."displayTitle", ${includeDescriptions ? Prisma.sql`t."descriptionMarkdown"` : Prisma.sql`NULL`}), ' ')
      FROM "LibraryReferenceTranslation" t WHERE t."referenceId" = r.id))`;
   const editionText = includeEditions ? Prisma.sql`(SELECT string_agg(concat_ws(' ', e."canonicalTitle", e.authors, e.publisher, e.year::text, e.edition, e.volume, e.translator, e.editors, e.journal, e.doi, e.isbn, e."citationKey", e.url, array_to_string(e.aliases, ' '),

@@ -23,12 +23,18 @@ test('PostgreSQL reference search and public API preserve visibility, editions a
   const db = new PGlite();
   try {
     await db.exec(`
-      CREATE TABLE "LibraryReference" (id INT PRIMARY KEY, slug TEXT, "canonicalTitle" TEXT, authors TEXT, publisher TEXT, year INT, doi TEXT, isbn TEXT, "citationKey" TEXT, url TEXT, edition TEXT, volume TEXT, translator TEXT, editors TEXT, journal TEXT, aliases TEXT[] DEFAULT '{}', "workId" INT, status TEXT DEFAULT 'PUBLISHED', searchable BOOLEAN DEFAULT true, "mergedIntoId" INT, "referenceType" TEXT DEFAULT 'BOOK');
+      CREATE TABLE "LibraryReference" (id INT PRIMARY KEY, slug TEXT, "canonicalTitle" TEXT, authors TEXT, publisher TEXT, year INT, doi TEXT, isbn TEXT, "citationKey" TEXT, url TEXT, edition TEXT, volume TEXT, translator TEXT, editors TEXT, journal TEXT, aliases TEXT[] DEFAULT '{}', "workId" INT, "containerId" INT, "collectionTitle" TEXT, status TEXT DEFAULT 'PUBLISHED', searchable BOOLEAN DEFAULT true, "mergedIntoId" INT, "referenceType" TEXT DEFAULT 'BOOK');
+      CREATE TABLE "LibraryReferencePage" (id INT, "referenceId" INT);
+      CREATE TABLE "LibraryReferencePageTranslation" ("pageId" INT, title TEXT);
       CREATE TABLE "LibraryReferenceTranslation" ("referenceId" INT, language TEXT, "displayTitle" TEXT, "descriptionMarkdown" TEXT);
       INSERT INTO "LibraryReference" (id,"canonicalTitle",authors,aliases) VALUES
         (1,'Éléments','Euclide',ARRAY['Traité géométrique']), (2,'Œuvres complètes','Emmy Noether','{}'),
         (3,'Algèbre linéaire','D’Alembert','{}'), (4,'Straße','Gauß','{}'), (5,'Les Éléments','Euclid','{}'),
         (6,'Éléments privés','Euclide','{}'),(7,'Éléments masqués','Euclide','{}'),(8,'Éléments fusionnés','Euclide','{}');
+      INSERT INTO "LibraryReference" (id,"canonicalTitle","referenceType","containerId") VALUES
+        (22,'Notices','ARTICLE',2),(23,'Autre article','ARTICLE',6);
+      INSERT INTO "LibraryReferencePage" VALUES (1,1);
+      INSERT INTO "LibraryReferencePageTranslation" VALUES (1,'Livre II — Géométrie des rectangles');
       UPDATE "LibraryReference" SET "workId"=1, translator='Heath', isbn='978-0-12-345678-9' WHERE id=5;
       UPDATE "LibraryReference" SET status='DRAFT' WHERE id=6;
       UPDATE "LibraryReference" SET searchable=false WHERE id=7;
@@ -46,6 +52,10 @@ test('PostgreSQL reference search and public API preserve visibility, editions a
     assert.deepEqual(await search.matchingReferenceIds(client,'STRASSE gauss'), [4]);
     assert.deepEqual(await search.matchingReferenceIds(client,'9780123456789'), [5]);
     assert.deepEqual(await search.matchingReferenceIds(client,'matricielles', { includeDescriptions: true }), [3]);
+    assert.deepEqual(await search.matchingReferenceIds(client,'rectangles',{includeDescriptions:true}),[1]);
+    assert.deepEqual(await search.matchingReferenceIds(client,'rectangles'),[]);
+    assert.deepEqual(await search.matchingReferenceIds(client,'notices oeuvres'),[22]);
+    assert.deepEqual(await search.matchingReferenceIds(client,'autre prives'),[]);
     assert.deepEqual(await search.matchingReferenceIds(client,'euclide inconnu'), []);
     assert.deepEqual(await search.matchingReferenceIds(client,'%'), []);
 

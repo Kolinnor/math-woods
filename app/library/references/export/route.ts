@@ -12,13 +12,20 @@ export async function GET(request: Request) {
   const format = new URL(request.url).searchParams.get("format") === "json" ? "json" : "bibtex";
   const references = await prisma.libraryReference.findMany({
     where: { status: LibraryStatus.PUBLISHED, searchable: true, mergedIntoId: null },
-    include: { translations: true, work: { select: { slug: true, status: true } } },
+    include: {
+      translations: true,
+      container: { select: { canonicalTitle: true, slug: true, status: true, searchable: true, mergedIntoId: true } },
+      presentationPages: { select: { key: true, translations: { select: { language: true, title: true, markdown: true } } }, orderBy: { id: "asc" } },
+      work: { select: { slug: true, status: true } } },
     orderBy: { canonicalTitle: "asc" }
   });
   try {
   if (format === "json") {
     const publicReferences = references.map(upgradeLegacyBibliography).map((reference) => ({
       slug: reference.slug,
+      collectionTitle: reference.collectionTitle,
+      containerSlug: reference.container?.status === "PUBLISHED" && reference.container.searchable && !reference.container.mergedIntoId ? reference.container.slug : null,
+      presentationPages: reference.presentationPages,
       workSlug: reference.work?.status === "PUBLISHED" ? reference.work.slug : null,
       type: reference.referenceType,
       title: reference.canonicalTitle,

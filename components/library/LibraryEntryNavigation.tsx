@@ -61,7 +61,7 @@ export function LibraryEntryToolbar({ locale, backHref, href, languages, activeL
     {children && <div className="library-detail-facts">{children}</div>}
     <div className="library-detail-toolbar-meta">
       {languages.length > 1 ? <nav className="library-detail-languages" aria-label={locale === "fr" ? "Langue de la fiche" : "Entry language"}>
-        {languages.map(language => <Link key={language} href={`${href}?lang=${encodeURIComponent(language)}${returnSuffix}` as never} aria-current={language === activeLanguage ? "page" : undefined} lang={language}>{languageName(language)}</Link>)}
+        {languages.map(language => <Link key={language} href={`${href}${href.includes("?") ? "&" : "?"}lang=${encodeURIComponent(language)}${returnSuffix}` as never} aria-current={language === activeLanguage ? "page" : undefined} lang={language}>{languageName(language)}</Link>)}
       </nav> : <span className="library-detail-language" lang={activeLanguage}>{languageName(activeLanguage)}</span>}
       <LibraryStatusBadge status={status} locale={locale} reviewed={reviewed} />
       <FieldHelp text={locale === "fr" ? "La relecture concerne le contenu présent. Une fiche relue peut encore être une ébauche à compléter. La publication et la relecture sont distinctes." : "Review concerns the existing content. A reviewed entry can still be a stub to expand. Publication and review are separate."} />

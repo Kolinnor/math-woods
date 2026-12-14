@@ -22,9 +22,16 @@ export function referencePartKey(value: string | null) {
   return (/^(livre|book)$/i.test(match[1]) ? "book-" : "chapter-") + n;
 }
 
-type Part = { key: string; title: string; markdown: string };
+export function partLabel(key: string, fr: boolean) {
+  const match = /^(book|chapter)-(\d{1,4})$/.exec(key);
+  if (!match || Number(match[2]) < 1 || Number(match[2]) > 3999) return "";
+  const label = match[1] === "book" ? (fr ? "Livre" : "Book") : (fr ? "Chapitre" : "Chapter");
+  return label + " " + roman(Number(match[2]));
+}
 
-// One editable, versioned presentation per language. Level-three headings
+type Part = { key: string; title: string; markdown: string; start?: number; end?: number };
+
+// Legacy presentations remain in their original Markdown. Level-three headings
 // belong to a part. Unrelated level-two headings stay with the work.
 export function referenceParts(markdown: string, links: { locator: string | null }[], fr: boolean) {
   const code = findMarkdownCodeRanges(markdown);
@@ -33,7 +40,10 @@ export function referenceParts(markdown: string, links: { locator: string | null
   let current: Part | undefined;
   let offset = 0;
   function append(text: string) {
-    if (current) current.markdown += text;
+    if (current) {
+      current.markdown += text;
+      current.end = offset + text.length;
+    }
     else introduction += text;
   }
   for (const heading of markdown.matchAll(/^(#{1,2})[ \t]+(.+)$/gm)) {
@@ -45,7 +55,7 @@ export function referenceParts(markdown: string, links: { locator: string | null
     current = undefined;
     offset = start;
     if (!key || parts.has(key)) continue;
-    current = { key, title, markdown: "" };
+    current = { key, title, markdown: "", start };
     parts.set(key, current);
     offset += heading[0].length;
   }
@@ -54,10 +64,55 @@ export function referenceParts(markdown: string, links: { locator: string | null
   for (const { locator } of links) {
     const key = referencePartKey(locator);
     if (!key || parts.has(key)) continue;
-    const label = key.startsWith("book-") ? (fr ? "Livre" : "Book") : (fr ? "Chapitre" : "Chapter");
-    parts.set(key, { key, title: label + " " + roman(Number(key.split("-")[1])), markdown: "" });
+    parts.set(key, { key, title: partLabel(key, fr), markdown: "" });
   }
   return { introduction, divided, parts: [...parts.values()].sort((a,b) => a.key.localeCompare(b.key, "en", { numeric: true })) };
+}
+
+// Extract only the selected legacy heading and its body, keeping every other byte.
+export function splitReferencePart(markdown: string, key: string) {
+  const part = referenceParts(markdown, [], true).parts.find(part => part.key === key);
+  if (!part || part.start === undefined || part.end === undefined) return null;
+  const rest = markdown.slice(0, part.start) + markdown.slice(part.end);
+  if (referenceParts(rest, [], true).parts.some(other => other.key === key)) return null;
+  return { title: part.title, markdown: part.markdown, rest };
+}
+
+type PageIndex = { id: number; key: string; translations: { language: string; title: string }[] };
+type ContentsItem = Part & { pageId?: number; languages?: string[]; language?: string };
+
+export function referenceContents(parts: Part[], pages: PageIndex[], language: string,
+  originalLanguage = language, alternatives: { language: string; descriptionMarkdown: string }[] = []) {
+  const items = new Map<string, ContentsItem>(parts.map(part => [part.key, part.start === undefined
+    ? part : { ...part, language: originalLanguage, languages: [originalLanguage] }]));
+  for (const other of alternatives) {
+    if (other.language === originalLanguage) continue;
+    for (const part of referenceParts(other.descriptionMarkdown, [], other.language === "fr").parts) {
+      const current = items.get(part.key);
+      if (current?.start !== undefined) current.languages!.push(other.language);
+      else items.set(part.key, { ...part, language: other.language, languages: [other.language] });
+    }
+  }
+  for (const page of pages) {
+    const local = page.translations.find(t => t.language === language);
+    const legacy = items.get(page.key);
+    // A section may still be embedded in the other language.
+    const languages = [...new Set([...(legacy?.languages ?? []), ...page.translations.map(t => t.language)])];
+    if (!local && legacy?.start !== undefined && legacy.language === language) {
+      legacy.languages = languages;
+      continue;
+    }
+    const t = local ?? page.translations[0];
+    if (t) items.set(page.key, {
+      key: page.key, pageId: page.id, title: t.title, markdown: "", language: t.language,
+      languages
+    });
+  }
+  return [...items.values()].sort((a,b) => {
+    const freeA = a.key.startsWith("page-"), freeB = b.key.startsWith("page-");
+    if (freeA && freeB) return (a.pageId ?? 0) - (b.pageId ?? 0);
+    return a.key.localeCompare(b.key, "en", { numeric: true });
+  });
 }
 
 export function presentationTargets(html: string) {

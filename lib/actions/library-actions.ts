@@ -32,7 +32,8 @@ import { uniqueSlug } from "@/lib/unique-slug";
 import { submittedMathematicianPeriod } from "@/lib/mathematician-browser";
 import { legacyHistoryEra, submittedHistoryPeriod } from "@/lib/history-period";
 import { citationUrl } from "@/lib/problem-citations";
-import { readReferenceBibliography, validateReferenceWork } from "@/lib/reference-editions";
+import { referenceParts } from "@/lib/reference-parts";
+import { readReferenceBibliography, validateReferenceWork, referenceContainer } from "@/lib/reference-editions";
 import { requireReadableReferenceTitle } from "@/lib/reference-title";
 import { parseMathematicianAliases } from "@/lib/mathematician-names";
 import { submittedReferenceAuthors } from "@/lib/reference-authors";
@@ -390,13 +391,14 @@ export async function createLibraryReferenceAction(formData: FormData) {
 
   const reference = await prisma.$transaction(async tx => {
     const workId = await validateReferenceWork(tx, formData, referenceType);
+    const containerId = formData.has("containerId") ? await referenceContainer(tx, formData, referenceType) : undefined;
     await validateReferenceAuthors(tx, authorEntries, user.id, language);
     return tx.libraryReference.create({
     data: {
       slug,
       canonicalTitle,
       referenceType,
-      workId,
+      workId, containerId,
       authors,
       authorEntries: { create: authorEntries.map((author, position) => ({ ...author, position })) },
       contributions: { create: { userId: user.id } },
@@ -462,6 +464,12 @@ export async function updateLibraryReferenceAction(id: number, formData: FormDat
   await prisma.$transaction(async tx => {
     const beforeEdit = await libraryEditSnapshot(tx, "reference", id);
     const workId = await validateReferenceWork(tx, formData, referenceType, id);
+    const containerId = formData.has("containerId") ? await referenceContainer(tx, formData, referenceType, id) : undefined;
+    if (presentationChanged && /^#{1,2}\s/m.test(descriptionMarkdown)) {
+      const keys = referenceParts(descriptionMarkdown, [], language === "fr").parts.map(part => part.key);
+      if (keys.length && await tx.libraryReferencePage.findFirst({ where: { referenceId: id, key: { in: keys }, translations: { some: { language } } } } ))
+        throw new Error(language === "fr" ? "Cette partie a déjà sa propre page. Modifiez-la depuis le sommaire." : "This part already has its own page. Edit it from the contents.");
+    }
     await validateReferenceAuthors(tx, authorEntries, user.id, language, id);
     await tx.libraryReference.update({
     where: { id, updatedAt: baseUpdatedAt },
@@ -470,7 +478,7 @@ export async function updateLibraryReferenceAction(id: number, formData: FormDat
       presentationRevisions: presentationChanged ? { create: { language, markdown: descriptionMarkdown, previousMarkdown: previousTranslation?.descriptionMarkdown ?? null, editedById: user.id } } : undefined,
       ...(/^\s*@\w+\s*[{(]/.test(entry.canonicalTitle) && !entry.mergedIntoId ? { searchable: true } : {}),
       referenceType,
-      workId,
+      workId, containerId,
       authors,
       authorEntries: { deleteMany: {}, create: authorEntries.map((author, position) => ({ ...author, position })) },
       contributions: { upsert: { where: { referenceId_userId: { referenceId: id, userId: user.id } }, create: { userId: user.id, edited: true }, update: { edited: true } } },

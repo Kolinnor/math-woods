@@ -71,6 +71,7 @@ import {
   canViewArchivedProblem
 } from "@/lib/permissions";
 import { canPublishProblemEditForProblem } from "@/lib/problem-edit-access";
+import { readerPageLinks } from "@/lib/citation-pages-db";
 import { ProblemCitations } from "@/components/ProblemCitations";
 import { withCitationImages } from "@/lib/citation-images";
 import { parseProblemCitations, visibleProblemCitations } from "@/lib/problem-citations";
@@ -1417,7 +1418,7 @@ export default async function ProblemPage({
             }}
           />
         )}
-        <ProblemCitations citations={withCitationImages(readableCitations, problem.libraryReferences)} isOriginal={problem.isOriginal} locale={interfaceLocale} exportHref={`/problems/${problem.slug}/export`} />
+        <ProblemCitations pageLinks={await readerPageLinks(prisma, user, readableCitations, interfaceLocale)} citations={withCitationImages(readableCitations, problem.libraryReferences)} isOriginal={problem.isOriginal} locale={interfaceLocale} exportHref={`/problems/${problem.slug}/export`} />
 
         <AdditionalConceptLinks markdown={contentWithHistory(problem.bodyMarkdown, problem)} slugs={problem.additionalConceptSlugs} language={problem.language} locale={interfaceLocale} />
         <ContentHistory content={problem} locale={interfaceLocale} />

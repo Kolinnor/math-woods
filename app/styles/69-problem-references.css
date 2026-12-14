@@ -50,3 +50,9 @@
   .problem-reference-dialog { padding: 16px; }
   .problem-reference-results li { align-items: start; gap: 8px; flex-direction: column; }
 }
+
+.citation-passage-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 15rem),1fr)); gap: .75rem; }
+.citation-passage-fields label { font-size: .9rem; }
+.citation-passage-fields :is(input,select) { max-width: 100%; text-overflow: ellipsis; }
+.citation-more { justify-self: start; font-size: .86rem; }
+.citation-summary { display: block; width: fit-content; color: var(--accent-strong); font-size: .88rem; margin-top: .25rem; overflow-wrap: anywhere; }

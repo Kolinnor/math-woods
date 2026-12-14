@@ -29,10 +29,11 @@ function findFenceRanges(text: string) {
     const fence = match[3];
     const fenceChar = fence[0];
     const closingPattern = new RegExp(
-      `(^|\\n)[ \\t]{0,3}\\${fenceChar}{${fence.length},}[ \\t]*(?=\\n|$)`,
+      `(^|\\n)[ \\t]{0,3}\\${fenceChar}{${fence.length},}[ \\t]*(?=\\r?\\n|$)`,
       "g"
     );
-    closingPattern.lastIndex = from + match[0].length - lineBreakPrefix.length;
+    // Include the opening line's final newline so an empty fenced block can close.
+    closingPattern.lastIndex = from + match[0].length - lineBreakPrefix.length - Number(match[0].endsWith("\n"));
     const closing = closingPattern.exec(text);
     const to = closing
       ? (closing.index ?? 0) + closing[0].length

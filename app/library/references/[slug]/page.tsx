@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { AsyncMarkdownInline } from "@/components/AsyncMarkdownInline";
 import { MarkdownBlock } from "@/components/MarkdownBlock";
-import { referenceParts, referencePartKey, presentationTargets } from "@/lib/reference-parts";
+import { referenceParts, referenceContents, referencePartKey, presentationTargets } from "@/lib/reference-parts";
 import { renderMarkdown } from "@/lib/markdown";
 import { LibraryMissingEntry } from "@/components/library/LibraryMissingEntry";
 import { notFound, permanentRedirect } from "next/navigation";
@@ -43,13 +43,17 @@ export default async function LibraryReferencePage({ params, searchParams }: { p
       include: {
         mergedInto: { select: { slug: true } },
         work: true,
+        presentationPages: { select: { id: true, key: true, translations: { select: { title: true, language: true } } } },
+        container: { select: { canonicalTitle: true, slug: true, status: true, searchable: true, mergedIntoId: true } },
+        chapters: { where: { status: "PUBLISHED", searchable: true, mergedIntoId: null },
+          select: { slug: true, canonicalTitle: true, authors: true }, orderBy: { canonicalTitle: "asc" } },
         editions: { where: { status: "PUBLISHED", searchable: true, mergedIntoId: null }, orderBy: [{ year: "asc" }, { id: "asc" }] },
         translations: true,
         authorEntries: { where: { mathematician: { status: "PUBLISHED" } }, include: { mathematician: { include: { translations: { select: { language: true, displayName: true } } } } }, orderBy: { position: "asc" } },
         createdBy: { select: referenceContributorUserSelect },
         contributions: { include: { user: { select: referenceContributorUserSelect } }, orderBy: [{ firstContributedAt: "asc" }, { userId: "asc" }] },
-        problemLinks: { where: { problem: { listed: true, status: "PUBLISHED" } }, include: { problem: true }, orderBy: { position: "asc" } },
-        conceptLinks: { where: { concept: { canAppearInConceptBrowser: true } }, include: { concept: true }, orderBy: { position: "asc" } },
+        problemLinks: { where: { problem: { listed: true, status: "PUBLISHED" } }, include: { problem: { select: { slug: true, language: true, title: true } } }, orderBy: { position: "asc" } },
+        conceptLinks: { where: { concept: { canAppearInConceptBrowser: true } }, include: { concept: { select: { slug: true, language: true, title: true } } }, orderBy: { position: "asc" } },
         mathematicianRelatedItems: { where: { translation: { mathematician: { status: "PUBLISHED" } } }, include: { translation: { include: { mathematician: true } } }, orderBy: { position: "asc" } },
         milestoneLinks: { where: { milestone: { status: "PUBLISHED" } }, include: { milestone: { include: { translations: true } } }, orderBy: { position: "asc" } }
       }
@@ -77,7 +81,7 @@ export default async function LibraryReferencePage({ params, searchParams }: { p
   const fr = locale === "fr";
   const bibliography = referenceBibtexReport(entry, locale);
   const canEdit = Boolean(user && canEditLibraryReference(user, entry));
-  const editLanguage = libraryLanguage(translation?.language ?? contentLanguage);
+  const workLanguage = libraryLanguage(translation?.language ?? contentLanguage);
   const currentYear = new Date().getFullYear();
   const doi = entry.doi?.replace(/^https?:\/\/(dx\.)?doi\.org\//i, "");
   const byline = libraryReferenceSummary(entry);
@@ -90,30 +94,60 @@ export default async function LibraryReferencePage({ params, searchParams }: { p
     ["ISBN", entry.isbn]
   ] as const).filter(([, value]) => value);
   const peopleRole = (category: string) => category === "SOURCE" ? (fr ? "citée comme source" : "cited as a source") : category === "WORK" ? (fr ? "œuvre de cette personne" : "work by this person") : (fr ? "référence associée" : "related reference");
-  const presentation = referenceParts(translation?.descriptionMarkdown ?? "", [...entry.conceptLinks, ...entry.problemLinks], fr);
-  const part = presentation.parts.find(item => item.key === query.part);
+  const source = referenceParts(translation?.descriptionMarkdown ?? "",
+    [...entry.conceptLinks, ...entry.problemLinks].filter(link => !link.pageId), fr);
+  const contents = referenceContents(source.parts, entry.presentationPages, contentLanguage, workLanguage, entry.translations);
+  // Keep old links from locators readable without adding empty pages to the contents.
+  const part = contents.find(item => item.key === query.part);
+  const presentation = { ...source, parts: contents.filter(item => item.pageId || item.start !== undefined) };
   if (query.part && !part) notFound();
-  const workHref = `/library/references/${entry.slug}?lang=${editLanguage}`;
+  const editLanguage = libraryLanguage(part?.language ?? workLanguage);
+  const baseHref = `/library/references/${entry.slug}`;
+  const returnSuffix = returnTo.includes("?") ? "&returnTo=" + encodeURIComponent(returnTo) : "";
+  const workHref = `${baseHref}?lang=${contentLanguage}${returnSuffix}`;
+  const pageEditHref = (language: string) => `${baseHref}/pages/edit?lang=${language}${part ? "&part=" + part.key : ""}`;
+  const activePage = part?.pageId ? await prisma.libraryReferencePage.findUnique({
+    where: { id: part.pageId },
+    select: {
+      translations: { where: { language: editLanguage }, select: { html: true } },
+      revisions: { where: { editedById: { not: null } }, distinct: ["editedById", "language"], orderBy: { id: "asc" },
+        select: { language: true, previousTitle: true, editedBy: { select: referenceContributorUserSelect } } },
+      // Editions and contributions may cite pages of their parent book.
+      conceptLinks: { where: { reference: { OR: [{ workId: entry.id }, { containerId: entry.id }], status: "PUBLISHED", searchable: true, mergedIntoId: null },
+          concept: { canAppearInConceptBrowser: true } },
+        select: { id: true, locator: true, role: true, pageId: true, concept: { select: { slug: true, title: true, language: true } } } },
+      problemLinks: { where: { reference: { OR: [{ workId: entry.id }, { containerId: entry.id }], status: "PUBLISHED", searchable: true, mergedIntoId: null },
+          problem: { listed: true, status: "PUBLISHED" } },
+        select: { id: true, locator: true, role: true, pageId: true, problem: { select: { slug: true, title: true, language: true } } } }
+    }
+  }) : null;
+  const collection = !part && entry.collectionTitle ? await prisma.libraryReference.findMany({
+    where: { collectionTitle: entry.collectionTitle, status: "PUBLISHED", searchable: true, mergedIntoId: null, id: { not: entry.id } },
+    orderBy: { canonicalTitle: "asc" }, select: { canonicalTitle: true, slug: true }, take: 12
+  }) : [];
   const partHref = (key: string) => `${workHref}&part=${key}`;
-  const html = part ? await renderMarkdown(part.markdown)
+  const html = activePage ? activePage.translations[0]?.html ?? "" : part ? await renderMarkdown(part.markdown)
     : presentation.divided ? await renderMarkdown(presentation.introduction) : translation?.descriptionHtml ?? "";
   const linked = presentationTargets(part ? html : translation?.descriptionHtml ?? "");
-  const inPart = (locator: string | null) => !part || referencePartKey(locator) === part.key;
-  const conceptLinks = entry.conceptLinks.filter(({ concept, locator }) => inPart(locator) && !linked.has(`/concepts/${concept.slug}`));
-  const problemLinks = entry.problemLinks.filter(({ problem, locator }) => inPart(locator) && !linked.has(`/problems/${problem.slug}`));
+  const inPart = (link: { pageId: number | null; locator: string | null }) =>
+    !part || (link.pageId ? link.pageId === part.pageId : referencePartKey(link.locator) === part.key);
+  const conceptLinks = [...entry.conceptLinks, ...activePage?.conceptLinks ?? []]
+    .filter(link => inPart(link) && !linked.has(`/concepts/${link.concept.slug}`));
+  const problemLinks = [...entry.problemLinks, ...activePage?.problemLinks ?? []]
+    .filter(link => inPart(link) && !linked.has(`/problems/${link.problem.slug}`));
   const siteLinks = problemLinks.length + conceptLinks.length;
   const partIndex = part ? presentation.parts.indexOf(part) : -1;
   const previous = presentation.parts[partIndex - 1];
-  const next = presentation.parts[partIndex + 1];
+  const next = partIndex < 0 ? undefined : presentation.parts[partIndex + 1];
 
   return (
     <LibraryPageLayout locale={locale}
       titleBelowHero
       className="library-entry-page reference-entry-page"
       eyebrow={<LibraryBreadcrumb locale={locale} section="references" backHref={returnTo} />}
-      title={<>{translation?.displayTitle ?? entry.canonicalTitle}{part && <> · <AsyncMarkdownInline markdown={part.title} /></>}{translation && <ContentLanguageFallback language={translation.language} expectedLanguage={contentLanguage} />}</>}
+      title={<>{translation?.displayTitle ?? entry.canonicalTitle}{part && <> · <AsyncMarkdownInline markdown={part.title} /></>}{(part?.language || translation) && <ContentLanguageFallback language={editLanguage} expectedLanguage={contentLanguage} />}</>}
       description={byline || undefined}
-      meta={<LibraryEntryToolbar locale={locale} backHref={returnTo} href={`/library/references/${entry.slug}`} languages={entry.translations.map(t => t.language)} activeLanguage={editLanguage} status={entry.status} reviewed={Boolean(entry.reviewedAt)} />}
+      meta={<LibraryEntryToolbar locale={locale} backHref={returnTo} href={part ? `${baseHref}?part=${part.key}` : baseHref} languages={part?.languages ?? entry.translations.map(t => t.language)} activeLanguage={editLanguage} status={entry.status} reviewed={Boolean(entry.reviewedAt)} />}
     >
       <div className="library-detail-layout reference-detail-layout">
         <article className="library-entry-article reference-article">
@@ -147,17 +181,40 @@ export default async function LibraryReferencePage({ params, searchParams }: { p
           {html.trim() && <div className="library-reading-card">
             <section>{!part && <h2>{fr ? "Présentation" : "About"}</h2>}<MarkdownBlock html={html} /></section>
           </div>}
+          {part && !activePage && canEdit && <Link className="button secondary" href={pageEditHref(editLanguage) as never}>
+            {part.start !== undefined ? (fr ? "Créer une page à partir de cette section" : "Create a page from this section") : (fr ? "Rédiger la présentation" : "Write a summary")}
+          </Link>}
           {!part && presentation.parts.length > 0 && (
             <section className="library-entry-section">
               <h2>{fr ? "Sommaire" : "Contents"}</h2>
               <ol className="library-link-list">
                 {presentation.parts.map(item => <li key={item.key} className="library-link-item">
                   <Link className="library-link-title" href={partHref(item.key) as never}><AsyncMarkdownInline markdown={item.title} /></Link>
+                  {item.language && <ContentLanguageFallback language={item.language} expectedLanguage={contentLanguage} />}
                 </li>)}
               </ol>
             </section>
           )}
 
+          {!part && canEdit && <Link className="button secondary reference-add-page" href={pageEditHref(contentLanguage) as never}>
+            {fr ? "Ajouter une page" : "Add a page"}
+          </Link>}
+
+          {!part && entry.container?.status === "PUBLISHED" && entry.container.searchable && !entry.container.mergedIntoId && <p>
+            {fr ? "Dans " : "In "}<Link href={`/library/references/${entry.container.slug}` as never}>{entry.container.canonicalTitle}</Link>
+          </p>}
+          {!part && entry.collectionTitle && <section className="library-entry-section">
+            <h2>{fr ? "Collection" : "Series"} · <Link href={{ pathname: "/library/references", query: { q: entry.collectionTitle } }}>{entry.collectionTitle}</Link></h2>
+            <ul className="library-link-list">{collection.map(other => <li key={other.slug}>
+              <Link className="library-link-title" href={`/library/references/${other.slug}` as never}>{other.canonicalTitle}</Link>
+            </li>)}</ul>
+          </section>}
+          {!part && entry.chapters.length > 0 && <section className="library-entry-section">
+            <h2>{fr ? "Textes du recueil" : "Contributions"}</h2>
+            <ul className="library-link-list">{entry.chapters.map(chapter => <li key={chapter.slug}>
+              <Link className="library-link-title" href={`/library/references/${chapter.slug}` as never}>{[chapter.authors,chapter.canonicalTitle].filter(Boolean).join(" — ")}</Link>
+            </li>)}</ul>
+          </section>}
           {!part && entry.editions.length > 0 && <section className="library-entry-section" data-category="editions">
             <h2><BookCopy size={18} aria-hidden="true" />{fr ? "Éditions et traductions" : "Editions and translations"}<span className="library-entry-section-count">{entry.editions.length}</span></h2>
             <ol className="library-link-list">{entry.editions.map(edition => <li key={edition.id} className="library-link-item">
@@ -208,11 +265,18 @@ export default async function LibraryReferencePage({ params, searchParams }: { p
         </article>
 
         <LibraryEntryRail locale={locale} className="reference-rail"
-          historyHref={`/library/references/${entry.slug}/history?lang=${editLanguage}`}
-          editHref={canEdit ? `/library/references/${entry.slug}/edit?lang=${editLanguage}` : undefined}
-          translateHref={canEdit ? `/library/references/${entry.slug}/edit?lang=${editLanguage === "fr" ? "en" : "fr"}` : undefined}
+          historyHref={`${baseHref}/history?lang=${editLanguage}${activePage ? "&part="+part!.key : ""}`}
+          editHref={canEdit ? activePage ? pageEditHref(editLanguage) : `${baseHref}/edit?lang=${editLanguage}` : undefined}
+          translateHref={canEdit ? activePage ? pageEditHref(editLanguage === "fr" ? "en" : "fr") : `${baseHref}/edit?lang=${editLanguage === "fr" ? "en" : "fr"}` : undefined}
         >
-          <ReferenceContributors creator={entry.createdBy} contributions={entry.contributions} locale={locale} />
+          {activePage ? <ReferenceContributors page creator={null} locale={locale}
+            contributions={activePage.revisions.flatMap(r => r.editedBy ? [{ user: r.editedBy, edited: true, reviewed: false }] : [])} />
+            : <ReferenceContributors creator={entry.createdBy} contributions={entry.contributions} locale={locale} />}
+          {activePage?.revisions.find(r => r.language === editLanguage)?.previousTitle && (
+            <Link className="muted text-sm" href={`${baseHref}/history?lang=${editLanguage}` as never}>
+              {fr ? "Historique de la fiche d’origine" : "Original record history"}
+            </Link>
+          )}
         </LibraryEntryRail>
       </div>
     </LibraryPageLayout>

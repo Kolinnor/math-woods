@@ -31,7 +31,7 @@ async function page({query={},status='PUBLISHED',role='ADMIN',count=21}={}) {
 }
 test('history uses the chosen language, limits pages and keeps exact before/after text at page boundaries',async()=>{
  const {calls,elements}=await page({query:{lang:'en',before:'81'}});
- assert.deepEqual(JSON.parse(JSON.stringify(calls[0].where)),{referenceId:7,language:'en',id:{lt:81}});
+ assert.deepEqual(JSON.parse(JSON.stringify(calls[0].where)),{referenceId:7,pageId:null,language:'en',id:{lt:81}});
  assert.equal(calls[0].take,21);
  const diffs=elements.filter(e=>e.type==='RevisionDiff');
  assert.equal(diffs.length,20);

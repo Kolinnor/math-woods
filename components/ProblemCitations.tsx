@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { citationUrl, type ProblemCitation } from "@/lib/problem-citations";
 import type { IllustratedCitation } from "@/lib/citation-images";
 import { ImageCredit } from "@/components/library/ImageCredit";
@@ -11,7 +12,8 @@ function LinkedText({ text }: { text: string }) {
   })}</>;
 }
 
-function CitationTitle({ citation, locale }: { citation: IllustratedCitation; locale: "fr" | "en" }) {
+type PageLink = { title: string; href: string };
+function CitationTitle({ citation, locale, page }: { page?: PageLink; citation: IllustratedCitation; locale: "fr" | "en" }) {
   let url: string | null = null;
   try { url = citationUrl(citation.url); } catch { /* An incomplete draft URL stays plain text. */ }
   const title = url
@@ -22,33 +24,36 @@ function CitationTitle({ citation, locale }: { citation: IllustratedCitation; lo
       <img src={citation.image.url} alt={citation.image.alt} width={citation.image.size} height={citation.image.size} loading="lazy" />
       <ImageCredit credit={citation.image.credit} creditUrl={citation.image.creditUrl} license={citation.image.license} label={locale === "fr" ? "Crédits de l’image" : "Image credits"} />
     </div>}
-    <span>{title}</span>
+    <span>{title}{citation.locator && <> · <LinkedText text={citation.locator} /></>}
+      {page && <Link className="citation-summary" prefetch={false} href={page.href as never}>
+        {locale === "fr" ? "Résumé" : "Summary"} · {page.title}
+      </Link>}
+    </span>
   </div>;
 }
 
 function CitationDetails({ citation }: { citation: ProblemCitation }) {
-  if (!citation.locator && !citation.note) return null;
+  if (!citation.note) return null;
   return <div className="problem-citation-note">
-    {citation.locator && <p><LinkedText text={citation.locator} /></p>}
     {citation.note && <p><LinkedText text={citation.note} /></p>}
   </div>;
 }
 
 // Callers filter visibility on the server before passing data to client components.
-export function ProblemCitations({ citations, isOriginal = false, locale = "fr", exportHref }: { citations: IllustratedCitation[]; isOriginal?: boolean; locale?: "en" | "fr"; exportHref?: string }) {
+export function ProblemCitations({ citations, isOriginal = false, locale = "fr", exportHref, pageLinks = {} }: { pageLinks?: Record<number, PageLink>; citations: IllustratedCitation[]; isOriginal?: boolean; locale?: "en" | "fr"; exportHref?: string }) {
   if (!citations.length && !isOriginal) return null;
   const [first, ...others] = citations;
   const canExport = Boolean(exportHref && citations.length);
-  const hasDetails = Boolean(others.length || first?.locator || first?.note || canExport);
+  const hasDetails = Boolean(others.length || first?.note || canExport);
   return <section className="problem-citations-reading" aria-label={locale === "fr" ? "Références" : "References"}>
     <h2>{locale === "fr" ? "Références" : "References"}</h2>
     {isOriginal && <p>{locale === "fr" ? "Problème original" : "Original problem"}</p>}
-    {first && <ol><li><CitationTitle citation={first} locale={locale} /></li></ol>}
+    {first && <ol><li><CitationTitle citation={first} locale={locale} page={first.pageId ? pageLinks[first.pageId] : undefined} /></li></ol>}
     {hasDetails && <details className="problem-citations-details">
       <summary>{locale === "fr" ? "Détails" : "Details"}</summary>
       {first && <CitationDetails citation={first} />}
       {others.length > 0 && <ol start={2}>{others.map(citation => <li key={citation.citationKey}>
-        <CitationTitle citation={citation} locale={locale} />
+        <CitationTitle citation={citation} locale={locale} page={citation.pageId ? pageLinks[citation.pageId] : undefined} />
         <CitationDetails citation={citation} />
       </li>)}</ol>}
       {canExport && <p className="problem-citations-export">

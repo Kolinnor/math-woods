@@ -90,12 +90,47 @@ parents are preserved. Transactional validation prevents self-links, nested edit
 and concurrent cycles. No existing records are automatically relinked by migration
 `20260905210000_reference_editions`; all new fields are nullable.
 
-An internal book of Euclid's Elements (e.g. Book I, proposition 10) is a problem
-locator, not a published volume. Separate records are appropriate for identifiable
-editions, translations or physically published volumes. Optional fields cover edition,
+Cite an internal book of Euclid's Elements by its exact passage, for example
+“Book II, proposition 4”. A reader can also follow an optional link to the
+Book II summary. Separate records are appropriate for identifiable editions,
+translations or physically published volumes. Optional fields cover edition,
 published volume, translators, editors, journal, issue and article/chapter pages.
 Search groups public editions under their work, including matches on edition ISBN or
 translator. Editions remain searchable independently if their parent becomes unavailable.
+
+Books can share a series through the optional `collectionTitle`. The detail page
+lists up to twelve other published records with that exact series title. The series
+link opens a catalogue search. A separately authored chapter uses an ARTICLE record
+with its own authors and an optional `containerId` pointing to a general BOOK.
+A published, searchable parent supplies the book title in the chapter's BibTeX
+entry (`@incollection`). Series, editions and contributions are independent of
+summary pages.
+
+### Independent presentation pages
+
+Choose **Add a page** on a reference to write an independent summary with a free
+title. For the Elements, use one record and add Book II from that record. Its URL
+ends with `?lang=en&part=book-2`. Renaming it or adding a French translation
+preserves the key. Unnumbered pages receive a stable generated key. Each language
+has its own history and revision number. The library's JSON export includes those
+pages and their translations. The catalogue search includes summary titles only
+where presentation searches are already enabled.
+
+Migration `20261214220000_reference_pages_and_passages` leaves all previous
+presentations, citations, revision authors and timestamps in place. The existing
+record history uses `pageId = null`. A Markdown heading such as `## Livre I`
+continues to work with its previous URL. There is no bulk splitting or renaming.
+When the entire presentation describes Book I, it can remain there unchanged.
+
+To move an existing numbered section, open it and choose **Create a page from
+this section**. Confirm the move in the editor. A single transaction checks the
+source version, saves the complete previous presentation in the record history,
+removes that section only and creates the first page revision. Duplicate headings
+or concurrent changes abort the transfer. Each translation can be moved separately.
+The original history remains available from the page. A citation alone creates
+no page. New summary links respect the same trusted-member access as the library.
+
+### Bibliographic exports
 
 Supplied BibTeX is parsed with `@retorquere/bibtex-parser`, limited to one entry per
 record and retained verbatim as the import source. “Import into fields” presents

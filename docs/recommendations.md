@@ -71,7 +71,7 @@ The archive and domain-discovery choices are reserved before filling other slots
 
 A bounded, seeded variation diversifies similarly ranked candidates; the previous three batches and the current batch are avoided when alternatives exist. The seed includes the user, language, Paris calendar day, model version and renewal request key. A daily batch is shared across the home and browser panels. Concurrent requests use an atomic, duplicate-safe insert, and manual renewals are idempotent.
 
-“Other problems” generates a new batch without changing chronological search results. If the pool has no new suitable candidates, the current batch remains and the UI explains that no other suggestions are available. An open, visible page checks for the next Paris day every minute and on returning to the tab.
+“Other problems” is available only in the Problems tab. It generates a new batch without changing chronological search results. The home keeps its recommendation cards and automatic daily renewal without showing a manual renewal button. If the pool has no new suitable candidates, the current batch remains and the UI explains that no other suggestions are available. An open, visible page checks for the next Paris day every minute and on returning to the tab.
 
 The current batch ID is kept in the browser URL without adding a history entry. Back navigation can retrieve that exact owned batch during the same day. The reader also remembers its selected problem in session storage. Candidate eligibility is checked again on every server load: solved, dismissed, deleted or unpublished content is removed. Browsing another user's batch ID never grants access to it.
 
