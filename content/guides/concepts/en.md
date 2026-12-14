@@ -11,7 +11,7 @@ A concept page is designed to help readers quickly understand and apply a concep
 
 # _How do you write a concept page?_
 
-All concept pages must be written in LaTeX and follow the outline below to ensure consistency and so that everyone can find their way around quickly.
+Feel free to adapt the outline below to the topic you’re writing about. Use LaTeX for formulas.
 *For illustrative purposes, you can refer to the pages on the* _*cross product*_, *the _conjugate of a complex number_, or a _group_*, *which are among the most well-developed concept pages.*
 
 ## Intuitive Definition

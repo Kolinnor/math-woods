@@ -1,4 +1,6 @@
 import { conceptDomainCodes, MAX_CONCEPT_DOMAINS } from "@/lib/concept-domains";
+import { ConceptNoteField } from "@/components/ConceptNoteField";
+import { splitConceptNote } from "@/lib/concept-note";
 import { ConceptProofsEditor } from "@/components/ConceptProofsEditor";
 import { parseConceptProofs } from "@/lib/concept-proofs";
 import { AdditionalConceptLinksEditor } from "@/components/AdditionalConceptLinksEditor";
@@ -10,7 +12,6 @@ import { DeleteConceptButton } from "@/components/DeleteConceptButton";
 import { AsyncMarkdownInline } from "@/components/AsyncMarkdownInline";
 import { ConceptContributorGuideLink } from "@/components/ConceptContributorGuideLink";
 import { EditSummaryInput } from "@/components/EditSummaryInput";
-import { FieldHelp } from "@/components/FieldHelp";
 import { ForestPageLayout } from "@/components/ForestPageLayout";
 import { LanguageField } from "@/components/LanguageField";
 import { LiveMarkdownTitleField } from "@/components/LiveMarkdownTitleField";
@@ -190,6 +191,21 @@ export default async function EditConceptPage({
             </span>
           </label>
         )}
+        <div className="grid gap-2">
+          <div className="content-editor-section-heading">
+            <span className="text-sm font-medium">{t.contentEditor.content}</span>
+            <ConceptContributorGuideLink label={t.conceptGuide.openGuide} />
+          </div>
+          <ConceptNoteField locale={interfaceLocale} initial={splitConceptNote(concept.bodyMarkdown).note} />
+          <MarkdownEditor
+            name="bodyMarkdown"
+            initialValue={splitConceptNote(concept.bodyMarkdown).body}
+            draftKey={`concept:${concept.id}:body`}
+            confirmDraftSave
+            resetSignal={draftResetSignal}
+            sourceUpdatedAt={concept.updatedAt.getTime()}
+          />
+        </div>
         <div className="grid gap-4">
           <ProblemDomainPicker
             domains={translatedDomainOptions(PROBLEM_DOMAINS, t.home.domainLabels)}
@@ -204,31 +220,17 @@ export default async function EditConceptPage({
             showSubdomains
             showSpoilerToggle={false}
           />
-          <label className="grid gap-2">
-            <span className="field-label-with-help text-sm font-medium">
-              {t.contentEditor.aliases}
-              <FieldHelp text={t.contentEditor.aliasesHelp} />
-            </span>
-            <textarea
-              name="aliases"
-              rows={3}
-              defaultValue={concept.aliases.map((alias) => alias.alias).join("\n")}
-            />
-          </label>
-        </div>
-        <div className="grid gap-2">
-          <div className="content-editor-section-heading">
-            <span className="text-sm font-medium">{t.contentEditor.content}</span>
-            <ConceptContributorGuideLink label={t.conceptGuide.openGuide} />
-          </div>
-          <MarkdownEditor
-            name="bodyMarkdown"
-            initialValue={concept.bodyMarkdown}
-            draftKey={`concept:${concept.id}:body`}
-            confirmDraftSave
-            resetSignal={draftResetSignal}
-            sourceUpdatedAt={concept.updatedAt.getTime()}
-          />
+          <details className="concept-alias-field" open={concept.aliases.length > 0}>
+            <summary>{t.contentEditor.aliases}</summary>
+            <label className="grid gap-2">
+              <span className="muted text-sm">{t.contentEditor.aliasesHelp}</span>
+              <textarea
+                name="aliases"
+                rows={3}
+                defaultValue={concept.aliases.map((alias) => alias.alias).join("\n")}
+              />
+            </label>
+          </details>
         </div>
         <ConceptProofsEditor locale={interfaceLocale} initial={parseConceptProofs(concept.proofs)} draftKey={`concept:${concept.id}:proofs`} />
         <AdditionalConceptLinksEditor locale={interfaceLocale} initial={await resolveAdditionalConceptLinks(concept.additionalConceptSlugs, concept.language)} excludeSlug={concept.slug} />

@@ -10,6 +10,7 @@ export function ContestTabs({
   canEdit: boolean;
   locale: "en" | "fr";
 }) {
+  if (!canEdit) return null;
   return (
     <nav className="contest-tabs" aria-label={locale === "fr" ? "Navigation du concours" : "Contest navigation"}>
       <Link href="/contest" aria-current={active === "contest" ? "page" : undefined}>

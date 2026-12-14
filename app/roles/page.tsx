@@ -37,7 +37,9 @@ export default async function RolesPage() {
       }
     >
       <section className="panel roles-markdown-frame p-5">
-        <MarkdownBlock html={content.bodyHtml} />
+        {content.bodyHtml.trim() ? <MarkdownBlock html={content.bodyHtml} /> : (
+          <p>{locale === "fr" ? "La présentation des rôles n’est pas encore disponible." : "The guide to member roles isn’t available yet."}</p>
+        )}
       </section>
     </ForestPageLayout>
   );

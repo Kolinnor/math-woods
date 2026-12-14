@@ -23,7 +23,9 @@ export function PortraitSource({ credit, creditUrl, license, details, locale }: 
   const href = sourceLink(creditUrl) ?? sourceLink(credit);
   const text = credit || creditUrl;
   const open = (hovered || focused || pinned) && !dismissed;
-  return <div className="library-portrait-source"
+  return <div className="library-portrait-source" data-image-info="" data-details={details}
+    data-credit={details == null ? credit : undefined} data-license={details == null ? license : undefined}
+    data-source={details == null ? creditUrl : undefined}
     onMouseEnter={() => { setHovered(true); setDismissed(false); }}
     onMouseLeave={() => setHovered(false)}
     onFocus={() => { setFocused(true); setDismissed(false); }}

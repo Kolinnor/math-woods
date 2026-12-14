@@ -1,3 +1,4 @@
+import { groupRevisions } from "@/lib/revision-groups";
 import type { Route } from "next";
 import Link from "next/link";
 import { ForestPageLayout } from "@/components/ForestPageLayout";
@@ -18,8 +19,11 @@ export default async function RecentChangesPage() {
   ]);
   const revisions = await prisma.pageRevision.findMany({
     where: { pageType: { in: ["CONCEPT", "PROBLEM"] } },
-    include: { editedBy: true },
-    orderBy: { createdAt: "desc" },
+    select: {
+      id: true, pageId: true, pageType: true, editedById: true, editSummary: true, createdAt: true,
+      editedBy: { select: { username: true, displayName: true, avatarUrl: true, avatarBackground: true } }
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: 75
   });
   const conceptIds = revisions.filter((item) => item.pageType === "CONCEPT").map((item) => item.pageId);
@@ -34,6 +38,8 @@ export default async function RecentChangesPage() {
   const conceptsById = new Map(concepts.map((item) => [item.id, item]));
   const problemsById = new Map(problems.map((item) => [item.id, item]));
 
+  const visible = revisions.filter(item => item.pageType === "CONCEPT"
+    ? conceptsById.has(item.pageId) : problemsById.has(item.pageId));
   return (
     <ForestPageLayout
       title={t.recentChangesPage.title}
@@ -41,10 +47,10 @@ export default async function RecentChangesPage() {
       heroImage="/art/rye.jpg"
       heroAlt="Ivan Shishkin, Rye"
       description={t.recentChangesPage.description}
-      meta={<p>{t.recentChangesPage.latestRevisions(revisions.length)}</p>}
+      meta={<p>{t.recentChangesPage.latestRevisions(visible.length)}</p>}
     >
       <div className="list-surface">
-        {revisions.map((revision) => {
+        {groupRevisions(visible).map(([revision, ...earlier]) => {
           const page =
             revision.pageType === "CONCEPT" ? conceptsById.get(revision.pageId) : problemsById.get(revision.pageId);
           if (!page) return null;
@@ -70,6 +76,22 @@ export default async function RecentChangesPage() {
               <p className="muted mt-1 text-xs">
                 {revision.editedBy ? <UserName user={revision.editedBy} /> : t.recentChangesPage.unknownUser}
               </p>
+              {earlier.length > 0 && (
+                <details className="recent-edits">
+                  <summary>{interfaceLocale === "fr"
+                    ? `Voir les ${earlier.length + 1} modifications`
+                    : `View all ${earlier.length + 1} edits`}</summary>
+                  <ol>
+                    {[revision, ...earlier].map(item => (
+                      <li key={item.id}>
+                        <time dateTime={item.createdAt.toISOString()}>{item.createdAt.toLocaleString(interfaceLocale)}</time>
+                        {" · "}{localizeRevisionSummary(item.editSummary, t.recentChangesPage.summaries) ?? t.recentChangesPage.noSummary}
+                      </li>
+                    ))}
+                  </ol>
+                  <Link href={`${href}/history` as Route}>{interfaceLocale === "fr" ? "Historique des versions" : "Version history"}</Link>
+                </details>
+              )}
             </article>
           );
         })}

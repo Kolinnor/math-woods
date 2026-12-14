@@ -1,7 +1,6 @@
 import { FriendsMenuClient } from "@/components/FriendsMenuClient";
-import { friendsMenuDataForUser } from "@/lib/friends-menu";
-import type { PermissionUser } from "@/lib/permissions";
+import { friendsMenuDataForUser, type FriendsMenuUser } from "@/lib/friends-menu";
 
-export async function FriendsMenu({ user }: { user: PermissionUser }) {
+export async function FriendsMenu({ user }: { user: FriendsMenuUser }) {
   return <FriendsMenuClient initialData={await friendsMenuDataForUser(user)} />;
 }

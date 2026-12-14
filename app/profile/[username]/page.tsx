@@ -53,13 +53,14 @@ export default async function ProfilePage({
   searchParams
 }: {
   params: Promise<{ username: string }>;
-  searchParams: Promise<{ view?: string }>;
+  searchParams: Promise<{ view?: string; page?: string }>;
 }) {
   const { username } = await params;
   const [t, interfaceLocale] = await Promise.all([getTranslations(), getInterfaceLocale()]);
-  const requestedView = (await searchParams).view;
+  const { view: requestedView, page: requestedPage } = await searchParams;
   const view =
-    requestedView === "solved" || requestedView === "favorites" || requestedView === "achievements"
+    requestedView === "solved" || requestedView === "favorites" || requestedView === "achievements" ||
+    requestedView === "problems" || requestedView === "concepts" || requestedView === "solutions"
       ? requestedView
       : "overview";
   const currentUser = await getCurrentUser();
@@ -80,10 +81,19 @@ export default async function ProfilePage({
   });
 
   if (!user) notFound();
+  const pageNumber = Number(requestedPage);
+  const desiredPage = Number.isSafeInteger(pageNumber) && pageNumber > 1 ? pageNumber : 1;
   if (normalizeUsernameLookup(username) !== normalizeUsernameLookup(user.profileSlug)) {
-    redirect(profilePath(user, view === "overview" ? "" : `?view=${view}`));
+    const pageParam = desiredPage > 1 ? `&page=${desiredPage}` : "";
+    redirect(profilePath(user, view === "overview" ? "" : `?view=${view}${pageParam}`));
   }
 
+  // Page after grouping translations. Only load the fields used for the links,
+  // never hundreds of full problem statements or revision snapshots.
+  const linkFields = {
+    id: true, slug: true, title: true, language: true, translationGroupId: true,
+    translatedFromProblemId: true, createdAt: true
+  } as const;
   const [
     problemRows,
     playlists,
@@ -100,7 +110,8 @@ export default async function ProfilePage({
   ] = await Promise.all([
     prisma.problem.findMany({
       where: { authorId: user.id, status: "PUBLISHED" },
-      orderBy: { createdAt: "desc" }
+      select: linkFields,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }]
     }),
     EXPLORATIONS_ENABLED
       ? prisma.playlist.findMany({
@@ -116,18 +127,19 @@ export default async function ProfilePage({
       : Promise.resolve([]),
     prisma.pageRevision.findMany({
       where: { editedById: user.id, pageType: { in: ["CONCEPT", "PROBLEM"] } },
+      select: { id: true, pageType: true, createdAt: true },
       orderBy: { createdAt: "desc" },
       take: 10
     }),
     prisma.problemAttempt.findMany({
       where: { userId: user.id, status: "SOLVED" },
-      include: { problem: true },
-      orderBy: { updatedAt: "desc" }
+      select: { id: true, problemId: true, problem: { select: linkFields } },
+      orderBy: [{ updatedAt: "desc" }, { id: "desc" }]
     }),
     prisma.problemFavorite.findMany({
       where: { userId: user.id, problem: { authorId: { not: user.id } } },
-      include: { problem: true },
-      orderBy: { createdAt: "desc" }
+      select: { problemId: true, problem: { select: linkFields } },
+      orderBy: [{ createdAt: "desc" }, { problemId: "desc" }]
     }),
     prisma.achievementUnlock.findMany({
       where: { userId: user.id },
@@ -172,7 +184,7 @@ export default async function ProfilePage({
           select: { creditedAt: true }
         }
       },
-      orderBy: { createdAt: "desc" }
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }]
     }),
     prisma.problemProof.findMany({
       where: { authorId: user.id, problem: { status: "PUBLISHED" } },
@@ -190,7 +202,7 @@ export default async function ProfilePage({
           }
         }
       },
-      orderBy: { createdAt: "desc" }
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }]
     }),
     prisma.problemContestSubmission.findMany({
       where: { userId: user.id, ...publicContestAchievementWhere() },
@@ -226,7 +238,6 @@ export default async function ProfilePage({
     })),
     preferredLanguage
   );
-  const solved = allSolved.slice(0, 50);
   const allFavorites = selectContentTranslationsByGroup(
     favoriteRows.map((favorite) => ({
       ...favorite,
@@ -236,7 +247,6 @@ export default async function ProfilePage({
     })),
     preferredLanguage
   );
-  const favorites = allFavorites.slice(0, 50);
   const concepts = selectContentTranslationsByGroup(
     conceptRows.map((concept) => ({
       ...concept,
@@ -261,6 +271,30 @@ export default async function ProfilePage({
   const authoredProblemCount = problems.length;
   const solvedCount = allSolved.length;
   const externalFavoriteCount = allFavorites.length;
+  const collections = { problems, solutions, concepts, solved: allSolved, favorites: allFavorites };
+  const pageSize = 24;
+  const total = view === "overview" || view === "achievements" ? 0 : collections[view].length;
+  const pageCount = Math.ceil(total / pageSize);
+  const page = Math.max(1, Math.min(desiredPage, pageCount));
+  const offset = (page - 1) * pageSize;
+  const visible = <T,>(rows: T[]) => view === "overview" ? rows.slice(0, 3) : rows.slice(offset, offset + pageSize);
+  const solved = visible(allSolved);
+  const favorites = visible(allFavorites);
+  const authored = [
+    ["problems", t.profile.problems],
+    ["solutions", "Solutions"],
+    ["concepts", t.nav.concepts]
+  ] as const;
+  const collectionTitle = (key: typeof authored[number][0], label: string) => (
+    <h2 className="profile-collection-title">
+      {label}
+      {view === "overview" && collections[key].length > 3 && (
+        <Link prefetch={false} href={profilePath(user, `?view=${key}`)}>
+          {interfaceLocale === "fr" ? "Tout voir" : "View all"} →
+        </Link>
+      )}
+    </h2>
+  );
   const isSelf = currentUser?.id === user.id;
   const currentUserSolvedIds = new Set(currentUserSolved.map((attempt) => attempt.problemId));
   const achievementUnlockMap = new Map(achievementUnlocks.map((unlock) => [unlock.key, unlock]));
@@ -324,52 +358,61 @@ export default async function ProfilePage({
 
   return (
     <ForestPageLayout
+      className="member-profile"
       title={
         <span className="profile-hero-title">
           <UserAvatar user={user} size="xl" className="profile-hero-avatar" achievement={heroAchievement} />
           <span>{displayNameForUser(user)}</span>
         </span>
       }
-      eyebrow={t.profile.profile}
       heroImage={SOCIAL_HERO_ART.src}
       heroAlt={SOCIAL_HERO_ART.alt}
       description={
         <>
-          {user.mathLevel ? t.auth.mathLevels[user.mathLevel] : t.profile.notSet} / {t.profile.reputation}{" "}
+          {t.users.roles[user.role]} · {t.profile.reputation}{" "}
           <span title={reputation >= 1_000 ? String(reputation) : undefined}>{formatCompactNumber(reputation)}</span>
         </>
       }
-      meta={<p className="profile-hero-role">{user.role.toLowerCase()}</p>}
       actions={profileActions}
     >
     <div className="grid gap-6 lg:grid-cols-[1fr_18rem]">
-      <article>
-        <nav className="mb-6 flex flex-wrap gap-2 text-sm">
-          <Link href={profilePath(user)} className="rounded border border-line px-3 py-2">
+      <article className="profile-main">
+        <nav className="profile-stats" aria-label={t.profile.contributions}>
+          {authored.map(([key, label]) => (
+            <Link key={key} href={profilePath(user, `?view=${key}`)} prefetch={false}
+              aria-current={view === key ? "page" : undefined}>
+              <strong>{collections[key].length}</strong>{label}
+            </Link>
+          ))}
+        </nav>
+        <nav className="profile-tabs mb-6 flex flex-wrap gap-2 text-sm">
+          <Link prefetch={false} aria-current={view === "overview" ? "page" : undefined} href={profilePath(user)} className="rounded border border-line px-3 py-2">
             {t.profile.overview}
           </Link>
-          <Link href={profilePath(user, "?view=solved")} className="rounded border border-line px-3 py-2">
+          <Link prefetch={false} aria-current={view === "solved" ? "page" : undefined} href={profilePath(user, "?view=solved")} className="rounded border border-line px-3 py-2">
             {t.profile.solved} {"\u00b7"} {solvedCount}
           </Link>
-          <Link href={profilePath(user, "?view=favorites")} className="rounded border border-line px-3 py-2">
-            {t.profile.favorites} {"\u00b7"} {externalFavoriteCount}
+          <Link prefetch={false} aria-current={view === "favorites" ? "page" : undefined} href={profilePath(user, "?view=favorites")} className="rounded border border-line px-3 py-2">
+            {interfaceLocale === "fr" ? "Favoris" : "Favorites"} · {externalFavoriteCount}
           </Link>
-          <Link href={profilePath(user, "?view=achievements")} className="rounded border border-line px-3 py-2">
-            {t.profile.achievements} / {achievementUnlocks.length}
+          <Link prefetch={false} aria-current={view === "achievements" ? "page" : undefined} href={profilePath(user, "?view=achievements")} className="rounded border border-line px-3 py-2">
+            {t.profile.achievements} · {achievementUnlocks.length}
           </Link>
         </nav>
 
         {view === "overview" && (
-          <>
             <section className="panel mb-6 p-5">
               <h2 className="mb-3 font-semibold">{t.profile.bio}</h2>
+              {user.mathLevel && <p className="muted mb-2 text-sm">{t.auth.mathLevels[user.mathLevel]}</p>}
               <p className="whitespace-pre-wrap">{user.bio || t.profile.noBio}</p>
             </section>
+        )}
 
+        {(view === "overview" || view === "problems") && (
             <section className="mb-6">
-              <h2 className="mb-3 font-semibold">{t.profile.problems}</h2>
+              {collectionTitle("problems", t.profile.problems)}
               <div className="grid gap-3">
-                {problems.map((problem) => (
+                {visible(problems).map((problem) => (
                   <Link
                     key={problem.id}
                     href={`/problems/${problem.slug}`}
@@ -385,11 +428,13 @@ export default async function ProfilePage({
                 {problems.length === 0 && <p className="muted panel p-5">{t.profile.noPublicProblems}</p>}
               </div>
             </section>
+        )}
 
+        {(view === "overview" || view === "solutions") && (
             <section className="mb-6">
-              <h2 className="mb-3 font-semibold">{t.profile.solutionsWritten} {"\u00b7"} {solutions.length}</h2>
+              {collectionTitle("solutions", t.profile.solutionsWritten)}
               <div className="grid gap-3">
-                {solutions.map((solution) => (
+                {visible(solutions).map((solution) => (
                   <Link
                     key={solution.id}
                     href={`/problems/${solution.problem.slug}#solution-${solution.id}`}
@@ -405,11 +450,13 @@ export default async function ProfilePage({
                 {solutions.length === 0 && <p className="muted panel p-5">{t.profile.noSolutionsWritten}</p>}
               </div>
             </section>
+        )}
 
+        {(view === "overview" || view === "concepts") && (
             <section className="mb-6">
-              <h2 className="mb-3 font-semibold">{t.profile.conceptsWritten} {"\u00b7"} {concepts.length}</h2>
+              {collectionTitle("concepts", t.profile.conceptsWritten)}
               <div className="grid gap-3">
-                {concepts.map((concept) => (
+                {visible(concepts).map((concept) => (
                   <Link key={concept.id} href={`/concepts/${concept.slug}`} className="panel block p-4">
                     <AsyncMarkdownInline markdown={concept.title} />
                     <ContentLanguageFallback language={concept.language} expectedLanguage={preferredLanguage} />
@@ -421,8 +468,9 @@ export default async function ProfilePage({
                 {concepts.length === 0 && <p className="muted panel p-5">{t.profile.noConceptsWritten}</p>}
               </div>
             </section>
+        )}
 
-            {EXPLORATIONS_ENABLED && <section>
+        {view === "overview" && EXPLORATIONS_ENABLED && <section>
               <h2 className="mb-3 font-semibold">{t.profile.playlists}</h2>
               <div className="grid gap-3">
                 {playlists.map((playlist) => (
@@ -433,8 +481,6 @@ export default async function ProfilePage({
                 {playlists.length === 0 && <p className="muted panel p-5">{t.profile.noPlaylists}</p>}
               </div>
             </section>}
-          </>
-        )}
 
         {view === "solved" && (
           <section>
@@ -496,6 +542,13 @@ export default async function ProfilePage({
               })}
             </div>
           </section>
+        )}
+        {pageCount > 1 && (
+          <nav className="pagination" aria-label={t.concepts.paginationLabel}>
+            {page > 1 && <Link prefetch={false} href={profilePath(user, `?view=${view}&page=${page - 1}`)} aria-label={t.concepts.previousPage}>←</Link>}
+            <span>{t.concepts.pageStatus(page, pageCount)}</span>
+            {page < pageCount && <Link prefetch={false} href={profilePath(user, `?view=${view}&page=${page + 1}`)} aria-label={t.concepts.nextPage}>→</Link>}
+          </nav>
         )}
       </article>
 

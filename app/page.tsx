@@ -72,6 +72,7 @@ const dashboardCopy = {
     contestUpcoming: "See the upcoming contest",
     showSolvedProblemOfDay: "Show problem of the day (already solved)",
     solveToday: "Solve today's problem",
+    solveShort: "Solve the problem",
     dailySolved: (count: number) => `${count} solved it`,
     recommended: "Recommended for you",
     more: "more like these",
@@ -104,6 +105,7 @@ const dashboardCopy = {
     contestUpcoming: "Voir le prochain concours",
     showSolvedProblemOfDay: "Voir le problème du jour (déjà résolu)",
     solveToday: "Résoudre le problème du jour",
+    solveShort: "Résoudre le problème",
     dailySolved: (count: number) => `${count} l'ont résolu`,
     recommended: "Recommandés pour vous",
     more: "plus de recommandations",
@@ -530,6 +532,7 @@ export default async function HomePage({
         heading: copy.problemOfDay,
         by: copy.by,
         action: copy.solveToday,
+        shortAction: copy.solveShort,
         solved: copy.dailySolved
       }}
       solvers={dailySolvers}

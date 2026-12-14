@@ -351,9 +351,24 @@ export async function missingConcepts({
   }
   if (sourceFilters.length === 0) return [];
 
+  // Ignore pasted URLs in malformed wiki links in both counts and labels.
+  // Leave the original author’s Markdown intact.
+  const missingWhere: Prisma.InternalLinkWhereInput = {
+    exists: false,
+    AND: [
+      { OR: sourceFilters },
+      { OR: [
+        { label: null },
+        { NOT: [
+          { label: { startsWith: "https://", mode: "insensitive" } },
+          { label: { startsWith: "http://", mode: "insensitive" } }
+        ] }
+      ] }
+    ]
+  };
   const grouped = await prisma.internalLink.groupBy({
     by: ["targetSlug"],
-    where: { exists: false, OR: sourceFilters },
+    where: missingWhere,
     _count: { targetSlug: true },
     orderBy: { _count: { targetSlug: "desc" } },
     take: limit
@@ -364,9 +379,8 @@ export async function missingConcepts({
 
   const links = await prisma.internalLink.findMany({
     where: {
-      exists: false,
-      targetSlug: { in: slugs },
-      OR: sourceFilters
+      ...missingWhere,
+      targetSlug: { in: slugs }
     },
     orderBy: { createdAt: "desc" }
   });
@@ -410,7 +424,7 @@ export async function missingConcepts({
 
   for (const link of links) {
     const label = link.label?.trim();
-    if (label) {
+    if (label && !/^https?:\/\//i.test(label)) {
       const labels = labelsBySlug.get(link.targetSlug) ?? new Map<string, { count: number; title: string }>();
       const key = label.toLocaleLowerCase();
       const current = labels.get(key);

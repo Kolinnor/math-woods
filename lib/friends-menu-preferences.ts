@@ -61,11 +61,11 @@ export function friendsForMenu<Friend extends FriendsMenuPreferenceFriend>(
   locale: string,
   search = ""
 ) {
-  const normalizedSearch = normalizeFriendSearch(search);
+  const matches = menuSearchFilter(search);
 
   return friends
     .filter((friend) => preferences.showOffline || friend.online || friend.unreadCount > 0)
-    .filter((friend) => !normalizedSearch || normalizeFriendSearch(`${friend.name} ${friend.username}`).includes(normalizedSearch))
+    .filter(matches)
     .slice()
     .sort((left, right) => {
       const unreadDifference = Number(right.unreadCount > 0) - Number(left.unreadCount > 0);
@@ -82,6 +82,12 @@ export function friendsForMenu<Friend extends FriendsMenuPreferenceFriend>(
       return left.name.localeCompare(right.name, locale, { sensitivity: "base" })
         || left.username.localeCompare(right.username, locale, { sensitivity: "base" });
     });
+}
+
+export function menuSearchFilter(search: string) {
+  const query = normalizeFriendSearch(search);
+  return (person: { name: string; username: string }) =>
+    !query || normalizeFriendSearch(`${person.name} ${person.username}`).includes(query);
 }
 
 function normalizeFriendSearch(value: string) {

@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { ArrowLeft, ExternalLink, Search, Send, SlidersHorizontal, X } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { AddFriendDialog } from "@/components/AddFriendDialog";
+import { setOnlineVisibilityAction } from "@/lib/actions/social-actions";
 import { AutoClosingDetails } from "@/components/AutoClosingDetails";
 import { ChatMessageEditor, type EditedChatMessage } from "@/components/ChatMessageEditor";
 import { ChatMessageAttachment } from "@/components/ChatMessageAttachment";
@@ -34,6 +36,7 @@ import { readJsonResponse } from "@/lib/json-response";
 import {
   DEFAULT_FRIENDS_MENU_PREFERENCES,
   friendsForMenu,
+  menuSearchFilter,
   readFriendsMenuPreferences,
   writeFriendsMenuPreferences,
   type FriendsMenuPreferences
@@ -59,7 +62,11 @@ export function FriendsMenuClient({ initialData }: { initialData: FriendsMenuDat
   const highlightTimerRef = useRef<number | null>(null);
   const latestMessageIdRef = useRef(0);
   const reactionCursorRef = useRef(0);
+  const summaryRef = useRef<HTMLElement>(null);
   const friendsMenuOpenRef = useRef(false);
+  const refreshMenu = useRef<() => void>(() => {});
+  const [savingVisibility, setSavingVisibility] = useState(false);
+  const [visibilityError, setVisibilityError] = useState(false);
   const isAtBottomRef = useRef(true);
   const threadRef = useRef<HTMLDivElement | null>(null);
   const {
@@ -70,6 +77,23 @@ export function FriendsMenuClient({ initialData }: { initialData: FriendsMenuDat
     scrollToBottom
   } = useChatScroll(threadRef, selectedFriend?.username);
   const visibleFriends = friendsForMenu(data.friends, preferences, data.locale, friendSearch);
+  const members = (data.otherMembers ?? []).filter(menuSearchFilter(friendSearch));
+  const offlineStart = visibleFriends.findIndex((friend) => !friend.online && !friend.unreadCount);
+  const split = offlineStart < 0 || !members.length ? visibleFriends.length : offlineStart;
+
+  async function changeVisibility(hidden: boolean) {
+    setSavingVisibility(true);
+    setVisibilityError(false);
+    try {
+      await setOnlineVisibilityAction(hidden);
+      setData((current) => ({ ...current, hideOnlineFromNonFriends: hidden }));
+      refreshMenu.current();
+    } catch {
+      setVisibilityError(true);
+    } finally {
+      setSavingVisibility(false);
+    }
+  }
 
   useEffect(() => {
     isAtBottomRef.current = isAtBottom;
@@ -110,7 +134,8 @@ export function FriendsMenuClient({ initialData }: { initialData: FriendsMenuDat
 
       try {
         previousController?.abort();
-        const response = await fetch("/api/friends/menu", {
+        const url = friendsMenuOpenRef.current ? "/api/friends/menu?members=1" : "/api/friends/menu";
+        const response = await fetch(url, {
           cache: "no-store",
           signal: requestController.signal
         });
@@ -142,7 +167,14 @@ export function FriendsMenuClient({ initialData }: { initialData: FriendsMenuDat
       refreshNow();
     }
 
-    timeoutId = window.setTimeout(refresh, FRIENDS_MENU_POLL_MS);
+    refreshMenu.current = refreshNow;
+    // The native details element can be opened before React hydrates.
+    if (summaryRef.current?.closest("details")?.open) {
+      friendsMenuOpenRef.current = true;
+      refreshNow();
+    } else {
+      timeoutId = window.setTimeout(refresh, FRIENDS_MENU_POLL_MS);
+    }
     document.addEventListener("visibilitychange", refreshOnVisible);
     window.addEventListener(CHAT_READ_EVENT, refreshAfterChatRead);
 
@@ -356,19 +388,44 @@ export function FriendsMenuClient({ initialData }: { initialData: FriendsMenuDat
     }, 1800);
   }
 
+  function renderFriend(friend: MenuFriend) {
+    return (
+      <button key={friend.id} type="button" className="friends-menu-row" onClick={() => setSelectedFriend(friend)}>
+        <span className="friends-menu-avatar-wrap">
+          <UserAvatar user={{ ...friend, displayName: friend.name }} size="sm" />
+          <i className={friend.online ? "friend-online-dot" : "friend-offline-dot"} aria-hidden="true" />
+        </span>
+        <span>{friend.name}</span>
+        {friend.unreadCount > 0 ? (
+          <small
+            className="friends-menu-unread-count"
+            aria-label={friend.unreadLabel ?? undefined}
+            title={friend.unreadLabel ?? undefined}
+          >
+            {friend.unreadCount > 99 ? "99+" : friend.unreadCount}
+          </small>
+        ) : (
+          <small className={friend.online ? "friend-presence-label is-online" : "friend-presence-label is-offline"}>
+            {friend.online ? data.labels.online : data.labels.offline}
+          </small>
+        )}
+      </button>
+    );
+  }
+
   return (
     <AutoClosingDetails
       className="friends-menu"
       onOpenChange={(open) => {
         friendsMenuOpenRef.current = open;
-        if (open) return;
+        if (open) return refreshMenu.current();
         setSelectedFriend(null);
         setSettingsOpen(false);
         setFriendSearch("");
       }}
     >
-      <summary aria-label={data.labels.friends} title={data.labels.friends} data-tour-target="chat">
-        <span className="friend-online-dot" aria-hidden="true" />
+      <summary ref={summaryRef} title={data.labels.friends} data-tour-target="chat">
+        {data.hasOthersOnline && <span className="friend-online-dot" aria-hidden="true" />}
         <span>{data.labels.onlineShort}</span>
         {data.actionCount > 0 && <strong>{Math.min(data.actionCount, 99)}</strong>}
       </summary>
@@ -612,6 +669,16 @@ export function FriendsMenuClient({ initialData }: { initialData: FriendsMenuDat
                   />
                   <span>{data.labels.showOfflineUsers}</span>
                 </label>
+                <label className="friends-menu-offline-setting">
+                  <input
+                    type="checkbox"
+                    checked={data.hideOnlineFromNonFriends}
+                    disabled={savingVisibility}
+                    onChange={(event) => void changeVisibility(event.target.checked)}
+                  />
+                  <span>{data.labels.hideOnline}</span>
+                </label>
+                {visibilityError && <p role="alert">{data.labels.visibilityError}</p>}
               </div>
             )}
             {data.unreadChatCount > 0 && data.labels.unreadMessages && (
@@ -631,30 +698,42 @@ export function FriendsMenuClient({ initialData }: { initialData: FriendsMenuDat
             </label>
             </div>
             <div className="friends-menu-list">
-              {visibleFriends.map((friend) => (
-                <button key={friend.id} type="button" className="friends-menu-row" onClick={() => setSelectedFriend(friend)}>
-                  <span className="friends-menu-avatar-wrap">
-                    <UserAvatar user={{ ...friend, displayName: friend.name }} size="sm" />
-                    <i className={friend.online ? "friend-online-dot" : "friend-offline-dot"} aria-hidden="true" />
-                  </span>
-                  <span>{friend.name}</span>
-                  {friend.unreadCount > 0 ? (
-                    <small
-                      className="friends-menu-unread-count"
-                      aria-label={friend.unreadLabel ?? undefined}
-                      title={friend.unreadLabel ?? undefined}
-                    >
-                      {friend.unreadCount > 99 ? "99+" : friend.unreadCount}
-                    </small>
-                  ) : (
-                    <small className={friend.online ? "friend-presence-label is-online" : "friend-presence-label is-offline"}>
-                      {friend.online ? data.labels.online : data.labels.offline}
-                    </small>
-                  )}
-                </button>
-              ))}
-              {data.friends.length === 0 && <p>{data.labels.noFriendsYet}</p>}
-              {data.friends.length > 0 && visibleFriends.length === 0 && <p>{data.labels.noFriendsToShow}</p>}
+              {visibleFriends.slice(0, split).map(renderFriend)}
+              {members.length > 0 && (
+                <section className="friends-menu-members">
+                  <h3>{data.labels.otherMembers}</h3>
+                  {members.map((member) => (
+                    <div className="friends-menu-member" key={member.id}>
+                      <Link
+                        className="friends-menu-row"
+                        href={`/profile/${member.profileSlug}` as never}
+                        prefetch={false}
+                        data-close-details
+                      >
+                        <span className="friends-menu-avatar-wrap">
+                          <UserAvatar user={{ ...member, displayName: member.name }} size="sm" />
+                          <i className="friend-online-dot" aria-hidden="true" />
+                        </span>
+                        <span>{member.name}</span>
+                      </Link>
+                      {member.canInvite && (
+                        <AddFriendDialog
+                          compact
+                          username={member.username}
+                          displayName={member.name}
+                          labels={data.labels.addFriendDialog}
+                          onSent={refreshMenu.current}
+                        />
+                      )}
+                    </div>
+                  ))}
+                  {split < visibleFriends.length && <h3>{data.labels.friends} · {data.labels.offline}</h3>}
+                </section>
+              )}
+              {visibleFriends.slice(split).map(renderFriend)}
+              {!visibleFriends.length && !members.length && (
+                <p>{!data.friends.length && !friendSearch ? data.labels.noFriendsYet : data.labels.noFriendsToShow}</p>
+              )}
             </div>
             {data.incomingCount > 0 && data.labels.pendingRequests && (
               <Link href={"/friends" as never} className="friends-menu-request">

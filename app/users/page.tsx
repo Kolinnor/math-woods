@@ -6,7 +6,7 @@ import { UserAvatar } from "@/components/UserAvatar";
 import { getCurrentUser } from "@/lib/auth";
 import { formatCompactNumber } from "@/lib/compact-number";
 import { prisma } from "@/lib/db";
-import { getTranslations } from "@/lib/i18n/server";
+import { getInterfaceLocale, getTranslations } from "@/lib/i18n/server";
 import { countOnlineUsers } from "@/lib/online-users";
 import { avatarAchievementFromStats, contestAchievementStatsByUser, publicContestAchievementWhere } from "@/lib/problem-contests";
 import { normalizeSearchText } from "@/lib/search-ranking";
@@ -84,8 +84,8 @@ export default async function UsersPage({
 }: {
   searchParams: Promise<{ page?: string; q?: string; sort?: string }>;
 }) {
-  const [t, currentUser, onlineCount] = await Promise.all([
-    getTranslations(),
+  const [t, locale, currentUser, onlineCount] = await Promise.all([
+    getTranslations(), getInterfaceLocale(),
     getCurrentUser(),
     countOnlineUsers()
   ]);
@@ -93,7 +93,10 @@ export default async function UsersPage({
   const mode = parseRankingMode(queryParams.sort);
   const searchQuery = queryParams.q?.trim() ?? "";
   const normalizedQuery = normalizeSearchText(searchQuery);
-  const rankingOptions = rankingModes.map((value) => ({ value, ...t.users.rankingOptions[value] }));
+  const rankingOptions = rankingModes.map((value) => {
+    const stat = t.users.stats[value];
+    return { value, ...t.users.rankingOptions[value], label: stat.charAt(0).toUpperCase() + stat.slice(1) };
+  });
   const selectedOption = rankingOptions.find((option) => option.value === mode) ?? rankingOptions[0];
   const rankedUsers = sortUsers(await getReputationLeaderboard(), mode);
   const rankByUserId = rankingPositions(rankedUsers, mode);
@@ -130,25 +133,18 @@ export default async function UsersPage({
 
   return (
     <ForestPageLayout
+      className="people-directory"
       title={t.users.title}
       heroImage="/art/users-forest.webp"
       heroAlt="Ivan Shishkin, The Forest Clearing"
-      meta={
-        <>
-          <p>
-            {t.users.members(users.length)} · {t.users.online(onlineCount)}
-          </p>
-          <p>{selectedOption.label}</p>
-        </>
-      }
     >
       <section className="panel p-5">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-semibold">{selectedOption.title}</h2>
+          <details className="ranking-help">
+            <summary>{selectedOption.title}</summary>
             <p className="muted text-sm">{selectedOption.subtitle}</p>
-          </div>
-          <div className="users-controls">
+          </details>
+          <div className="users-controls" data-wide={selectedOption.label.length > 13 || undefined}>
             <LiveSearchForm
               action="/users"
               className="users-search-form"
@@ -170,7 +166,7 @@ export default async function UsersPage({
           </div>
         </div>
         <p className="result-summary">
-          {t.users.members(users.length)} · {t.users.online(onlineCount)}
+          {locale === "en" && users.length === 1 ? "1 member" : t.users.members(users.length)} · {t.users.online(onlineCount)}
         </p>
 
         {currentUser && currentUserRank !== null && currentUserPage !== null && (
@@ -190,52 +186,56 @@ export default async function UsersPage({
           {visibleUsers.map((user, index) => {
             const achievement = avatarAchievementFromStats(achievementsByUserId.get(user.userId), t.contestAchievements);
             return (
-            <Link
+            <div
               id={`user-${user.userId}`}
               key={user.userId}
-              href={`/profile/${user.profileSlug}${achievement ? "#palmares" : ""}`}
               className={`users-row${user.userId === currentUser?.id ? " is-current-user" : ""}`}
             >
               <span className="users-rank">#{rankByUserId.get(user.userId) ?? firstUserIndex + index + 1}</span>
-              <UserAvatar user={user} size="lg" achievement={achievement} />
+              {achievement ? (
+                <Link href={`/profile/${user.profileSlug}#palmares`} className="users-award-link"
+                  aria-label={`${displayNameForUser(user)} · ${t.contestAchievements.recordTitle}`}>
+                  <UserAvatar user={user} size="lg" achievement={achievement} />
+                </Link>
+              ) : <UserAvatar user={user} size="lg" />}
               <span className="users-main">
                 <strong>
-                  {displayNameForUser(user)}
+                  <Link href={`/profile/${user.profileSlug}`} className="users-profile-link">{displayNameForUser(user)}</Link>
                   {user.userId === currentUser?.id && <small className="users-you-label">{t.users.you}</small>}
                 </strong>
                 <small>{t.users.roles[user.role]}</small>
               </span>
-              <span className="users-stat">
+              <span className="users-stat" data-ranked={mode === "reputation"}>
                 <strong title={user.reputation >= 1_000 ? String(user.reputation) : undefined}>
                   {formatCompactNumber(user.reputation)}
                 </strong>
                 <small>{t.users.stats.reputation}</small>
               </span>
-              <span className="users-stat">
+              <span className="users-stat" data-ranked={mode === "problems"}>
                 <strong>{user.problemCount}</strong>
                 <small>{t.users.stats.problems}</small>
               </span>
-              <span className="users-stat">
+              <span className="users-stat" data-ranked={mode === "solutions"}>
                 <strong>{user.solutionCount}</strong>
                 <small>{t.users.stats.solutions}</small>
               </span>
-              <span className="users-stat">
+              <span className="users-stat" data-ranked={mode === "translations"}>
                 <strong>{user.translationCount}</strong>
                 <small>{t.users.stats.translations}</small>
               </span>
-              <span className="users-stat">
+              <span className="users-stat" data-ranked={mode === "dailyProblems"}>
                 <strong>{user.dailyProblemCount}</strong>
                 <small>{t.users.stats.dailyProblems}</small>
               </span>
-              <span className="users-stat">
+              <span className="users-stat" data-ranked={mode === "favorites"}>
                 <strong>{user.favoriteCount}</strong>
                 <small>{t.users.stats.favorites}</small>
               </span>
-              <span className="users-stat">
+              <span className="users-stat" data-ranked={mode === "solved"}>
                 <strong>{user.solvedCount}</strong>
                 <small>{t.users.stats.solved}</small>
               </span>
-            </Link>
+            </div>
             );
           })}
           {visibleUsers.length === 0 && (

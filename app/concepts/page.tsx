@@ -1,3 +1,5 @@
+import { BrowseActions, BrowseFilters } from "@/components/BrowseControls";
+import { Search, Shuffle } from "lucide-react";
 import { matchingSearchTextIds } from "@/lib/search-text-db";
 import { conceptDomainCodes, conceptDomainWhere } from "@/lib/concept-domains";
 import { ConceptKind, ConceptStatus, MathDomain, Prisma } from "@prisma/client";
@@ -117,22 +119,24 @@ export default async function ConceptsPage({
   const view = resolveConceptBrowserView(params.view, (await cookies()).get(CONCEPT_BROWSER_VIEW_COOKIE)?.value);
   const heroActions = (
     <>
-      <Link href="/concepts/random" prefetch={false} className="button secondary concept-browser-action-button">
+      <Link href="/concepts/random" prefetch={false} className="button secondary concept-browser-action-button browse-random-desktop">
         {t.concepts.random}
       </Link>
-      <Link href="/concepts/new" className="button concept-browser-action-button">
-        {t.concepts.new}
-      </Link>
-      <ContributionRequestDialog
-        action={createContributionRequestAction.bind(null, "CONCEPT", "/concepts")}
-        buttonClassName="concept-browser-action-button"
-        buttonLabel={t.concepts.requestConcept}
-        closeLabel={t.contributingPage.closeRequestDialog}
-        title={t.concepts.requestConcept}
-        description={t.concepts.requestConceptDescription}
-        placeholder={t.concepts.requestConceptPlaceholder}
-        submitLabel={t.contributingPage.sendRequest}
-      />
+      <BrowseActions locale={interfaceLocale}>
+        <Link href="/concepts/new" className="button concept-browser-action-button">
+          {t.concepts.new}
+        </Link>
+        <ContributionRequestDialog
+          action={createContributionRequestAction.bind(null, "CONCEPT", "/concepts")}
+          buttonClassName="concept-browser-action-button"
+          buttonLabel={t.concepts.requestConcept}
+          closeLabel={t.contributingPage.closeRequestDialog}
+          title={t.concepts.requestConcept}
+          description={t.concepts.requestConceptDescription}
+          placeholder={t.concepts.requestConceptPlaceholder}
+          submitLabel={t.contributingPage.sendRequest}
+        />
+      </BrowseActions>
     </>
   );
   const viewSwitch = (
@@ -141,6 +145,9 @@ export default async function ConceptsPage({
         view={view}
         labels={{ group: t.conceptMap.viewSwitchLabel, map: t.conceptMap.viewMap, list: t.conceptMap.viewList }}
       />
+      <Link className="browse-random-mobile" href="/concepts/random" prefetch={false}>
+        <Shuffle size={16} aria-hidden="true" />{t.concepts.random}
+      </Link>
     </div>
   );
 
@@ -400,87 +407,99 @@ export default async function ConceptsPage({
           <LiveSearchForm className="concept-filter-form" persistKey="concepts">
             <label className="concept-filter-search">
               <span>{t.common.search}</span>
-              <input name="q" defaultValue={query} placeholder={t.concepts.searchPlaceholder} />
+              <Search size={17} aria-hidden="true" />
+              <input type="search" name="q" defaultValue={query} aria-label={t.concepts.searchPlaceholder} placeholder={interfaceLocale === "fr" ? "Mot-clé ou alias…" : "Keyword or alias…"} />
             </label>
-            <div className="concept-filter-section">
-              <select name="domain" defaultValue={domainValue ?? ""}>
-                <option value="">{t.concepts.anyDomain}</option>
-                {translatedDomainOptions(PROBLEM_DOMAINS, t.home.domainLabels).flatMap((item) => [
-                  <option key={item.value} value={item.value}>{item.label}</option>,
-                  ...(item.children ?? []).map((subdomain) => (
-                    <option key={subdomain.value} value={subdomain.value}>
-                      {"  - "}{subdomain.label}
-                    </option>
-                  ))
-                ])}
-              </select>
-              <select name="kind" defaultValue={kindValue ?? ""} aria-label={t.concepts.kind}>
-                <option value="">{t.concepts.anyKind}</option>
-                <option value="DEFINITION">{t.concepts.kinds.DEFINITION}</option>
-                <option value="THEOREM">{t.concepts.kinds.THEOREM}</option>
-                <option value="INTUITIVE_NOTION">{t.concepts.kinds.INTUITIVE_NOTION}</option>
-                <option value="NOTATION">{t.concepts.kinds.NOTATION}</option>
-              </select>
-              <select name="status" defaultValue={statusValue ?? ""}>
-                <option value="">{t.concepts.anyStatus}</option>
-                <option value="STUB">{t.concepts.statuses.STUB}</option>
-                <option value="USABLE">{t.concepts.statuses.USABLE}</option>
-                <option value="REVIEWED">{t.concepts.statuses.REVIEWED}</option>
-                <option value="EXCELLENT">{t.concepts.statuses.EXCELLENT}</option>
-                <option value="CONTROVERSIAL">{t.concepts.statuses.CONTROVERSIAL}</option>
-              </select>
-              {canFilterByProblemLinks && (
-                <select name="problemLinks" defaultValue={problemLinkFilter} aria-label={t.concepts.problemLinksFilter}>
-                  <option value="all">{t.concepts.allProblemLinks}</option>
-                  <option value="with">{t.concepts.withLinkedProblems}</option>
-                  <option value="without">{t.concepts.withoutLinkedProblems}</option>
+            <BrowseFilters locale={interfaceLocale} active={[
+              domainValue && translatedDomainLabel(domainValue, t),
+              problemLinkFilter !== "all" && (problemLinkFilter === "with" ? t.concepts.withLinkedProblems : t.concepts.withoutLinkedProblems),
+              kindValue && t.concepts.kinds[kindValue],
+              statusValue && t.concepts.statuses[statusValue],
+              languageValues.join() !== preferredLanguage && languageValues.join(", ").toUpperCase(),
+              missingTranslationValue && (missingTranslationValue === "fr" ? t.concepts.missingFrenchTranslation : t.concepts.missingEnglishTranslation),
+              exerciseCountFilterActive && `${t.concepts.exerciseCountLabel} ${exerciseCountModeValue === "at-most" ? "≤" : "≥"} ${exerciseCountValue}`,
+              sortValue === "linked" && t.concepts.sortMostLinked
+            ]}>
+              <div className="concept-filter-section">
+                <select name="domain" defaultValue={domainValue ?? ""} aria-label={t.concepts.anyDomain}>
+                  <option value="">{t.concepts.anyDomain}</option>
+                  {translatedDomainOptions(PROBLEM_DOMAINS, t.home.domainLabels).flatMap((item) => [
+                    <option key={item.value} value={item.value}>{item.label}</option>,
+                    ...(item.children ?? []).map((subdomain) => (
+                      <option key={subdomain.value} value={subdomain.value}>
+                        {"  - "}{subdomain.label}
+                      </option>
+                    ))
+                  ])}
                 </select>
-              )}
-            </div>
-            <div className="concept-filter-section">
-              <select
-                name="missingTranslation"
-                defaultValue={missingTranslationValue}
-                aria-label={t.concepts.missingTranslationFilter}
-              >
-                <option value="">{t.concepts.anyTranslationCoverage}</option>
-                <option value="fr">{t.concepts.missingFrenchTranslation}</option>
-                <option value="en">{t.concepts.missingEnglishTranslation}</option>
-              </select>
-              <fieldset className="problem-language-filter concept-language-filter">
-                <legend>{t.concepts.languages}</legend>
-                {ACTIVE_CONTENT_LANGUAGES.map((languageOption) => (
-                  <label key={languageOption.code}>
-                    <input
-                      name="language"
-                      type="checkbox"
-                      value={languageOption.code}
-                      defaultChecked={languageValues.includes(languageOption.code)}
-                    />
-                    <span>{languageOption.code.toUpperCase()}</span>
-                  </label>
-                ))}
-              </fieldset>
-            </div>
-            <div className="concept-filter-section">
-              <span className="concept-filter-section-title">{t.concepts.exerciseCountLabel}</span>
-              <div className="concept-exercise-count-filter">
-                <div className="concept-exercise-count-controls">
-                  <select aria-label={t.concepts.exerciseCountModeAriaLabel} defaultValue={exerciseCountModeValue} name="exerciseCountMode">
-                    <option value="at-least">{t.concepts.exerciseCountAtLeast}</option>
-                    <option value="at-most">{t.concepts.exerciseCountAtMost}</option>
+                <select name="kind" defaultValue={kindValue ?? ""} aria-label={t.concepts.kind}>
+                  <option value="">{t.concepts.anyKind}</option>
+                  <option value="DEFINITION">{t.concepts.kinds.DEFINITION}</option>
+                  <option value="THEOREM">{t.concepts.kinds.THEOREM}</option>
+                  <option value="INTUITIVE_NOTION">{t.concepts.kinds.INTUITIVE_NOTION}</option>
+                  <option value="NOTATION">{t.concepts.kinds.NOTATION}</option>
+                </select>
+                <select name="status" defaultValue={statusValue ?? ""}>
+                  <option value="">{t.concepts.anyStatus}</option>
+                  <option value="STUB">{t.concepts.statuses.STUB}</option>
+                  <option value="USABLE">{t.concepts.statuses.USABLE}</option>
+                  <option value="REVIEWED">{t.concepts.statuses.REVIEWED}</option>
+                  <option value="EXCELLENT">{t.concepts.statuses.EXCELLENT}</option>
+                  <option value="CONTROVERSIAL">{t.concepts.statuses.CONTROVERSIAL}</option>
+                </select>
+                {canFilterByProblemLinks && (
+                  <select name="problemLinks" defaultValue={problemLinkFilter} aria-label={t.concepts.problemLinksFilter}>
+                    <option value="all">{t.concepts.allProblemLinks}</option>
+                    <option value="with">{t.concepts.withLinkedProblems}</option>
+                    <option value="without">{t.concepts.withoutLinkedProblems}</option>
                   </select>
-                  <input aria-label={t.concepts.exerciseCountAriaLabel} defaultValue={exerciseCountValue ?? 0} max={MAX_CONCEPT_EXERCISES} min={0} name="exerciseCount" type="number" />
+                )}
+              </div>
+              <div className="concept-filter-section">
+                <select
+                  name="missingTranslation"
+                  defaultValue={missingTranslationValue}
+                  aria-label={t.concepts.missingTranslationFilter}
+                >
+                  <option value="">{t.concepts.anyTranslationCoverage}</option>
+                  <option value="fr">{t.concepts.missingFrenchTranslation}</option>
+                  <option value="en">{t.concepts.missingEnglishTranslation}</option>
+                </select>
+                <fieldset className="problem-language-filter concept-language-filter">
+                  <legend>{t.concepts.languages}</legend>
+                  {ACTIVE_CONTENT_LANGUAGES.map((languageOption) => (
+                    <label key={languageOption.code}>
+                      <input
+                        name="language"
+                        type="checkbox"
+                        value={languageOption.code}
+                        defaultChecked={languageValues.includes(languageOption.code)}
+                      />
+                      <span>{languageOption.code.toUpperCase()}</span>
+                    </label>
+                  ))}
+                </fieldset>
+              </div>
+              <div className="concept-filter-section">
+                <span className="concept-filter-section-title">{t.concepts.exerciseCountLabel}</span>
+                <div className="concept-exercise-count-filter">
+                  <div className="concept-exercise-count-controls">
+                    <select aria-label={t.concepts.exerciseCountModeAriaLabel} defaultValue={exerciseCountModeValue} name="exerciseCountMode">
+                      <option value="at-least">{t.concepts.exerciseCountAtLeast}</option>
+                      <option value="at-most">{t.concepts.exerciseCountAtMost}</option>
+                    </select>
+                    <input aria-label={t.concepts.exerciseCountAriaLabel} defaultValue={exerciseCountValue ?? 0} max={MAX_CONCEPT_EXERCISES} min={0} name="exerciseCount" type="number" />
+                  </div>
                 </div>
               </div>
-            </div>
-            <div className="concept-filter-section">
-              <select name="sort" defaultValue={sortValue === "linked" ? "linked" : ""} aria-label={t.concepts.sortAriaLabel}>
-                <option value="">{t.concepts.sortUpdated}</option>
-                <option value="linked">{t.concepts.sortMostLinked}</option>
-              </select>
-            </div>
-            <button type="submit">{t.common.search}</button>
+              <div className="concept-filter-section">
+                <select name="sort" defaultValue={sortValue === "linked" ? "linked" : ""} aria-label={t.concepts.sortAriaLabel}>
+                  <option value="">{t.concepts.sortUpdated}</option>
+                  <option value="linked">{t.concepts.sortMostLinked}</option>
+                </select>
+              </div>
+              <button type="submit">{t.common.search}</button>
+            </BrowseFilters>
           </LiveSearchForm>
         </aside>
 

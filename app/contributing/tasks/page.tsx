@@ -143,7 +143,7 @@ export default async function ContributionTasksPage() {
       heroImage="/art/oak-grove.jpg"
       heroAlt="Ivan Shishkin, Oak Grove"
       meta={<p>{copy.remaining(remaining)}</p>}
-      actions={<Link href="/contributing" className="button secondary">{copy.back}</Link>}
+      actions={<Link href="/contributing" className="button secondary">{interfaceLocale === "fr" ? "Voir les demandes" : "View requests"}</Link>}
     >
       <ContributionTasksTabs
         current="content"

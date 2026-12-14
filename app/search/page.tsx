@@ -206,6 +206,13 @@ export default async function SearchPage({
 
   const total = concepts.length + problems.length + explorations.length + rankedQuotes.length;
 
+  const categories = [
+    { id: "concepts", label: t.searchPage.concepts, count: concepts.length },
+    { id: "problems", label: t.searchPage.problems, count: problems.length },
+    { id: "explorations", label: t.searchPage.explorations, count: explorations.length },
+    { id: "quotes", label: t.searchPage.quotes, count: rankedQuotes.length }
+  ].filter(({ count }) => count > 0);
+
   return (
     <ForestPageLayout
       title={t.searchPage.title}
@@ -213,19 +220,11 @@ export default async function SearchPage({
       heroImage="/art/brook-in-the-forest.jpg"
       heroAlt="Ivan Shishkin, Brook in the Forest"
       description={t.searchPage.description}
-      meta={
-        query ? (
-          <p>
-            {t.searchPage.resultCount(total, preferredLanguage)}
-          </p>
-        ) : (
-          <p>{t.searchPage.enterTerm}</p>
-        )
-      }
+      meta={query ? null : <p>{t.searchPage.enterTerm}</p>}
     >
       <div className="mb-6">
         <LiveSearchForm className="mt-4 flex gap-2">
-          <input name="q" defaultValue={query} placeholder={t.searchPage.placeholder} autoFocus />
+          <input name="q" type="search" aria-label={t.common.search} defaultValue={query} placeholder={t.searchPage.placeholder} autoFocus />
           <button type="submit">{t.common.search}</button>
         </LiveSearchForm>
         {query && (
@@ -235,8 +234,11 @@ export default async function SearchPage({
         )}
       </div>
 
-      <div className="grid gap-7 lg:grid-cols-3">
-        <section>
+      {categories.length > 1 && <nav className="search-jumps" aria-label={t.searchPage.title}>
+        {categories.map(({ id, label, count }) => <a key={id} href={`#results-${id}`}>{label} · {count}</a>)}
+      </nav>}
+      <div className="search-groups grid gap-7">
+        {concepts.length > 0 && <section id="results-concepts">
           <h2 className="mb-3 font-semibold">{t.searchPage.concepts}</h2>
           <div className="grid gap-3">
             {concepts.map((concept) => (
@@ -251,9 +253,9 @@ export default async function SearchPage({
               </Link>
             ))}
           </div>
-        </section>
+        </section>}
 
-        <section>
+        {problems.length > 0 && <section id="results-problems">
           <h2 className="mb-3 font-semibold">{t.searchPage.problems}</h2>
           <div className="grid gap-3">
             {problems.map((problem) => (
@@ -275,9 +277,9 @@ export default async function SearchPage({
               </Link>
             ))}
           </div>
-        </section>
+        </section>}
 
-        {EXPLORATIONS_ENABLED && <section>
+        {explorations.length > 0 && <section id="results-explorations">
           <h2 className="mb-3 font-semibold">{t.searchPage.explorations}</h2>
           <div className="grid gap-3">
             {explorations.map((exploration) => (
@@ -288,7 +290,7 @@ export default async function SearchPage({
           </div>
         </section>}
 
-        <section>
+        {rankedQuotes.length > 0 && <section id="results-quotes">
           <h2 className="mb-3 font-semibold">{t.searchPage.quotes}</h2>
           <div className="grid gap-3">
             {rankedQuotes.map((quote) => (
@@ -298,7 +300,7 @@ export default async function SearchPage({
               </Link>
             ))}
           </div>
-        </section>
+        </section>}
       </div>
 
       {query && total === 0 && (

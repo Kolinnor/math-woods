@@ -524,6 +524,22 @@
 .library-reading-card .prose-math li + li { margin-top: 6px; }
 
 .library-entry-section { min-width: 0; }
+.image-catalogue-search { display: flex; flex-wrap: wrap; gap: .6rem; margin-block: 1.2rem; }
+.image-catalogue-search input { flex: 1 1 16rem; min-width: 0; }
+.image-catalogue-search select { width: auto; max-width: 100%; }
+.image-catalogue { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: 1rem; }
+.image-catalogue-card {
+  background: var(--mw-reading-surface); border: 1px solid var(--mw-border); border-radius: 9px;
+  padding: .8rem; display: flex; flex-direction: column; gap: .7rem; overflow-wrap: anywhere;
+}
+.image-catalogue-card img { object-fit: contain; width: 100%; height: 11rem; }
+.image-catalogue-card a { color: var(--accent-strong); font-weight: 650; }
+.image-catalogue-card small { display: block; color: var(--mw-secondary); }
+.image-catalogue-card button { margin-top: auto; align-self: start; font-size: .82rem; }
+.reference-part-nav { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; justify-content: space-between; }
+.reference-part-nav a, .reference-site-links summary { color: var(--accent-strong); font-weight: 600; }
+.reference-site-links summary { cursor: pointer; margin-bottom: 0.6rem; }
+.reference-site-links summary svg { display: inline; margin-inline: 0.3rem; }
 .library-entry-section h2 svg { color: var(--mw-tertiary); flex: 0 0 auto; }
 
 .library-entry-section-count {

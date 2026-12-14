@@ -20,6 +20,7 @@ import { ConceptEditedBadge, ConceptStatusBadge } from "@/components/ConceptStat
 import { StatusDisclosure } from "@/components/StatusDisclosure";
 import { ConfirmSubmitButton } from "@/components/ConfirmSubmitButton";
 import { ContentTranslations } from "@/components/ContentTranslations";
+import { splitConceptNote } from "@/lib/concept-note";
 import { ContentLanguageFallback } from "@/components/ContentLanguageFallback";
 import { ForestPageLayout } from "@/components/ForestPageLayout";
 import { GuestContentViewGate } from "@/components/GuestContentViewGate";
@@ -54,6 +55,7 @@ import { visibleProblemWhere } from "@/lib/problem-visibility";
 import { getPreferredContentLanguage } from "@/lib/server-language";
 import { resolveConceptAlias } from "@/lib/concept-alias-search";
 import {
+  renderMarkdownCollectionForContentLanguage,
   renderMarkdownForContentLanguage,
   resolveConceptLinksForLanguage,
   resolveConceptTitlesForLanguage,
@@ -123,7 +125,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     where: { translationGroupId: concept.translationGroupId },
     select: { slug: true, language: true }
   });
-  const description = markdownExcerpt(concept.bodyMarkdown, "A Math Woods concept.");
+  const description = markdownExcerpt(splitConceptNote(concept.bodyMarkdown).body, "A Math Woods concept.");
 
   return {
     title: `${concept.title} - Math Woods`,
@@ -376,16 +378,17 @@ export default async function ConceptPage({
     redirect(`/concepts/${selectedTranslation.slug}${viewLanguageQuery}`);
   }
   const uniqueOutgoingLinks = uniqueLinksByTargetSlug(outgoingLinks);
+  const { note, body } = splitConceptNote(concept.bodyMarkdown);
   const existingOutgoingSlugs = uniqueOutgoingLinks.filter((link) => link.exists).map((link) => link.targetSlug);
   const [
-    conceptBodyHtml,
+    [conceptBodyHtml, noteHtml],
     conceptTitleHtml,
     translationFreshness,
     outgoingConceptLinkBySlug,
     outgoingConceptTitleBySlug,
     practiceExercises
   ] = await Promise.all([
-    renderMarkdownForContentLanguage(concept.bodyMarkdown, concept.language),
+    renderMarkdownCollectionForContentLanguage(note ? [body, note] : [body], concept.language),
     renderInlineMarkdown(concept.title),
     conceptTranslationFreshness(concept.translatedFromConcept, concept.translatedFromRevisionId),
     resolveConceptLinksForLanguage(
@@ -432,8 +435,7 @@ export default async function ConceptPage({
   const conceptDomainLabel = conceptDomainCodes(concept).map(code => translatedDomainLabel(code, t)).join(" · ");
   const hasReadingHeader =
     isLanguageFallback ||
-    Boolean(translationFreshness?.stale) ||
-    concept.aliases.length > 0;
+    Boolean(translationFreshness?.stale);
 
   const targetTranslationLanguage = nextMissingTranslationLanguage(concept.language, translations, targetViewLanguage);
   const addTranslationHref = targetTranslationLanguage
@@ -541,11 +543,36 @@ export default async function ConceptPage({
                 </form>
               )}
             </StatusDisclosure>
+          ) : concept.status === "USABLE" ? (
+            <StatusDisclosure label={conceptStatusLabel} closeLabel={t.common.close}
+              badge={<ConceptStatusBadge status={concept.status} label={conceptStatusLabel} />}>
+              <p>{t.conceptDetail.usableNotice}</p>
+              {user && canReviewConcept(user, concept) ? (
+                <ActionFeedbackForm action={markConceptReviewedFormAction.bind(null, concept.id, interfaceLocale)} className="mt-2">
+                  <button type="submit" className="secondary">
+                    {t.conceptDetail.markReviewed}
+                  </button>
+                </ActionFeedbackForm>
+              ) : user && concept.createdById === user.id ? (
+                <p className="concept-review-requirement mt-2">{t.conceptDetail.reviewRequiresAnotherUser}</p>
+              ) : null}
+            </StatusDisclosure>
           ) : <ConceptStatusBadge status={concept.status} label={conceptStatusLabel} />}
           {concept.needsReviewAfterEdit && (
             <ConceptEditedBadge label={t.conceptDetail.editedSinceReview} />
           )}
         </>
+      }
+      meta={
+        <div className="concept-translation-row">
+          <ContentTranslations
+            currentLanguage={concept.language}
+            hrefPrefix="/concepts"
+            translations={translations}
+            addTranslationLabel={t.translations.addTranslation}
+            createHref={addTranslationHref}
+          />
+        </div>
       }
       titleBelowHero
       workspaceClassName="concept-detail-workspace"
@@ -600,21 +627,8 @@ export default async function ConceptPage({
                 )}
               </div>
             )}
-            {concept.aliases.length > 0 && (
-              <p className="muted mt-1 text-sm">{t.conceptDetail.alsoKnownAs} <AsyncMarkdownInline markdown={concept.aliases.map((alias) => alias.alias).join(", ")} /></p>
-            )}
           </div>
         )}
-
-        <div className="concept-translation-row">
-          <ContentTranslations
-            currentLanguage={concept.language}
-            hrefPrefix="/concepts"
-            translations={translations}
-            addTranslationLabel={t.translations.addTranslation}
-            createHref={addTranslationHref}
-          />
-        </div>
 
         {concept.status === "CONTROVERSIAL" && (
           <p className="quality-banner quality-controversial mb-4">
@@ -655,53 +669,7 @@ export default async function ConceptPage({
           </div>
         )}
 
-        {concept.status === "USABLE" && (
-          <div className="quality-banner quality-usable mb-4">
-            <strong>{t.concepts.statuses.USABLE}.</strong>{" "}
-            {t.conceptDetail.usableNotice}
-            {user && canReviewConcept(user, concept) ? (
-              <ActionFeedbackForm action={markConceptReviewedFormAction.bind(null, concept.id, interfaceLocale)} className="mt-2">
-                <button type="submit" className="secondary">
-                  {t.conceptDetail.markReviewed}
-                </button>
-              </ActionFeedbackForm>
-            ) : user && concept.createdById === user.id ? (
-              <p className="concept-review-requirement mt-2">{t.conceptDetail.reviewRequiresAnotherUser}</p>
-            ) : null}
-          </div>
-        )}
-
-        {downgradeTargets.length > 0 && (
-          <details className="concept-status-controls mb-4">
-            <summary>{t.conceptDetail.changeStatus}</summary>
-            <form action={downgradeConceptStatusAction.bind(null, concept.id)}>
-              <p>{t.conceptDetail.changeStatusHelp}</p>
-              <label>
-                <span>{t.conceptDetail.status}</span>
-                <select name="status" defaultValue={downgradeTargets[0]} required>
-                  {downgradeTargets.map((status) => (
-                    <option key={status} value={status}>
-                      {t.concepts.statuses[status]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <span>{t.conceptDetail.statusChangeReason}</span>
-                <textarea
-                  name="reason"
-                  maxLength={240}
-                  placeholder={t.conceptDetail.statusChangeReasonPlaceholder}
-                  required
-                />
-              </label>
-              <ConfirmSubmitButton className="secondary" message={t.conceptDetail.confirmStatusChange}>
-                {t.conceptDetail.applyStatusChange}
-              </ConfirmSubmitButton>
-            </form>
-          </details>
-        )}
-
+        {noteHtml && <aside className="concept-hatnote"><MarkdownBlock html={noteHtml} /></aside>}
         <section className="reading-surface concept-reading-surface">
           <MarkdownBlock html={conceptBodyHtml} />
         </section>
@@ -816,6 +784,42 @@ export default async function ConceptPage({
             </Link>
           )}
         </nav>
+        {downgradeTargets.length > 0 && (
+          <details className="concept-status-controls">
+            <summary>{t.conceptDetail.changeStatus}</summary>
+            <form action={downgradeConceptStatusAction.bind(null, concept.id)}>
+              <p>{t.conceptDetail.changeStatusHelp}</p>
+              <label>
+                <span>{t.conceptDetail.status}</span>
+                <select name="status" defaultValue={downgradeTargets[0]} required>
+                  {downgradeTargets.map((status) => (
+                    <option key={status} value={status}>
+                      {t.concepts.statuses[status]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span>{t.conceptDetail.statusChangeReason}</span>
+                <textarea
+                  name="reason"
+                  maxLength={240}
+                  placeholder={t.conceptDetail.statusChangeReasonPlaceholder}
+                  required
+                />
+              </label>
+              <ConfirmSubmitButton className="secondary" message={t.conceptDetail.confirmStatusChange}>
+                {t.conceptDetail.applyStatusChange}
+              </ConfirmSubmitButton>
+            </form>
+          </details>
+        )}
+        {concept.aliases.length > 0 && (
+          <details className="concept-rail-section concept-alias-list">
+            <summary>{t.contentEditor.aliases} ({concept.aliases.length})</summary>
+            <ul>{concept.aliases.map(({ alias }) => <li key={alias}><AsyncMarkdownInline markdown={alias} /></li>)}</ul>
+          </details>
+        )}
         {contributors.length > 0 && (
           <section className="concept-rail-section concept-contributors">
             <h2><Users size={16} aria-hidden="true" />{t.conceptDetail.contributors}</h2>

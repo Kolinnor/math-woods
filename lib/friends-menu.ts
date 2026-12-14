@@ -2,15 +2,30 @@ import { FriendshipStatus, NotificationType } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import type { ChatReactionLabels } from "@/lib/chat-reactions";
 import { dictionaryForLocale, getInterfaceLocale } from "@/lib/i18n/server";
-import type { InterfaceLocale } from "@/lib/i18n/types";
+import type { Dictionary, InterfaceLocale } from "@/lib/i18n/types";
 import type { ProblemChallengeLabels } from "@/lib/problem-challenges";
 import { getRequestTimeZone } from "@/lib/server-time-zone";
-import { ONLINE_WINDOW_MS } from "@/lib/online-users";
-import { canUseOwnerTools, type PermissionUser } from "@/lib/permissions";
+import { ONLINE_WINDOW_MS, visibleOnlineUsers } from "@/lib/online-users";
+import { canUseOwnerTools, isVerifiedContributor, type PermissionUser } from "@/lib/permissions";
 import { activeSitePresenceCount } from "@/lib/site-presence";
 import { displayNameForUser } from "@/lib/user-display";
 
+const FRIENDS_ONLINE_THRESHOLD = 3;
+
+export type FriendsMenuUser = PermissionUser & { hideOnlineFromNonFriends: boolean };
+
 export type FriendsMenuData = {
+  hideOnlineFromNonFriends: boolean;
+  hasOthersOnline: boolean;
+  otherMembers: Array<{
+    id: number;
+    name: string;
+    username: string;
+    profileSlug: string;
+    avatarUrl: string | null;
+    avatarBackground: string | null;
+    canInvite: boolean;
+  }>;
   actionCount: number;
   currentUserId: number;
   incomingCount: number;
@@ -32,6 +47,10 @@ export type FriendsMenuData = {
   unreadChatCount: number;
   labels: {
     friends: string;
+    otherMembers: string;
+    hideOnline: string;
+    visibilityError: string;
+    addFriendDialog: Dictionary["social"]["addFriendDialog"];
     friendsMenuSettings: string;
     closeFriendsMenu: string;
     searchFriends: string;
@@ -78,7 +97,7 @@ export type FriendsMenuData = {
   };
 };
 
-export async function friendsMenuDataForUser(user: PermissionUser): Promise<FriendsMenuData> {
+export async function friendsMenuDataForUser(user: FriendsMenuUser, includeMembers = false): Promise<FriendsMenuData> {
   const userId = user.id;
   const [locale, timeZone, totalOnlineCount] = await Promise.all([
     getInterfaceLocale(),
@@ -88,27 +107,27 @@ export async function friendsMenuDataForUser(user: PermissionUser): Promise<Frie
   const t = dictionaryForLocale(locale);
   const now = new Date();
   const onlineSince = new Date(now.getTime() - ONLINE_WINDOW_MS);
-  const [friendships, incomingCount, unreadChatGroups] = await Promise.all([
+  const profileFields = {
+    id: true, username: true, profileSlug: true, displayName: true, avatarUrl: true, avatarBackground: true
+  } as const;
+  const [friendships, otherRelations, unreadChatGroups] = await Promise.all([
     prisma.friendship.findMany({
       where: {
         status: FriendshipStatus.ACCEPTED,
         OR: [{ requesterId: userId }, { addresseeId: userId }]
       },
       include: {
-        requester: {
-          select: { id: true, username: true, profileSlug: true, displayName: true, avatarUrl: true, avatarBackground: true }
-        },
-        addressee: {
-          select: { id: true, username: true, profileSlug: true, displayName: true, avatarUrl: true, avatarBackground: true }
-        }
+        requester: { select: profileFields },
+        addressee: { select: profileFields }
       },
       orderBy: { updatedAt: "desc" }
     }),
-    prisma.friendship.count({
+    prisma.friendship.findMany({
       where: {
-        addresseeId: userId,
-        status: FriendshipStatus.PENDING
-      }
+        status: { in: [FriendshipStatus.PENDING, FriendshipStatus.BLOCKED] },
+        OR: [{ requesterId: userId }, { addresseeId: userId }]
+      },
+      select: { requesterId: true, addresseeId: true, status: true }
     }),
     prisma.notification.groupBy({
       by: ["actorId"],
@@ -120,6 +139,18 @@ export async function friendsMenuDataForUser(user: PermissionUser): Promise<Frie
       _count: { _all: true }
     })
   ]);
+  const blockedIds: number[] = [];
+  const pendingIds = new Set<number>();
+  let incomingCount = 0;
+  for (const relation of otherRelations) {
+    const incoming = relation.addresseeId === userId;
+    const otherId = incoming ? relation.requesterId : relation.addresseeId;
+    if (relation.status === FriendshipStatus.BLOCKED) blockedIds.push(otherId);
+    else {
+      pendingIds.add(otherId);
+      if (incoming) incomingCount++;
+    }
+  }
   const unreadChatCount = unreadChatGroups.reduce((total, group) => total + group._count._all, 0);
   const unreadByFriendId = new Map<number, number>();
   for (const group of unreadChatGroups) {
@@ -176,11 +207,32 @@ export async function friendsMenuDataForUser(user: PermissionUser): Promise<Frie
         left.name.localeCompare(right.name)
     );
   const onlineCount = friends.filter((friend) => friend.online).length;
+  // Closed menus only need a count, and only below the friends threshold.
+  const showMembers = onlineCount < FRIENDS_ONLINE_THRESHOLD;
+  const where = {
+    ...visibleOnlineUsers(now),
+    id: { notIn: [userId, ...friendIds, ...blockedIds] }
+  };
+  const profiles = includeMembers ? await prisma.user.findMany({ where, select: profileFields }) : [];
+  const otherCount = !includeMembers && showMembers ? await prisma.user.count({ where }) : profiles.length;
+  const memberCount = onlineCount + otherCount;
+  const otherMembers = profiles.map(({ displayName, ...profile }) => ({
+    ...profile,
+    name: displayNameForUser({ username: profile.username, displayName }),
+    canInvite: isVerifiedContributor(user) && !pendingIds.has(profile.id)
+  })).sort((a, b) => a.name.localeCompare(b.name, locale));
+  const fr = locale === "fr";
+  const membersOnline = fr
+    ? `${memberCount} membre${memberCount > 1 ? "s" : ""} en ligne`
+    : `${memberCount} member${memberCount === 1 ? "" : "s"} online`;
   const actionCount = incomingCount + unreadChatCount;
 
   return {
     actionCount,
     currentUserId: userId,
+    hideOnlineFromNonFriends: user.hideOnlineFromNonFriends,
+    hasOthersOnline: memberCount > 0,
+    otherMembers,
     incomingCount,
     locale,
     friends,
@@ -189,9 +241,13 @@ export async function friendsMenuDataForUser(user: PermissionUser): Promise<Frie
     unreadChatCount,
     labels: {
       friends: t.social.friends,
+      otherMembers: fr ? "Autres membres en ligne" : "Other members online",
+      hideOnline: fr ? "Masquer ma présence aux non-amis" : "Hide my online status from non-friends",
+      visibilityError: fr ? "Réglage non enregistré. Réessayez." : "Could not save this setting. Please try again.",
+      addFriendDialog: t.social.addFriendDialog,
       friendsMenuSettings: t.social.friendsMenuSettings,
       closeFriendsMenu: t.social.closeFriendsMenu,
-      searchFriends: t.social.searchFriends,
+      searchFriends: otherMembers.length ? (fr ? "Rechercher un membre" : "Search members") : t.social.searchFriends,
       sortBy: t.social.sortBy,
       sortRecent: t.social.sortRecent,
       sortAlphabetical: t.social.sortAlphabetical,
@@ -215,7 +271,7 @@ export async function friendsMenuDataForUser(user: PermissionUser): Promise<Frie
       edited: t.social.edited,
       imageRequirements: t.social.imageRequirements,
       noFriendsYet: t.social.noFriendsYet,
-      noFriendsToShow: t.social.noFriendsToShow,
+      noFriendsToShow: otherMembers.length ? (fr ? "Aucun membre trouvé." : "No members found.") : t.social.noFriendsToShow,
       noMessagesYet: t.social.noMessagesYet,
       conversationLoadError: t.social.conversationLoadError,
       messageSendError: t.social.messageSendError,
@@ -224,7 +280,7 @@ export async function friendsMenuDataForUser(user: PermissionUser): Promise<Frie
       newMessagesBelow: t.social.newMessagesBelowLabel,
       offline: t.social.offline,
       online: t.social.online,
-      onlineShort: t.social.friendsOnline(onlineCount),
+      onlineShort: !showMembers ? t.social.friendsOnline(onlineCount) : memberCount ? membersOnline : t.social.friends,
       openFullChat: t.social.openFullChat,
       pendingRequests: incomingCount > 0 ? t.social.pendingRequests(incomingCount) : null,
       send: t.social.send,

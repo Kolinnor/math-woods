@@ -12,7 +12,7 @@ export function ForumFilters({ locale, query, category, language, view, hidden }
   }}>
     <input type="hidden" name="view" value={view} />
     {hidden && <input type="hidden" name="hidden" value="1" />}
-    <label className="forum-search"><span className="sr-only">{copy.search}</span><input type="search" name="q" placeholder={copy.search} defaultValue={query} maxLength={200} /></label>
+    <label className="forum-search"><span className="sr-only">{copy.search}</span><input type="search" name="q" placeholder={locale === "fr" ? "Chercher dans le forum…" : "Search the forum…"} defaultValue={query} maxLength={200} /></label>
     <label><span className="sr-only">{copy.category}</span><select name="category" defaultValue={category}>
       <option value="">{copy.allCategories}</option>{FORUM_CATEGORIES.map(key => <option value={key} key={key}>{copy.categories[key]}</option>)}
     </select></label>

@@ -1,4 +1,8 @@
 import Link from "next/link";
+import { AsyncMarkdownInline } from "@/components/AsyncMarkdownInline";
+import { MarkdownBlock } from "@/components/MarkdownBlock";
+import { referenceParts, referencePartKey, presentationTargets } from "@/lib/reference-parts";
+import { renderMarkdown } from "@/lib/markdown";
 import { LibraryMissingEntry } from "@/components/library/LibraryMissingEntry";
 import { notFound, permanentRedirect } from "next/navigation";
 import { BookCopy, Clock3, Code2, ExternalLink, Puzzle, Sigma, TreePine, UsersRound } from "lucide-react";
@@ -30,7 +34,7 @@ function hostName(url: string) {
   try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; }
 }
 
-export default async function LibraryReferencePage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ duplicate?: string; lang?: string; returnTo?: string; missingTitle?: string }> }) {
+export default async function LibraryReferencePage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ duplicate?: string; part?: string; lang?: string; returnTo?: string; missingTitle?: string }> }) {
   const { slug } = await params;
   const [locale, user, query, eras, entry] = await Promise.all([
     getInterfaceLocale(), requireModerator(), searchParams, getLibraryEras(),
@@ -86,14 +90,28 @@ export default async function LibraryReferencePage({ params, searchParams }: { p
     ["ISBN", entry.isbn]
   ] as const).filter(([, value]) => value);
   const peopleRole = (category: string) => category === "SOURCE" ? (fr ? "citée comme source" : "cited as a source") : category === "WORK" ? (fr ? "œuvre de cette personne" : "work by this person") : (fr ? "référence associée" : "related reference");
-  const siteLinks = entry.problemLinks.length + entry.conceptLinks.length;
+  const presentation = referenceParts(translation?.descriptionMarkdown ?? "", [...entry.conceptLinks, ...entry.problemLinks], fr);
+  const part = presentation.parts.find(item => item.key === query.part);
+  if (query.part && !part) notFound();
+  const workHref = `/library/references/${entry.slug}?lang=${editLanguage}`;
+  const partHref = (key: string) => `${workHref}&part=${key}`;
+  const html = part ? await renderMarkdown(part.markdown)
+    : presentation.divided ? await renderMarkdown(presentation.introduction) : translation?.descriptionHtml ?? "";
+  const linked = presentationTargets(part ? html : translation?.descriptionHtml ?? "");
+  const inPart = (locator: string | null) => !part || referencePartKey(locator) === part.key;
+  const conceptLinks = entry.conceptLinks.filter(({ concept, locator }) => inPart(locator) && !linked.has(`/concepts/${concept.slug}`));
+  const problemLinks = entry.problemLinks.filter(({ problem, locator }) => inPart(locator) && !linked.has(`/problems/${problem.slug}`));
+  const siteLinks = problemLinks.length + conceptLinks.length;
+  const partIndex = part ? presentation.parts.indexOf(part) : -1;
+  const previous = presentation.parts[partIndex - 1];
+  const next = presentation.parts[partIndex + 1];
 
   return (
     <LibraryPageLayout locale={locale}
       titleBelowHero
       className="library-entry-page reference-entry-page"
       eyebrow={<LibraryBreadcrumb locale={locale} section="references" backHref={returnTo} />}
-      title={<>{translation?.displayTitle ?? entry.canonicalTitle}{translation && <ContentLanguageFallback language={translation.language} expectedLanguage={contentLanguage} />}</>}
+      title={<>{translation?.displayTitle ?? entry.canonicalTitle}{part && <> · <AsyncMarkdownInline markdown={part.title} /></>}{translation && <ContentLanguageFallback language={translation.language} expectedLanguage={contentLanguage} />}</>}
       description={byline || undefined}
       meta={<LibraryEntryToolbar locale={locale} backHref={returnTo} href={`/library/references/${entry.slug}`} languages={entry.translations.map(t => t.language)} activeLanguage={editLanguage} status={entry.status} reviewed={Boolean(entry.reviewedAt)} />}
     >
@@ -102,7 +120,13 @@ export default async function LibraryReferencePage({ params, searchParams }: { p
           {query.duplicate && <p className="quality-banner">{fr ? "Cette référence existe déjà : vous avez été redirigé vers sa fiche." : "This reference already exists, so you were redirected to its record."}</p>}
           <LibraryReviewNote status={entry.status} note={entry.reviewNote} locale={locale} />
 
-          <section className="reference-record" data-type={entry.referenceType.toLowerCase()} aria-label={fr ? "Notice bibliographique" : "Bibliographic record"}>
+          {part ? (
+            <nav className="reference-part-nav" aria-label={fr ? "Navigation dans l’œuvre" : "Browse this work"}>
+              <Link href={workHref as never}>{fr ? "Sommaire" : "Contents"}</Link>
+              {previous && <Link href={partHref(previous.key) as never}>← <AsyncMarkdownInline markdown={previous.title} /></Link>}
+              {next && <Link href={partHref(next.key) as never}><AsyncMarkdownInline markdown={next.title} /> →</Link>}
+            </nav>
+          ) : <section className="reference-record" data-type={entry.referenceType.toLowerCase()} aria-label={fr ? "Notice bibliographique" : "Bibliographic record"}>
             <div className="reference-record-cover">
               {entry.iconUrl
                 ? <><img src={entry.iconUrl} alt={entry.imageAlt ?? ""} /><ImageCredit credit={entry.imageCredit} creditUrl={entry.imageCreditUrl} license={entry.imageLicense} label={copy.imageCredit} /></>
@@ -118,13 +142,23 @@ export default async function LibraryReferencePage({ params, searchParams }: { p
                 {entry.work?.status === "PUBLISHED" && <p className="reference-record-work">{fr ? "Édition de " : "Edition of "}<Link href={`/library/references/${entry.work.slug}` as never}>{entry.work.canonicalTitle}</Link></p>}
               </div>}
             </div>
-          </section>
+          </section>}
 
-          {translation?.descriptionHtml.trim() && <div className="library-reading-card">
-            <section><h2>{fr ? "Présentation" : "About"}</h2><div className="prose-math" dangerouslySetInnerHTML={{ __html: translation.descriptionHtml }} /></section>
+          {html.trim() && <div className="library-reading-card">
+            <section>{!part && <h2>{fr ? "Présentation" : "About"}</h2>}<MarkdownBlock html={html} /></section>
           </div>}
+          {!part && presentation.parts.length > 0 && (
+            <section className="library-entry-section">
+              <h2>{fr ? "Sommaire" : "Contents"}</h2>
+              <ol className="library-link-list">
+                {presentation.parts.map(item => <li key={item.key} className="library-link-item">
+                  <Link className="library-link-title" href={partHref(item.key) as never}><AsyncMarkdownInline markdown={item.title} /></Link>
+                </li>)}
+              </ol>
+            </section>
+          )}
 
-          {entry.editions.length > 0 && <section className="library-entry-section" data-category="editions">
+          {!part && entry.editions.length > 0 && <section className="library-entry-section" data-category="editions">
             <h2><BookCopy size={18} aria-hidden="true" />{fr ? "Éditions et traductions" : "Editions and translations"}<span className="library-entry-section-count">{entry.editions.length}</span></h2>
             <ol className="library-link-list">{entry.editions.map(edition => <li key={edition.id} className="library-link-item">
               <span className="library-type-icon"><LibraryReferenceTypeIcon type={edition.referenceType} size={17} /></span>
@@ -132,7 +166,7 @@ export default async function LibraryReferencePage({ params, searchParams }: { p
             </li>)}</ol>
           </section>}
 
-          {relatedPeople.length > 0 && <section className="library-entry-section" data-category="people">
+          {!part && relatedPeople.length > 0 && <section className="library-entry-section" data-category="people">
             <h2><UsersRound size={18} aria-hidden="true" />{fr ? "Mathématiciens" : "Mathematicians"}<span className="library-entry-section-count">{relatedPeople.length}</span></h2>
             <ul className="library-people-cards">{relatedPeople.map(item => {
               const person = item.person;
@@ -144,7 +178,7 @@ export default async function LibraryReferencePage({ params, searchParams }: { p
             })}</ul>
           </section>}
 
-          {milestones.length > 0 && <section className="library-entry-section" data-category="history">
+          {!part && milestones.length > 0 && <section className="library-entry-section" data-category="history">
             <h2><Clock3 size={18} aria-hidden="true" />{fr ? "Dans l’histoire" : "In history"}<span className="library-entry-section-count">{milestones.length}</span></h2>
             <ol className="library-mini-timeline">{milestones.map(({ milestone, note }) => {
               const t = localizedTranslation(milestone.translations, locale);
@@ -152,19 +186,19 @@ export default async function LibraryReferencePage({ params, searchParams }: { p
             })}</ol>
           </section>}
 
-          {siteLinks > 0 && <section className="library-entry-section" data-category="site">
-            <h2><TreePine size={18} aria-hidden="true" />{fr ? "Sur Math Woods" : "On Math Woods"}<span className="library-entry-section-count">{siteLinks}</span></h2>
+          {siteLinks > 0 && <details open={part ? true : undefined} className="library-entry-section reference-site-links" data-category="site">
+            <summary><TreePine size={18} aria-hidden="true" />{fr ? "Autres liens sur Math Woods" : "More on Math Woods"}<span className="library-entry-section-count">{siteLinks}</span></summary>
             <ol className="library-link-list">
-              {entry.conceptLinks.map(link => <li key={`c-${link.id}`} className="library-link-item">
+              {conceptLinks.map(link => <li key={`c-${link.id}`} className="library-link-item">
                 <span className="library-type-icon" data-kind="concept"><Sigma size={17} aria-hidden="true" /></span>
-                <div><span><Link className="library-link-title" href={`/concepts/${link.concept.slug}` as never}>{link.concept.title}</Link><ContentLanguageFallback language={link.concept.language} expectedLanguage={locale} /></span><small className="library-link-meta">{fr ? "Concept" : "Concept"} · {referenceRoleLabel(link.role, locale)}{link.locator ? `, ${link.locator}` : ""}</small></div>
+                <div><span><Link className="library-link-title" href={`/concepts/${link.concept.slug}` as never}><AsyncMarkdownInline markdown={link.concept.title} /></Link><ContentLanguageFallback language={link.concept.language} expectedLanguage={locale} /></span><small className="library-link-meta">{fr ? "Concept" : "Concept"} · {referenceRoleLabel(link.role, locale)}{link.locator ? `, ${link.locator}` : ""}</small></div>
               </li>)}
-              {entry.problemLinks.map(link => <li key={`p-${link.id}`} className="library-link-item">
+              {problemLinks.map(link => <li key={`p-${link.id}`} className="library-link-item">
                 <span className="library-type-icon" data-kind="problem"><Puzzle size={17} aria-hidden="true" /></span>
-                <div><span><Link className="library-link-title" href={`/problems/${link.problem.slug}` as never}>{link.problem.title}</Link><ContentLanguageFallback language={link.problem.language} expectedLanguage={locale} /></span><small className="library-link-meta">{fr ? "Problème" : "Problem"} · {referenceRoleLabel(link.role, locale)}{link.locator ? `, ${link.locator}` : ""}</small></div>
+                <div><span><Link className="library-link-title" href={`/problems/${link.problem.slug}` as never}><AsyncMarkdownInline markdown={link.problem.title} /></Link><ContentLanguageFallback language={link.problem.language} expectedLanguage={locale} /></span><small className="library-link-meta">{fr ? "Problème" : "Problem"} · {referenceRoleLabel(link.role, locale)}{link.locator ? `, ${link.locator}` : ""}</small></div>
               </li>)}
             </ol>
-          </section>}
+          </details>}
 
           <details className="library-bibtex-panel">
             <summary><Code2 size={16} aria-hidden="true" />{fr ? "Citer cette référence (BibTeX)" : "Cite this reference (BibTeX)"}<span className="library-bibtex-key">{bibliography.key}</span></summary>

@@ -44,7 +44,8 @@ export default async function ConceptContributorGuidePage({
 
   return (
     <ForestPageLayout
-      title={content.title}
+      className="concept-guide-page"
+      title={content.title.replace(/ +\?$/, locale === "fr" ? "\u00a0?" : "?")}
       description={content.description}
       heroImage="/art/birch-grove.jpg"
       heroAlt="Ivan Shishkin, Birch Grove"
@@ -63,6 +64,17 @@ export default async function ConceptContributorGuidePage({
     >
       <div className="concept-guide-admin-layout">
         <article className="concept-contributor-guide">
+          <aside className="concept-guide-welcome">
+            {locale === "fr" ? <>
+              <strong>🌱 N'hésitez pas à créer un concept, même incomplet !</strong>
+              <p>Une définition correcte, accompagnée éventuellement d'un exemple, constitue déjà une contribution précieuse. Vous n'avez pas besoin de maîtriser tous les aspects d'une notion pour commencer à en rédiger la page.</p>
+              <p>Math Woods est un projet collaboratif. D'autres membres pourront compléter, illustrer et améliorer votre travail.</p>
+            </> : <>
+              <strong>🌱 Go ahead and start a concept page, even if it’s incomplete!</strong>
+              <p>A correct definition is already a valuable contribution. Add an example if you like. You don’t need to know everything about a topic to start writing about it.</p>
+              <p>Math Woods is a collaborative project. Other members can build on your work, add illustrations and help improve the page.</p>
+            </>}
+          </aside>
           <MarkdownBlock html={content.bodyHtml} />
         </article>
 

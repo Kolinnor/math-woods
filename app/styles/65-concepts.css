@@ -486,6 +486,23 @@ button.content-status-close:hover {
   gap: 0.6rem;
 }
 
+.concept-guide-page .forest-page-hero h1 { font-size: clamp(2rem, 4vw, 3.2rem); text-wrap: balance; }
+.concept-guide-welcome {
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+  border-left: 4px solid var(--accent);
+  border-radius: 0 7px 7px 0;
+  padding: 1rem 1.2rem;
+  margin-bottom: 1.3rem;
+  line-height: 1.6;
+}
+.concept-guide-welcome strong { color: var(--accent-strong); }
+.concept-guide-welcome p { margin: 0.6rem 0 0; }
+.problem-breadcrumb .exercise-concept-link { color: var(--accent-strong); overflow-wrap: anywhere; }
+
+.concept-detail-page {
+  --mw-hero-band: clamp(110px, 13vw, 154px);
+}
+
 .concept-detail-page .forest-page-hero {
   height: var(--mw-hero-band);
   min-height: var(--mw-hero-band);
@@ -563,19 +580,41 @@ button.content-status-close:hover {
   gap: 1.3rem;
 }
 
-.concept-translation-row {
-  align-items: center;
-  border-bottom: 1px solid #d8d0bd;
-  display: flex;
-  gap: 0.75rem;
-  justify-content: space-between;
-  margin-bottom: 1.1rem;
-  padding-bottom: 0.75rem;
+.concept-detail-page .forest-page-title-strip .forest-page-hero-content {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
 }
 
-.concept-translation-row .translation-menu {
-  margin-top: 0;
+.concept-detail-page .forest-page-title-strip .forest-page-hero-content > div:first-child {
+  flex-basis: min(100%, 16rem);
 }
+
+.concept-detail-page .forest-page-title-strip .forest-page-hero-meta {
+  margin: 0 0 0 auto;
+  width: auto;
+}
+
+.concept-translation-row .translation-menu { margin: 0; }
+.concept-translation-row .translation-menu-popover { left: auto; right: 0; }
+.concept-alias-list, .concept-hatnote { color: var(--mw-secondary); font-size: 0.9rem; }
+.concept-alias-list summary, .concept-note-field summary { cursor: pointer; font-weight: 600; }
+.concept-alias-list li { margin-top: 0.35rem; overflow-wrap: anywhere; }
+.concept-hatnote { font-style: italic; margin: 0 0 0.85rem; padding-inline: 0.5rem; }
+.concept-hatnote .prose-math p { margin: 0; font-size: inherit; }
+.concept-detail-page .reading-header {
+  margin-bottom: 0.75rem;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.concept-detail-page .reading-header > :last-child { margin-bottom: 0; }
+@media (max-width: 700px) {
+  .concept-detail-page .forest-page-title-strip { padding-top: 12px; }
+  .concept-detail-page .concept-detail-workspace { padding-top: 12px; }
+  .concept-detail-page .forest-page-title-strip .forest-page-hero-description { margin-top: 0.25rem; }
+}
+.concept-detail-rail .concept-status-controls { min-width: 0; }
+.concept-detail-rail .concept-status-controls :is(select, textarea, button) { max-width: 100%; }
 
 .concept-detail-page .concept-reading-surface {
   background: var(--mw-reading-surface);

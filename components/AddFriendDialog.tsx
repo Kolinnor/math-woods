@@ -38,10 +38,14 @@ function SendButton({ labels }: { labels: AddFriendDialogLabels }) {
 export function AddFriendDialog({
   username,
   displayName,
+  compact = false,
+  onSent,
   labels
 }: {
   username: string;
   displayName: string;
+  compact?: boolean;
+  onSent?: () => void;
   labels: AddFriendDialogLabels;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -52,8 +56,9 @@ export function AddFriendDialog({
     if (state.ok) {
       formRef.current?.reset();
       dialogRef.current?.close();
+      onSent?.();
     }
-  }, [state]);
+  }, [state, onSent]);
 
   function closeDialog() {
     dialogRef.current?.close();
@@ -61,8 +66,14 @@ export function AddFriendDialog({
 
   return (
     <>
-      <button type="button" className="add-friend-primary-button" onClick={() => dialogRef.current?.showModal()}>
-        {labels.trigger}
+      <button
+        type="button"
+        className={compact ? "friends-menu-invite" : "add-friend-primary-button"}
+        aria-label={compact ? `${labels.trigger} · ${displayName}` : undefined}
+        title={compact ? labels.trigger : undefined}
+        onClick={() => dialogRef.current?.showModal()}
+      >
+        {compact ? <UserPlus size={16} aria-hidden="true" /> : labels.trigger}
       </button>
 
       <dialog ref={dialogRef} className="problem-challenge-dialog">

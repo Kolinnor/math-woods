@@ -412,7 +412,7 @@ export const fr = {
       translations: "traductions",
       dailyProblems: "problèmes du jour",
       favorites: "J’aime reçus",
-      solved: "résolutions reçues"
+      solved: "résolutions"
     },
     roles: {
       OWNER: "Propriétaire",
@@ -437,9 +437,9 @@ export const fr = {
         subtitle: "Problèmes aimés par les autres membres."
       },
       solved: {
-        label: "Résolutions reçues",
-        title: "Classement par résolutions reçues",
-        subtitle: "Problèmes que les autres membres ont marqués comme résolus."
+        label: "Résolutions",
+        title: "Classement par nombre de résolutions",
+        subtitle: "Nombre de fois où d’autres membres ont marqué un problème de cet auteur comme résolu."
       },
       problems: {
         label: "Nombre de problèmes",

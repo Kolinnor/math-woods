@@ -74,7 +74,11 @@ export function HomeEditorialSwitcher({
         {!hidden && problem && <div className="home-editorial-tabs" role="tablist" aria-label={sectionLabel}>
           {tabs.map((tab, index) => <button key={tab} id={`${id}-${tab}-tab`} type="button" role="tab" aria-selected={active === tab} aria-controls={`${id}-${tab}-panel`} tabIndex={active === tab ? 0 : -1} onClick={() => select(tab)} onKeyDown={event => navigateTabs(event, index)}>{tab === "problem" ? problemLabel : contestLabel}</button>)}
         </div>}
-        <button key="visibility" type="button" className="home-editorial-visibility" onClick={toggleHidden}>{hidden ? showContestLabel : hideContestLabel}</button>
+        {(hidden || active === "contest") && (
+          <button key="visibility" type="button" className="home-editorial-visibility" onClick={toggleHidden}>
+            {hidden ? showContestLabel : hideContestLabel}
+          </button>
+        )}
       </div>
       <div id={`${id}-problem-panel`} hidden={active !== "problem"} role={!hidden && problem ? "tabpanel" : undefined} aria-labelledby={!hidden && problem ? `${id}-problem-tab` : undefined}>{problem}</div>
       <div id={`${id}-contest-panel`} hidden={active !== "contest"} role={!hidden && problem ? "tabpanel" : undefined} aria-labelledby={!hidden && problem ? `${id}-contest-tab` : undefined}>{contest}</div>

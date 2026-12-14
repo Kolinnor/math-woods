@@ -29,6 +29,7 @@ type DailyProblemCardProps = {
     heading: string;
     by: string;
     action: string;
+    shortAction: string;
     solved: (count: number) => string;
   };
   solvers?: Array<{ user: CardUser }>;
@@ -57,7 +58,10 @@ export function DailyProblemCard({
           <Difficulty value={problem.difficulty} compact showBand />
         </div>
         <div className="home-daily-action">
-          <span className="mw-primary-button">{labels.action}</span>
+          <span className="mw-primary-button">
+            <span className="daily-action-full">{labels.action}</span>
+            <span className="daily-action-short">{labels.shortAction}</span>
+          </span>
           {solvers.length > 0 && (
             <>
               <span className="home-solver-stack">

@@ -1,3 +1,4 @@
+import { findLatexRanges } from "./latex-ranges.ts";
 import { findMarkdownCodeRanges, overlapsRanges } from "./markdown-ranges.ts";
 
 export type MarkdownQuestionMarker = {
@@ -11,7 +12,8 @@ export type MarkdownQuestionMarker = {
 const QUESTION_MARKER_PATTERN = /^([ \t]*)(\d+\))(?:([ \t]*)([a-z]\))(?=[ \t]+|$)|(?=[ \t]+|$))/gim;
 
 export function findMarkdownQuestionMarkers(markdown: string): MarkdownQuestionMarker[] {
-  const codeRanges = findMarkdownCodeRanges(markdown);
+  if (!/^[ \t]*\d+\)/m.test(markdown)) return [];
+  const codeRanges = [...findMarkdownCodeRanges(markdown), ...findLatexRanges(markdown)];
   const markers: MarkdownQuestionMarker[] = [];
 
   for (const match of markdown.matchAll(QUESTION_MARKER_PATTERN)) {
@@ -44,10 +46,19 @@ export function normalizeMarkdownQuestionMarkers(markdown: string) {
 
   for (let index = markers.length - 1; index >= 0; index -= 1) {
     const marker = markers[index];
-    if (marker.secondaryFrom === null || marker.secondaryTo === null) continue;
+    if (marker.secondaryFrom !== null && marker.secondaryTo !== null) {
+      const secondary = markdown.slice(marker.secondaryFrom, marker.secondaryTo);
+      normalized = `${normalized.slice(0, marker.secondaryFrom)}${marker.compact ? " " : ""}**${secondary}**${normalized.slice(marker.secondaryTo)}`;
+    }
 
-    const secondary = markdown.slice(marker.secondaryFrom, marker.secondaryTo);
-    normalized = `${normalized.slice(0, marker.secondaryFrom)}${marker.compact ? " " : ""}**${secondary}**${normalized.slice(marker.secondaryTo)}`;
+    // Only 1) can interrupt a paragraph in CommonMark. A preamble between
+    // questions must not turn every subsequent question into plain text.
+    const pos = marker.primaryFrom;
+    if (pos === 0 || markdown[pos - 1] !== "\n" || markdown.slice(pos, marker.primaryTo) === "1)") continue;
+    const previous = markdown.slice(markdown.lastIndexOf("\n", pos - 2) + 1, pos - 1);
+    if (previous.trim() && !/^\d+\)/.test(previous)) {
+      normalized = normalized.slice(0, pos) + "\n" + normalized.slice(pos);
+    }
   }
 
   return normalized;

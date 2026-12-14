@@ -800,6 +800,44 @@ body:has(.home-dashboard-guest) .guest-home-sign-in {
   width: 100%;
 }
 
+.friends-menu-list-view :is(.friends-menu-row, .friends-menu-invite, .friends-menu-settings-button) {
+  box-shadow: none;
+}
+
+.friends-menu-members h3 {
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 0.55rem 0.6rem 0.25rem;
+}
+
+.friends-menu-member {
+  align-items: center;
+  display: flex;
+  padding-right: 0.25rem;
+}
+
+.friends-menu-member .friends-menu-row {
+  min-width: 0;
+  text-decoration: none;
+}
+
+.friends-menu-invite {
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  color: var(--accent);
+  display: grid;
+  flex: 0 0 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  place-items: center;
+}
+
+.friends-menu-invite:hover {
+  background: var(--panel-muted);
+}
+
 .friends-menu-row > span:nth-child(2) {
   flex: 1;
   min-width: 0;
@@ -851,6 +889,7 @@ body:has(.home-dashboard-guest) .guest-home-sign-in {
 }
 
 .friends-menu-row small {
+  flex-shrink: 0;
   color: var(--muted);
   font-size: 0.72rem;
   font-weight: 500;
@@ -878,10 +917,16 @@ body:has(.home-dashboard-guest) .guest-home-sign-in {
 }
 
 .friends-menu-list-view {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   max-height: min(23rem, calc(100vh - 8rem));
   min-height: 0;
+}
+
+.friends-menu-list-controls {
+  max-height: 100%;
+  overflow-y: auto;
 }
 
 .friends-menu-list-controls,

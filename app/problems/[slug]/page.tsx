@@ -439,7 +439,8 @@ export default async function ProblemPage({
     relatedSolvedAttempts,
     ownReaction,
     groupSolvers,
-    acceptedFriendships
+    acceptedFriendships,
+    exerciseLinks
   ] = await Promise.all([
     prisma.problem.findMany({
       where: {
@@ -621,8 +622,26 @@ export default async function ProblemPage({
           },
           select: { requesterId: true, addresseeId: true }
         })
-      : Promise.resolve([])
+      : Promise.resolve([]),
+    problem.isExercise ? prisma.concept.findMany({
+      where: {
+        // Featuring a concept in the browser is independent of its exercise links.
+        practiceExercises: { some: { problem: {
+          translationGroupId: problem.translationGroupId,
+          isExercise: true,
+          ...visibleProblemWhere(user)
+        } } }
+      },
+      select: { slug: true, title: true, translationGroupId: true, language: true },
+      orderBy: { title: "asc" }
+    }) : []
   ]);
+  const exerciseConcepts = new Map<string, typeof exerciseLinks[number]>();
+  for (const concept of exerciseLinks) {
+    if (!exerciseConcepts.has(concept.translationGroupId) || concept.language === problem.language) {
+      exerciseConcepts.set(concept.translationGroupId, concept);
+    }
+  }
   const friendIds = new Set(
     acceptedFriendships.map((friendship) =>
       friendship.requesterId === user?.id ? friendship.addresseeId : friendship.requesterId
@@ -984,6 +1003,13 @@ export default async function ProblemPage({
                 {t.problems.exerciseBadge}
               </span>
             )}
+            {[...exerciseConcepts.values()].map((concept) => (
+              <span key={concept.slug}>·{" "}
+                <Link className="exercise-concept-link" href={`/concepts/${concept.slug}`}>
+                  <AsyncMarkdownInline markdown={concept.title} />
+                </Link>
+              </span>
+            ))}
             {problem.qualityStatus === "UNREVIEWED" ? (
               <StatusDisclosure label={t.quality.UNREVIEWED} closeLabel={t.common.close}
                 badge={<span className="problem-review-badge problem-review-unreviewed">{t.quality.UNREVIEWED}</span>}>

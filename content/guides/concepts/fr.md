@@ -11,7 +11,7 @@ Une page de concept doit permettre de comprendre et d'utiliser rapidement une no
 
 # _Comment rédiger une page de concept ?_
 
-Toute page de concept devra être rédigée en LaTeX et suivre la trame qui suit à des fins de standardisation et pour que tout le monde puisse s'y retrouver rapidement.
+Vous pouvez vous inspirer du plan ci-dessous et l’adapter à la notion que vous présentez. Utilisez LaTeX pour les formules.
 *À des fins d'illustrations, on pourra se référer à la page du [[Produit en croix|produit en croix]], du [[Conjugué d'un nombre complexe|conjugué d'un nombre complexe]] ou d'un [[Groupe|groupe]], qui font partie des pages de concepts les plus abouties.*
 
 ## Définition intuitive

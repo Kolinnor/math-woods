@@ -97,7 +97,7 @@
 }
 
 .contest-prose,
-.contest-information-grid > section,
+.contest-information-grid > details,
 .contest-participate,
 .contest-entries,
 .contest-archive,
@@ -116,7 +116,14 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.contest-information-grid h2,
+.contest-information-grid summary {
+  font-size: 1.08rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.contest-information-grid details[open] summary { margin-bottom: .8rem; }
+
 .contest-participate h2,
 .contest-entries h2,
 .contest-archive h2 {
@@ -489,8 +496,14 @@
   }
 
   .contest-feature-image {
-    min-height: 15rem;
+    width: 100%;
+    aspect-ratio: auto;
+    min-height: 0;
+    height: clamp(8rem, 38vw, 13rem);
   }
+
+  .contest-feature-copy { padding: 1rem; }
+  .contest-information-grid { gap: 0; }
 
   .contest-entry,
   .contest-result-list > div {

@@ -1,0 +1,144 @@
+.primary-nav a[aria-current] {
+  color: #fff;
+  border-radius: 0;
+  box-shadow: inset 0 -2px #f6f1df;
+}
+
+/* Profile overview and rankings */
+.profile-main, .profile-main section, .profile-main .panel { min-width: 0; overflow-wrap: anywhere; }
+.profile-stats {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  margin: .4rem 0 1.3rem;
+  text-align: center;
+}
+.profile-stats a { font-size: .9rem; color: #5a5346; }
+.profile-stats a + a { border-left: 1px solid #cdc5b2; }
+.profile-stats strong { display: block; font-size: 1.35rem; color: #1f5e43; }
+.profile-stats a:is(:hover,[aria-current]) { text-decoration: underline; text-underline-offset: 3px; }
+.profile-tabs a { text-align: center; border-radius: 8px; background: #f9f6ec; }
+.profile-tabs a[aria-current] { color: white; background: #226a46; }
+.profile-main .profile-collection-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: .75rem;
+  font-weight: 600;
+}
+.profile-collection-title a { font-size: .9rem; color: #215e43; }
+.profile-collection-title a:hover { text-decoration: underline; }
+
+.people-directory .users-row { position: relative; }
+.users-profile-link::after { content: ""; position: absolute; inset: 0; }
+.users-profile-link:focus-visible::after { outline: 2px solid #236047; }
+.users-award-link { position: relative; z-index: 1; }
+.users-main { min-width: 0; overflow-wrap: anywhere; }
+.users-stat[data-ranked=true] strong { color: #215941; }
+.ranking-help { flex-basis: min(100%, 29rem); }
+.ranking-help summary { font-weight: 600; cursor: pointer; }
+.ranking-help p { margin-top: .5rem; }
+
+.search-jumps, .auth-jumps { display: flex; flex-wrap: wrap; gap: .5rem; }
+.search-jumps a, .auth-jumps a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: .5rem .85rem;
+  border-radius: 8px;
+  border: 1px solid #cfc7b3;
+  color: #235337;
+  background: #f9f6ec;
+  font-size: .9rem;
+  font-weight: 600;
+}
+.auth-jumps { display: none; }
+.search-jumps { margin-bottom: 1.25rem; }
+.search-groups { grid-template-columns: repeat(auto-fit,minmax(min(100%,20rem),1fr)); }
+.search-groups section, #login, #register { scroll-margin-top: 16px; }
+.search-groups section:target h2 { color: #226a46; }
+.search-groups .panel { overflow-wrap: anywhere; }
+.recent-edits { font-size: .875rem; margin-top: .5rem; }
+.recent-edits summary, .recent-edits a { color: #215e43; cursor: pointer; font-weight: 600; }
+.recent-edits ol { padding-left: 1rem; margin: .75rem 0; border-left: 2px solid #cec6b1; }
+.recent-edits li + li { margin-top: .45rem; }
+.domain-picker .domain-picker-toggle { justify-content: space-between; width: 100%; text-align: left; }
+.domain-picker-toggle[aria-expanded=true] svg { transform: rotate(180deg); }
+.concept-alias-field { min-width: 0; font-size: .9rem; }
+.concept-alias-field summary { width: fit-content; cursor: pointer; font-weight: 600; }
+.concept-alias-field label { margin-top: .5rem; }
+.concept-alias-field textarea[name=aliases] { min-height: 5rem; }
+html[data-background="green"][data-background-tone="sage"] body:has(.forum-shell, .studio-page) {
+  background: #e8e2d3;
+}
+.forum-shell:has(.forum-topics) .forum-context > a { display: none; }
+.forum-shell .forum-topics, .studio-page {
+  border-radius: 11px;
+  background: #f8f4ea;
+  color: #22201d;
+  border: 1px solid #d8d0bd;
+  padding: 0 1rem;
+}
+.studio-page { padding: clamp(.5rem,2vw,1.35rem); }
+.studio-page > :first-child { margin-block: .5rem; }
+.roles-markdown-frame:has(> p:only-child) { min-height: 0; }
+.library-nav .library-nav-sections { scrollbar-width: thin; scrollbar-color: #b1aa94 transparent; }
+
+@media (max-width: 1120px) {
+  .people-directory .users-list .users-row {
+    grid-template-columns: 2.1rem auto minmax(0,1fr) auto;
+    gap: .55rem;
+    padding: .85rem .25rem;
+  }
+  .people-directory .users-row .users-stat { display: none; }
+  .people-directory .users-row .users-stat[data-ranked=true] { display: block; text-align: right; }
+  .people-directory .users-stat small { display: block; }
+  .users-controls .users-search-form { max-width: none; }
+}
+@media (max-width: 767px) {
+  .auth-jumps { display: flex; }
+  .auth-jumps a { flex: 1; text-align: center; }
+}
+@media (max-width: 760px) {
+  .member-profile .forest-page-hero, .people-directory .forest-page-hero {
+    min-height: 9.5rem;
+    height: auto;
+    padding-top: 5.3rem;
+  }
+  .member-profile .profile-hero-title { flex-direction: row; align-items: center; gap: 1rem; }
+  .member-profile .profile-hero-avatar.user-avatar-xl { width: 4rem; height: 4rem; }
+  .member-profile .forest-page-hero h1 { font-size: 1.85rem; }
+  .profile-tabs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .4rem; margin-bottom: .8rem; }
+  .profile-stats a { font-size: .81rem; }
+  .contest-page .forest-page-hero { min-height: 11rem; }
+  .contest-page .contest-meta-grid { gap: .5rem; margin-top: .5rem; padding-top: .85rem; }
+  .contest-meta-grid span { align-items: baseline; font-size: .875rem; }
+  .contest-meta-grid span > svg { flex: none; align-self: flex-start; margin-top: .1rem; }
+  .contest-meta-grid span strong { white-space: nowrap; }
+  .contest-page .contest-prose, .contest-page .contest-participate { margin-top: .7rem; }
+  .contest-participate > a:only-child { width: 100%; justify-content: center; }
+  .profile-main .panel { padding: .9rem; border-radius: 11px; }
+  .people-directory .forest-page-primary > section { padding: .85rem; }
+  .people-directory .users-controls { display: grid; grid-template-columns: 1fr minmax(7rem,43%); gap: .5rem; }
+  .people-directory .users-controls * { min-width: 0; }
+  .people-directory .users-controls[data-wide] { grid-template-columns: minmax(0,1fr) 52%; }
+  .people-directory .users-sort-form select { width: 100%; padding-inline: .5rem; font-size: .875rem; }
+  .people-directory .users-stat small { position: absolute; clip-path: inset(50%); width: 1px; }
+  .people-directory .user-avatar-lg { width: 2.65rem; height: 2.65rem; }
+  .people-directory .ranking-help { order: 2; font-size: .875rem; }
+  .problem-detail-shell .problem-primary-actions { gap: .55rem; }
+  .problem-primary-actions .problem-action-tile { min-height: 58px; padding: 8px 12px; }
+  .problem-primary-actions .problem-action-tile.attempted:not([aria-disabled=true]) small { display: none; }
+  .problem-primary-actions .problem-action-tile strong { font-size: .94rem; }
+  .problem-primary-actions .problem-action-tile.favorite,
+  .problem-primary-actions .problem-action-tile.attempted { border-width: 1px; }
+  .site-main:has(input:focus, select:focus, textarea:focus, [contenteditable=true]:focus) ~ .floating-friends-menu:not(:focus-within) {
+    visibility: hidden;
+  }
+}
+@media (max-width: 365px) {
+  .people-directory .users-controls, .people-directory .users-controls[data-wide] { grid-template-columns: minmax(0,1fr); }
+  .people-directory .users-list .users-row { gap: .35rem; grid-template-columns: 1.7rem auto minmax(0,1fr) auto; }
+}

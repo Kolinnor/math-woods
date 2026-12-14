@@ -455,6 +455,7 @@ model User {
   websiteUrl                      String?
   mathematicalDomains             MathDomain[]                    @default([])
   openToCollaboration             Boolean                         @default(false)
+  hideOnlineFromNonFriends        Boolean                         @default(false)
   mathLevel                       UserMathLevel?
   reputation                      Int                             @default(0)
   role                            Role                            @default(USER)
@@ -779,6 +780,7 @@ model Session {
 
   @@index([userId])
   @@index([expiresAt])
+  @@index([lastSeenAt])
 }
 
 model Friendship {

@@ -7,5 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function JsxGraphStudioPage() {
-  return <JsxGraphStudio />;
+  return <div className="studio-page"><JsxGraphStudio /></div>;
 }

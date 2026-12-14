@@ -3,7 +3,7 @@
 import { FriendshipStatus, NotificationType } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireVerifiedUser } from "@/lib/auth";
+import { requireUser, requireVerifiedUser } from "@/lib/auth";
 import { deleteStoredChatImage } from "@/lib/chat-images";
 import { directChatClearPlan } from "@/lib/chat-clear";
 import { CONTENT_LIMITS, optionalBoundedText } from "@/lib/content-limits";
@@ -15,6 +15,16 @@ import { createNotification } from "@/lib/notifications";
 import { assertRateLimit } from "@/lib/rate-limit";
 import { displayNameForUser } from "@/lib/user-display";
 import { usernameLookupFilter } from "@/lib/usernames";
+
+export async function setOnlineVisibilityAction(hidden: boolean) {
+  const user = await requireUser();
+  if (typeof hidden !== "boolean") throw new Error("Invalid visibility setting.");
+  await assertRateLimit(`online-visibility:${user.id}`, 20, 60_000);
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { hideOnlineFromNonFriends: hidden }
+  });
+}
 
 async function friendshipBetween(userId: number, otherUserId: number) {
   return prisma.friendship.findFirst({

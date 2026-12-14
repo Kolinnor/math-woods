@@ -1,3 +1,4 @@
+import { LibraryHeroImage } from "@/components/library/LibraryHeroImage";
 import type { ComponentProps } from "react";
 import { ForestPageLayout } from "@/components/ForestPageLayout";
 
@@ -10,8 +11,10 @@ export function LibraryPageLayout({ locale, ...props }: LibraryPageLayoutProps) 
     <ForestPageLayout
       {...props}
       description={undefined}
-      heroImage="/art/history-forest-ruins.avif"
-      heroAlt={locale === "fr" ? "Ruines de pierre au milieu de collines boisées" : "Stone ruins among forested hills"}
+      heroImage={
+        <LibraryHeroImage
+          alt={locale === "fr" ? "Ruines de pierre au milieu de collines boisées" : "Stone ruins among forested hills"} />
+      }
     />
   );
 }

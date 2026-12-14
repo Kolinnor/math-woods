@@ -103,6 +103,7 @@ export default async function DailyProblemPreviewPage({
             heading: locale === "fr" ? "Problème du jour" : "Problem of the day",
             by: locale === "fr" ? "par" : "by",
             action: locale === "fr" ? "Résoudre le problème du jour" : "Solve today's problem",
+            shortAction: locale === "fr" ? "Résoudre le problème" : "Solve the problem",
             solved: (count) => locale === "fr"
               ? `${count} l'ont résolu`
               : `${count} solved it`

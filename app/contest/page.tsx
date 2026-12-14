@@ -251,11 +251,6 @@ export default async function ContestPage({
 
       {bodyHtml && <section className="contest-prose"><MarkdownBlock html={bodyHtml} /></section>}
 
-      <div className="contest-information-grid">
-        <section><h2>{t.criteria}</h2><MarkdownBlock html={criteriaHtml} /></section>
-        <section><h2>{t.rules}</h2><MarkdownBlock html={rulesHtml} /></section>
-      </div>
-
       {!isPreview && <section className="contest-participate">
         {phase === "open" ? user ? (
           <>
@@ -288,6 +283,11 @@ export default async function ContestPage({
           </>
         ) : <SignInLink className="button">{t.signIn}</SignInLink> : <p className="contest-phase-note">{t[phase === "upcoming" ? "upcoming" : phase === "judging" ? "judging" : "closed"]}</p>}
       </section>}
+
+      <div className="contest-information-grid">
+        <details><summary>{t.criteria}</summary><MarkdownBlock html={criteriaHtml} /></details>
+        <details><summary>{t.rules}</summary><MarkdownBlock html={rulesHtml} /></details>
+      </div>
 
       <section className="contest-entries">
         <div className="mw-section-heading"><h2>{t.entries}</h2><span>{featured.submissions.length}</span></div>

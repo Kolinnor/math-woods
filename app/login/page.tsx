@@ -59,6 +59,10 @@ export default async function LoginPage({
       description={t.auth.description}
     >
     <div className="grid gap-6">
+      <nav className="auth-jumps" aria-label={t.auth.signIn}>
+        <a href="#login">{t.auth.signIn}</a>
+        <a href="#register">{t.auth.createAccount}</a>
+      </nav>
       {passwordReset && (
         <p className="panel border-green-700 bg-green-50 p-4 text-sm text-green-900">{t.auth.passwordResetSuccess}</p>
       )}
@@ -81,8 +85,8 @@ export default async function LoginPage({
         </section>
       )}
       <div className="grid gap-6 md:grid-cols-2">
-      <section>
-        <h1 className="mb-2 text-2xl font-bold">{t.auth.signIn}</h1>
+      <section id="login">
+        <h2 className="mb-2 text-2xl font-bold">{t.auth.signIn}</h2>
         {loginError && <p className="quality-banner quality-needs-work mb-4">{loginError}</p>}
         <form action={loginAction} className="panel grid gap-4 p-5">
           <input type="hidden" name="returnTo" value={returnTo} />
@@ -101,7 +105,7 @@ export default async function LoginPage({
         </form>
       </section>
 
-      <section>
+      <section id="register">
         <h2 className="mb-2 text-2xl font-bold">{t.auth.createAccount}</h2>
         {registerError && <p className="quality-banner quality-needs-work mb-4">{registerError}</p>}
         <form action={registerAction} className="panel grid gap-4 p-5">

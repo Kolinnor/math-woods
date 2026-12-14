@@ -11,13 +11,13 @@ export function ImageCredit({
   license?: string | null;
   label: string;
 }) {
-  if (!credit && !license) return null;
+  if (!credit && !license && !creditUrl) return null;
 
   return (
-    <details className="library-image-credit">
+    <details className="library-image-credit" data-image-info="" data-credit={credit} data-source={creditUrl} data-license={license}>
       <summary aria-label={label} title={label}><Info size={14} aria-hidden="true" /></summary>
       <p>
-        {creditUrl && credit ? <a href={creditUrl} rel="noreferrer">{credit}</a> : credit}
+        {creditUrl && /^https?:\/\//i.test(creditUrl) ? <a href={creditUrl} rel="noreferrer">{credit || label}</a> : credit}
         {credit && license ? " · " : null}
         {license}
       </p>

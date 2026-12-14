@@ -1,3 +1,5 @@
+import { BrowseActions, BrowseFilters } from "@/components/BrowseControls";
+import { Search } from "lucide-react";
 import { matchingSearchTextIds } from "@/lib/search-text-db";
 import { MathDomain, Prisma, QualityStatus } from "@prisma/client";
 import type { Metadata } from "next";
@@ -860,7 +862,7 @@ export default async function ProblemsPage({
                 : ""}
             </p>
           </div>
-          <div className="problems-hero-actions">
+          <BrowseActions locale={interfaceLocale} className="problems-hero-actions">
             <Link href="/problems/new" className="button">
               {t.problems.addProblem}
             </Link>
@@ -873,11 +875,11 @@ export default async function ProblemsPage({
               placeholder={t.problems.requestProblemPlaceholder}
               submitLabel={t.contributingPage.sendRequest}
             />
-          </div>
+          </BrowseActions>
         </div>
       </section>
 
-      {user && !inProgressView && (
+      {user && !inProgressView && (shortcutGroups.length > 0 || Boolean(recommendationView?.items.length)) && (
         <ProblemShortcutPanels
           key={`${user.id}:${preferredLanguage}:${interfaceLocale}`}
           labels={{ recommended: t.problems.recommendedForYou, inProgress: t.problems.inProgressProblems, viewAll: t.problems.viewAllInProgress }}
@@ -928,18 +930,6 @@ export default async function ProblemsPage({
         />
       )}
 
-      <ProblemDomainStrip
-        domains={translatedDomainOptions(PROBLEM_DOMAINS, t.home.domainLabels)}
-        families={PROBLEM_DOMAIN_FAMILIES}
-        initiallyExpanded={domainView === "all"}
-        labels={t.problems.domainBrowser}
-        locale={interfaceLocale}
-        problemCounts={domainProblemCounts}
-        contentTypeCounts={showsProblems && showsExercises ? domainContentTypeCounts : undefined}
-        progress={domainProgress}
-        selectedDomain={domainValue}
-      />
-
       <div className="problems-workspace" data-tour-target="problem-browser">
         <aside className="problems-filter-panel">
           <LiveSearchForm
@@ -949,127 +939,157 @@ export default async function ProblemsPage({
           >
             <label className="problem-filter-search">
               <span>{t.problems.searchProblems}</span>
-              <input name="q" defaultValue={query} />
+              <Search size={17} aria-hidden="true" />
+              <input type="search" name="q" defaultValue={query} placeholder={interfaceLocale === "fr" ? "Rechercher un problème…" : "Search problems…"} />
             </label>
-            <RandomProblemButton
-              label={t.problems.randomProblem}
-              slugs={dedupedProblems.map((problem) => problem.slug)}
-            />
-            {domainValue && <input type="hidden" name="domain" value={domainValue} />}
-            {styleValue && <input type="hidden" name="style" value={styleValue} />}
+            <BrowseFilters
+              locale={interfaceLocale}
+              domains={t.problems.domainPicker.domains}
+              domain={domainValue ? progressScope : undefined}
+              expanded={domainView === "all"}
+              active={[
+                showsExercises && (showsProblems ? t.problems.mixedTitle : t.problems.exerciseType),
+                !includesEveryLanguage && languageValues.join(", ").toUpperCase(),
+                difficultyWhere ? `${t.problems.difficulty} ${difficultyMinValue ?? 1}–${difficultyMaxValue ?? 100}` : undefined,
+                qualityValue && t.quality[qualityValue],
+                progressValue === "solved" && t.problems.solved,
+                progressValue === "unsolved" && t.problems.unsolved,
+                ownershipValue !== "all" && (ownershipValue === "mine" ? t.problems.onlyOwnProblems : t.problems.onlyOtherProblems),
+                solutionValue !== "all" && (solutionValue === "with" ? t.problems.withSolutions : t.problems.withoutSolutions),
+                authorQuery, styleValue && problemStyleLabel(styleValue, interfaceLocale), tagSlug,
+                advancedFilters.length > 0 && t.problems.advancedFilters.title
+              ]}
+              random={<RandomProblemButton label={t.problems.randomProblem} shortLabel={t.concepts.random}
+                slugs={dedupedProblems.map((problem) => problem.slug)} />}
+            >
+              {domainValue && <input type="hidden" name="domain" value={domainValue} />}
+              {styleValue && <input type="hidden" name="style" value={styleValue} />}
 
-            <RememberProblemContentTypes cookieName={contentTypesCookieName} selected={contentTypeValues} persist={!inProgressView}>
-              <fieldset className="problem-language-filter">
-                <legend className="problem-content-filter-legend">
-                  {t.problems.contentTypes}
-                  <FieldHelp text={t.problems.exerciseTypeHelp} />
-                </legend>
-                <label>
-                  <input
-                    name="contentType"
-                    type="checkbox"
-                    value="problem"
-                    defaultChecked={showsProblems}
-                  />
-                  <span>{t.problems.problemType}</span>
-                </label>
-                <label>
-                  <input
-                    name="contentType"
-                    type="checkbox"
-                    value="exercise"
-                    defaultChecked={showsExercises}
-                  />
-                  <span>{t.problems.exerciseType}</span>
-                </label>
-              </fieldset>
-            </RememberProblemContentTypes>
-
-            <div className="problem-filter-section">
-              <p>{t.problems.difficulty}</p>
-              <ProblemDifficultyFilter
-                customBounds={hasCustomDifficultyBounds}
-                initialMax={difficultyMaxValue}
-                initialMin={difficultyMinValue}
-                ranges={difficultyRanges}
-                selectedRange={difficultyRangeSelectValue}
-                labels={{
-                  minimum: t.problems.minimumDifficulty,
-                  maximum: t.problems.maximumDifficulty,
-                  preset: t.problems.difficultyPreset,
-                  custom: t.problems.customDifficulty
-                }}
-              />
-            </div>
-
-            <div className="problem-filter-section">
-              <fieldset className="problem-language-filter">
-                <legend>{t.problems.languages}</legend>
-                {ACTIVE_CONTENT_LANGUAGES.map((languageOption) => (
-                  <label key={languageOption.code}>
+              <RememberProblemContentTypes cookieName={contentTypesCookieName} selected={contentTypeValues} persist={!inProgressView}>
+                <fieldset className="problem-language-filter">
+                  <legend className="problem-content-filter-legend">
+                    {t.problems.contentTypes}
+                    <FieldHelp text={t.problems.exerciseTypeHelp} />
+                  </legend>
+                  <label>
                     <input
-                      name="language"
+                      name="contentType"
                       type="checkbox"
-                      value={languageOption.code}
-                      defaultChecked={languageValues.includes(languageOption.code)}
+                      value="problem"
+                      defaultChecked={showsProblems}
                     />
-                    <span>{languageOption.code.toUpperCase()}</span>
+                    <span>{t.problems.problemType}</span>
                   </label>
-                ))}
-              </fieldset>
-            </div>
+                  <label>
+                    <input
+                      name="contentType"
+                      type="checkbox"
+                      value="exercise"
+                      defaultChecked={showsExercises}
+                    />
+                    <span>{t.problems.exerciseType}</span>
+                  </label>
+                </fieldset>
+              </RememberProblemContentTypes>
 
-            <div className="problem-filter-section">
-              <p>{t.problems.status}</p>
-              {user && (
-                <select name="progress" defaultValue={progressValue} aria-label={t.problems.solvedStatus}>
-                  <option value="unsolved">{t.problems.unsolved}</option>
-                  <option value="solved">{t.problems.solved}</option>
-                  <option value="inProgress">{t.problems.inProgress}</option>
-                  <option value="all">{t.problems.allProblems}</option>
-                </select>
-              )}
-              {user && (
-                <select name="ownership" defaultValue={ownershipValue} aria-label={t.problems.ownershipStatus}>
-                  <option value="all">{t.problems.includeOwnProblems}</option>
-                  <option value="mine">{t.problems.onlyOwnProblems}</option>
-                  <option value="others">{t.problems.onlyOtherProblems}</option>
-                </select>
-              )}
-              <select name="quality" defaultValue={qualityValue ?? ""}>
-                <option value="">{t.problems.anyQuality}</option>
-                <option value="NEEDS_WORK">{t.problems.needsWork}</option>
-                <option value="UNREVIEWED">{t.problems.unreviewed}</option>
-                <option value="REVIEWED">{t.problems.reviewed}</option>
-              </select>
-              <select name="solutions" defaultValue={solutionValue} aria-label={t.problems.solutionStatus}>
-                <option value="with">{t.problems.withSolutions}</option>
-                <option value="all">{t.problems.anySolutionStatus}</option>
-                <option value="without">{t.problems.withoutSolutions}</option>
-              </select>
-              <label className="problem-filter-inline-field">
-                <span>{t.problems.author}</span>
-                <input name="author" defaultValue={authorQuery} placeholder={t.problems.authorPlaceholder} />
-              </label>
-              {sortValue !== defaultSortValue && <input type="hidden" name="sort" value={sortValue} />}
-            </div>
+              <div className="problem-filter-section">
+                <p>{t.problems.difficulty}</p>
+                <ProblemDifficultyFilter
+                  customBounds={hasCustomDifficultyBounds}
+                  initialMax={difficultyMaxValue}
+                  initialMin={difficultyMinValue}
+                  ranges={difficultyRanges}
+                  selectedRange={difficultyRangeSelectValue}
+                  labels={{
+                    minimum: t.problems.minimumDifficulty,
+                    maximum: t.problems.maximumDifficulty,
+                    preset: t.problems.difficultyPreset,
+                    custom: t.problems.customDifficulty
+                  }}
+                />
+              </div>
 
-            <ProblemFilterBuilder
-              domains={translatedDomainOptions(PROBLEM_DOMAINS, t.home.domainLabels)
-                .flatMap((item) => [item, ...(item.children ?? [])])
-                .map(({ value, label }) => ({ value, label }))}
-              initialFilters={advancedFilters}
-              initialLogic={advancedLogic}
-              labels={t.problems.advancedFilters}
-              statuses={Object.values(QualityStatus)
-                .map((status) => ({ value: status, label: t.quality[status] }))}
-              styles={PROBLEM_STYLE_OPTIONS.map((problemStyle) => ({
-                value: problemStyle,
-                label: problemStyleLabel(problemStyle, interfaceLocale)
-              }))}
-            />
+              <div className="problem-filter-section">
+                <fieldset className="problem-language-filter">
+                  <legend>{t.problems.languages}</legend>
+                  {ACTIVE_CONTENT_LANGUAGES.map((languageOption) => (
+                    <label key={languageOption.code}>
+                      <input
+                        name="language"
+                        type="checkbox"
+                        value={languageOption.code}
+                        defaultChecked={languageValues.includes(languageOption.code)}
+                      />
+                      <span>{languageOption.code.toUpperCase()}</span>
+                    </label>
+                  ))}
+                </fieldset>
+              </div>
+
+              <div className="problem-filter-section">
+                <p>{t.problems.status}</p>
+                {user && (
+                  <select name="progress" defaultValue={progressValue} aria-label={t.problems.solvedStatus}>
+                    <option value="unsolved">{t.problems.unsolved}</option>
+                    <option value="solved">{t.problems.solved}</option>
+                    <option value="inProgress">{t.problems.inProgress}</option>
+                    <option value="all">{t.problems.allProblems}</option>
+                  </select>
+                )}
+                {user && (
+                  <select name="ownership" defaultValue={ownershipValue} aria-label={t.problems.ownershipStatus}>
+                    <option value="all">{t.problems.includeOwnProblems}</option>
+                    <option value="mine">{t.problems.onlyOwnProblems}</option>
+                    <option value="others">{t.problems.onlyOtherProblems}</option>
+                  </select>
+                )}
+                <select name="quality" defaultValue={qualityValue ?? ""}>
+                  <option value="">{t.problems.anyQuality}</option>
+                  <option value="NEEDS_WORK">{t.problems.needsWork}</option>
+                  <option value="UNREVIEWED">{t.problems.unreviewed}</option>
+                  <option value="REVIEWED">{t.problems.reviewed}</option>
+                </select>
+                <select name="solutions" defaultValue={solutionValue} aria-label={t.problems.solutionStatus}>
+                  <option value="with">{t.problems.withSolutions}</option>
+                  <option value="all">{t.problems.anySolutionStatus}</option>
+                  <option value="without">{t.problems.withoutSolutions}</option>
+                </select>
+                <label className="problem-filter-inline-field">
+                  <span>{t.problems.author}</span>
+                  <input name="author" defaultValue={authorQuery} placeholder={t.problems.authorPlaceholder} />
+                </label>
+                {sortValue !== defaultSortValue && <input type="hidden" name="sort" value={sortValue} />}
+              </div>
+
+              <ProblemFilterBuilder
+                domains={translatedDomainOptions(PROBLEM_DOMAINS, t.home.domainLabels)
+                  .flatMap((item) => [item, ...(item.children ?? [])])
+                  .map(({ value, label }) => ({ value, label }))}
+                initialFilters={advancedFilters}
+                initialLogic={advancedLogic}
+                labels={t.problems.advancedFilters}
+                statuses={Object.values(QualityStatus)
+                  .map((status) => ({ value: status, label: t.quality[status] }))}
+                styles={PROBLEM_STYLE_OPTIONS.map((problemStyle) => ({
+                  value: problemStyle,
+                  label: problemStyleLabel(problemStyle, interfaceLocale)
+                }))}
+              />
+            </BrowseFilters>
           </LiveSearchForm>
         </aside>
+
+        <ProblemDomainStrip
+          domains={translatedDomainOptions(PROBLEM_DOMAINS, t.home.domainLabels)}
+          families={PROBLEM_DOMAIN_FAMILIES}
+          initiallyExpanded={domainView === "all"}
+          labels={t.problems.domainBrowser}
+          locale={interfaceLocale}
+          problemCounts={domainProblemCounts}
+          contentTypeCounts={showsProblems && showsExercises ? domainContentTypeCounts : undefined}
+          progress={domainProgress}
+          selectedDomain={domainValue}
+        />
 
         <section className="problems-ledger" aria-label={t.problems.ariaLabel}>
           <div className="problems-ledger-header">

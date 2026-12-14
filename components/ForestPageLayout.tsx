@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 type ForestPageLayoutProps = {
   actions?: ReactNode;
@@ -7,7 +7,7 @@ type ForestPageLayoutProps = {
   description?: ReactNode;
   eyebrow?: ReactNode;
   heroAlt?: string;
-  heroImage?: string;
+  heroImage?: string | ReactElement;
   meta?: ReactNode;
   sidebar?: ReactNode;
   title: ReactNode;
@@ -57,7 +57,7 @@ export function ForestPageLayout({
   return (
     <div className={shellClassName}>
       <section className={`forest-page-hero${titleBelowHero ? " forest-page-hero-compact" : ""}`}>
-        <img src={heroImage} alt={heroAlt} />
+        {typeof heroImage === "string" ? <img src={heroImage} alt={heroAlt} /> : heroImage}
         <div className="forest-page-hero-overlay" />
         {!titleBelowHero && titleContent}
       </section>

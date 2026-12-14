@@ -33,11 +33,15 @@ import "./styles/93-daily-problem-history.css";
 import "./styles/94-particle-burst.css";
 import "./styles/95-content-links.css";
 import "./styles/96-library.css";
+import "./styles/98-browsing.css";
+import "./styles/99-community-reading.css";
+import { SectionLink } from "@/components/SectionLink";
 import { AchievementToast } from "@/components/AchievementToast";
 import { CitationDraftReceipt } from "@/components/CitationDraftReceipt";
 import { AutoClosingDetails } from "@/components/AutoClosingDetails";
 import { EmailVerificationBanner } from "@/components/EmailVerificationBanner";
 import { ErrorReporter } from "@/components/ErrorReporter";
+import { ImageViewer } from "@/components/ImageViewer";
 import { FriendsMenu } from "@/components/FriendsMenu";
 import { GuestProgressPrompt } from "@/components/GuestProgressPrompt";
 import { LanguageSelector } from "@/components/LanguageSelector";
@@ -246,18 +250,18 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <span>Math Woods</span>
             </Link>
             <div className="primary-nav">
-              <Link href="/problems" data-tour-target="nav-problems">{t.nav.problems}</Link>
-              <Link href="/concepts" data-tour-target="nav-concepts">{t.nav.concepts}</Link>
-              {user && canUseAdminTools(user) && <Link href="/tips">{t.nav.tips}</Link>}
-              {user && canUseModerationTools(user) && <Link href={libraryRoute}>{t.nav.library}</Link>}
-              {canAccessForum(user) && <Link href={"/forum" as Route}>Forum</Link>}
-              <Link href={usersRoute}>{t.nav.users}</Link>
-              <Link href="/contest">{t.nav.contest}</Link>
+              <SectionLink href="/problems" data-tour-target="nav-problems">{t.nav.problems}</SectionLink>
+              <SectionLink href="/concepts" data-tour-target="nav-concepts">{t.nav.concepts}</SectionLink>
+              {user && canUseAdminTools(user) && <SectionLink href="/tips">{t.nav.tips}</SectionLink>}
+              {user && canUseModerationTools(user) && <SectionLink href={libraryRoute}>{t.nav.library}</SectionLink>}
+              {canAccessForum(user) && <SectionLink href={"/forum" as Route}>Forum</SectionLink>}
+              <SectionLink href={usersRoute}>{t.nav.users}</SectionLink>
+              <SectionLink href="/contest">{t.nav.contest}</SectionLink>
             </div>
             <div className="nav-tools">
               {!user && (
                 <SignInLink className="guest-home-sign-in">
-                  {t.nav.signIn}
+                  {initialLanguage === "fr" ? "Connexion" : t.nav.signIn}
                 </SignInLink>
               )}
               <LanguageSelector
@@ -280,6 +284,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                     <Link href="/contest">{t.nav.contest}</Link>
                   </div>
                   <div className="nav-menu-divider nav-menu-primary-divider" />
+                  <Link href="/search">{t.common.search}</Link>
                   <Link href={"/announcements" as Route}>{t.nav.announcements}</Link>
                   <Link href="/recent-changes">{t.nav.recentChanges}</Link>
                   <Link href={"/contributing/tasks" as Route}>{t.nav.contributionTasks}</Link>
@@ -333,6 +338,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <main className="site-main site-content-width mx-auto px-4 py-8">
           <MarkdownEditorLabelsProvider labels={t.markdownEditor}>{children}</MarkdownEditorLabelsProvider>
         </main>
+        <ImageViewer fr={initialLanguage === "fr"} />
         {user && (
           <div className="floating-friends-menu">
             <NotificationsMenu userId={user.id} />

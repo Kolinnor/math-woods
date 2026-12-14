@@ -62,6 +62,7 @@ export function ProblemDomainPicker({
     ? initialValues.map((value) => findOption(domains, value)?.value ?? value).slice(0, maxDomains)
     : allowEmpty ? [] : [domains[0]?.value];
   const [values, setValues] = useState(initial.filter(Boolean));
+  const [showChoices, setShowChoices] = useState(!showPrimaryDomain);
   const [spoilers, setSpoilers] = useState(() => new Set(initialSpoilers.map((value) => findOption(domains, value)?.value ?? value)));
   const [expandedDomain, setExpandedDomain] = useState<string | null>(null);
   const selectedOptions = values.map((value) => findOption(domains, value)).filter(Boolean) as DomainOption[];
@@ -159,7 +160,14 @@ export function ProblemDomainPicker({
       {values.map((value) => (
         <input key={value} type="hidden" name={inputName} value={value} />
       ))}
-      {showPrimaryDomain && <div className="domain-picker-primary-selection">
+      {showPrimaryDomain && (
+        <button type="button" className="secondary domain-picker-toggle" aria-expanded={showChoices}
+          onClick={() => { setShowChoices(!showChoices); setExpandedDomain(null); }}>
+          <span>{selectedOptions.map(option => option.label).join(" · ")}</span>
+          <ChevronDown size={16} aria-hidden="true" />
+        </button>
+      )}
+      {showPrimaryDomain && showChoices && <div className="domain-picker-primary-selection">
         {selectedOptions.map((option, index) => <button key={option.value} type="button" className="secondary"
           aria-pressed={index === 0}
           aria-label={index === 0 ? `${option.label} — ${locale === "fr" ? "domaine principal" : "primary domain"}` : `${locale === "fr" ? "Définir comme domaine principal" : "Make primary domain"} : ${option.label}`}
@@ -167,7 +175,7 @@ export function ProblemDomainPicker({
           {option.label}{index === 0 && <strong> · {locale === "fr" ? "Principal" : "Primary"}</strong>}
         </button>)}
       </div>}
-      <div className="domain-picker-grid">
+      {showChoices && <div className="domain-picker-grid">
         {domains.map((domain) => {
           const selected = selectedSet.has(domain.value);
           const hasSelectedChild = domain.children?.some((child) => selectedSet.has(child.value)) ?? false;
@@ -243,7 +251,7 @@ export function ProblemDomainPicker({
             </div>
           );
         })}
-      </div>
+      </div>}
       {showSpoilerToggle && selectedOptions.length > 0 && (
         <div className="domain-spoiler-grid">
           {selectedOptions.map((selected) => (
@@ -260,7 +268,7 @@ export function ProblemDomainPicker({
           ))}
         </div>
       )}
-      {helpText !== null && (
+      {showChoices && helpText !== null && (
         <p className="muted text-xs">{helpText ?? template(labels.chooseUpTo, "count", maxDomains)}</p>
       )}
     </div>

@@ -6,7 +6,7 @@ import { pickRandomDifferent } from "@/lib/random-content";
 
 const LAST_RANDOM_PROBLEM_KEY = "math-woods:last-random-problem";
 
-export function RandomProblemButton({ label, slugs }: { label: string; slugs: string[] }) {
+export function RandomProblemButton({ label, shortLabel, slugs }: { label: string; shortLabel: string; slugs: string[] }) {
   const router = useRouter();
 
   function openRandomProblem() {
@@ -26,7 +26,7 @@ export function RandomProblemButton({ label, slugs }: { label: string; slugs: st
       onClick={openRandomProblem}
     >
       <Shuffle size={15} aria-hidden="true" />
-      {label}
+      <span className="random-full">{label}</span><span className="random-short">{shortLabel}</span>
     </button>
   );
 }
