@@ -14,6 +14,7 @@ function loginErrorMessage(reason: string | undefined, t: Awaited<ReturnType<typ
 }
 
 function oauthErrorMessage(reason: string | undefined, t: Awaited<ReturnType<typeof getTranslations>>) {
+  if (reason === "rate-limited") return t.auth.errors.tooManySignIns;
   if (reason === "unavailable") return t.auth.errors.oauthUnavailable;
   if (reason === "deactivated") {
     return t.auth.errors.oauthDeactivated;
@@ -72,14 +73,14 @@ export default async function LoginPage({
           <h2>{t.auth.continueWithAccount}</h2>
           <div className="oauth-provider-buttons">
             {providers.map((provider) => (
-              <Link
+              <a
                 key={provider.key}
-                href={`/api/auth/${provider.key}/start?returnTo=${encodeURIComponent(returnTo)}` as never}
+                href={`/api/auth/${provider.key}/start?returnTo=${encodeURIComponent(returnTo)}`}
                 className="button secondary"
               >
                 <OAuthProviderIcon provider={provider.key} />
                 <span>{t.auth.continueWithProvider(provider.label)}</span>
-              </Link>
+              </a>
             ))}
           </div>
         </section>

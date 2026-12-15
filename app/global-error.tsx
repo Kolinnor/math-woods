@@ -5,6 +5,7 @@ import { reportClientError } from "@/components/ErrorReporter";
 import { SiteErrorPage } from "@/components/SiteErrorPage";
 import {
   clientBundleErrorSignature,
+  isInterruptedPageLoad,
   shouldReloadForClientBundleError
 } from "@/lib/chunk-load-error";
 import "./globals.css";
@@ -48,7 +49,7 @@ export default function GlobalError({
               title: "La forêt est temporairement indisponible.",
               message: "L’erreur a été signalée. Veuillez réessayer ; si le serveur redémarre, cela ne devrait durer qu’une minute."
             }}
-            onRetry={reset}
+            onRetry={isInterruptedPageLoad(error) ? () => window.location.reload() : reset}
           />
         </main>
       </body>

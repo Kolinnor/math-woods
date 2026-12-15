@@ -569,6 +569,11 @@ export default async function SettingsPage({
           {text("Add a password or another connected account before removing your only sign-in method.")}
         </p>
       )}
+      {params.oauth === "rate-limited" && (
+        <p className="panel border-amber-700 bg-amber-50 p-4 text-sm text-amber-950">
+          {t.auth.errors.tooManySignIns}
+        </p>
+      )}
       {params.oauth === "failed" && (
         <p className="panel border-amber-700 bg-amber-50 p-4 text-sm text-amber-950">
           {text("The connected account could not be updated. Please try again.")}
@@ -744,14 +749,14 @@ export default async function SettingsPage({
               {oauthProviders
                 .filter((provider) => !connectedProviders.has(provider.provider))
                 .map((provider) => (
-                  <Link
+                  <a
                     key={provider.key}
-                    href={`/api/auth/${oauthProviderKey(provider.provider)}/start?mode=link&returnTo=%2Fsettings` as never}
+                    href={`/api/auth/${oauthProviderKey(provider.provider)}/start?mode=link&returnTo=%2Fsettings`}
                     className="button secondary oauth-connect-button"
                   >
                     <OAuthProviderIcon provider={provider.key} />
                     <span>{text("Connect")} {provider.label}</span>
-                  </Link>
+                  </a>
                 ))}
             </div>
           </section>

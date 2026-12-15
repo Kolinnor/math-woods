@@ -6,6 +6,8 @@ import vm from 'node:vm';
 import ts from 'typescript';
 import * as filters from '../lib/client-error-filter.ts';
 import * as oauthUtils from '../lib/oauth-utils.ts';
+import { RateLimitError } from '../lib/rate-limit.ts';
+import * as bundleErrors from '../lib/chunk-load-error.ts';
 import { fr } from '../lib/i18n/dictionaries/fr.ts';
 import { en } from '../lib/i18n/dictionaries/en.ts';
 
@@ -36,8 +38,25 @@ test('only explicit anonymous Meta crawler identities are classified as crawler 
   }
 });
 
-test('crawler errors remain stored, ordinary and signed-in errors still notify, rate limits still apply', async () => {
+const antidote = {
+  ua: 'Chrome', user: { id: 8 }, source: 'unhandledrejection', message: 'No tile at position 97',
+  stack: [
+    'Error: No tile at position 97',
+    '    at x.resolveBlock (https://mathwoods.org/_next/static/chunks/editor.js:1:12)',
+    '    at y.domAtPos (https://mathwoods.org/_next/static/chunks/editor.js:1:31)',
+    '    at z.domAtPos (https://mathwoods.org/_next/static/chunks/editor.js:1:70)',
+    '    at a.DonneRange (chrome-extension://abc/antidote-codemirror.js:6:8760)'
+  ].join('\n')
+};
+
+test('injected and crawler errors remain stored, ordinary errors still notify, rate limits still apply', async () => {
   for (const scenario of [
+    { ...antidote, notifications: 0 },
+    { ...antidote, stack: antidote.stack.replace('chrome-extension://abc/', 'https://mathwoods.org/'), notifications: 1 },
+    { ...antidote, stack: antidote.stack.replace('at a.DonneRange', 'at app.edit (https://mathwoods.org/app.js:1:1)\n    at a.DonneRange'), notifications: 1 },
+    { ...antidote, stack: null, notifications: 1 },
+    { ...antidote, source: 'next.error-boundary', notifications: 1 },
+    { ...antidote, message: 'Another editor exception', notifications: 1 },
     { ua: 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Brave', user: {id: 8}, notifications: 0, source: 'window.error', message: "ReferenceError: Can't find variable: __firefox__", stack: 'global code@https://mathwoods.org/problems:1:12' },
     { ua: 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Brave', user: {id: 8}, notifications: 1, source: 'window.error', message: "ReferenceError: Can't find variable: __firefox__", stack: 'at https://mathwoods.org/_next/static/chunks/app.js:1:12' },
     { ua: crawler, user: null, notifications: 0 },
@@ -121,10 +140,55 @@ test('callback distinguishes expiration, deactivation and other failures, preser
   }
 });
 
-test('login renders the localized expiration guidance and keeps provider restart links', async () => {
+test('OAuth starts only on navigation and distinguishes throttling from a provider failure', async () => {
+  const calls = [], errors = [];
+  let failure;
+  const route = load('app/api/auth/[provider]/start/route.ts', {
+    'next/server': { NextResponse: Response },
+    '@/lib/request-security': { clientAddressFromHeaders: () => 'local' },
+    '@/lib/rate-limit': { RateLimitError, assertRateLimit: async (...args) => {
+      calls.push(args);
+      if (failure instanceof RateLimitError) throw failure;
+    } },
+    '@/lib/oauth': { ...oauthUtils, oauthAppUrl: path => new URL(path, 'https://mathwoods.invalid'),
+      beginOAuth: async (provider, { mode, returnTo }) => {
+        calls.push([provider, mode, returnTo]);
+        if (failure) throw failure;
+        return new URL('https://provider.invalid/sign-in');
+      } }
+  }, { console: { error: (...args) => errors.push(args) } });
+  const start = (query = '', headers = {}, method = 'GET') => route.GET({
+    nextUrl: new URL('https://mathwoods.invalid/api/auth/google/start?' + query), headers: new Headers(headers), method
+  }, { params: Promise.resolve({ provider: 'google' }) });
+  for (const headers of [
+    { rsc: '1' }, { 'next-router-prefetch': '1' }, { purpose: 'prefetch' }, { 'sec-purpose': 'prefetch;prerender' }
+  ]) {
+    const response = await start('', headers);
+    assert.equal(response.status, 204);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+  }
+  assert.equal((await start('', {}, 'HEAD')).status, 204);
+  assert.deepEqual(calls, []);
+  const login = 'returnTo=%2Fconcepts%3Fpage%3D2';
+  const link = 'mode=link';
+  assert.equal((await start(login)).headers.get('location'), 'https://provider.invalid/sign-in');
+  assert.deepEqual(calls, [['oauth-start:local', 20, 600000], ['google', 'login', '/concepts?page=2']]);
+  failure = new RateLimitError();
+  assert.equal((await start(login)).headers.get('location'), 'https://mathwoods.invalid/login?oauthError=rate-limited&' + login);
+  assert.equal((await start(link)).headers.get('location'), 'https://mathwoods.invalid/settings?oauth=rate-limited');
+  assert.equal((await start('returnTo=https://other.invalid')).headers.get('location'), 'https://mathwoods.invalid/login?oauthError=rate-limited');
+  assert.equal(calls.length, 5);
+  assert.equal(errors.length, 0);
+  failure = new Error('Provider unavailable');
+  assert.equal((await start()).headers.get('location'), 'https://mathwoods.invalid/login?oauthError=unavailable');
+  assert.equal((await start(link)).headers.get('location'), 'https://mathwoods.invalid/settings?oauth=failed');
+  assert.equal(errors.length, 2);
+});
+
+test('login renders localized OAuth guidance and starts sign-in via a native link', async () => {
   for (const dictionary of [fr, en]) {
     const page = load('app/login/page.tsx', {
-      'next/link': { default: 'a' }, '@/components/ForestPageLayout': { ForestPageLayout: 'main' },
+      'next/link': { default: 'mock-next-link' }, '@/components/ForestPageLayout': { ForestPageLayout: 'main' },
       '@/components/OAuthProviderIcon': { OAuthProviderIcon: 'i' }, '@/lib/actions/auth-actions': {},
       '@/lib/i18n/server': { getTranslations: async () => dictionary },
       '@/lib/math-levels': { MATH_LEVEL_OPTIONS: [] }, '@/lib/user-display': { DISPLAY_NAME_MAX_LENGTH: 80 },
@@ -134,6 +198,14 @@ test('login renders the localized expiration guidance and keeps provider restart
     assert.ok(tree.includes(dictionary.auth.errors.oauthExpired));
     assert.ok(tree.includes('/api/auth/google/start?returnTo=%2F'));
     assert.ok(!tree.includes(dictionary.auth.errors.oauthFailed));
+    const limited = await page({ searchParams: Promise.resolve({ oauthError: 'rate-limited', returnTo: '/concepts' }) });
+    const links = [];
+    JSON.stringify(limited, (_, value) => {
+      if (value?.props?.href?.startsWith('/api/auth/')) links.push([value.type, value.props.href]);
+      return value;
+    });
+    assert.deepEqual(links, [['a', '/api/auth/google/start?returnTo=%2Fconcepts']]);
+    assert.ok(JSON.stringify(limited).includes(dictionary.auth.errors.tooManySignIns));
   }
 });
 
@@ -151,6 +223,38 @@ test('injected browser signatures are narrow and never hide application or serve
     assert.equal(filters.isKnownInjectedBrowserScriptError(input), true);
     for (const override of [{userAgent:'Firefox'}, {source:'next.error-boundary'}, {stack:null}, {stack:'global code@https://mathwoods.org/_next/static/chunks/app.js:1:19'}, {message:'TypeError: page failed'}, {message: message + ' unrelated failure'}]) {
       assert.equal(filters.isKnownInjectedBrowserScriptError({...input, ...override}), false);
+    }
+  }
+});
+
+test('only actual bundle failures auto-reload, interrupted streams retry on demand', () => {
+  for (const file of ['app/error.tsx', 'app/global-error.tsx']) {
+    for (const [message, kind] of [
+      ['Connection closed.', 'request'], ['network error', 'request'], ['Load failed', 'request'],
+      ['Ordinary render error', 'reset'], ['Loading chunk 2806 failed.', 'bundle'],
+      ['Failed to fetch dynamically imported module: https://mathwoods.org/_next/static/chunks/lazy.js', 'bundle']
+    ]) {
+      let reports = 0, reloads = 0, resets = 0;
+      const Page = load(file, {
+        react: { useEffect: callback => callback() }, './globals.css': {},
+        '@/lib/chunk-load-error': bundleErrors,
+        '@/components/SiteErrorPage': { SiteErrorPage: 'error-page' },
+        '@/components/ErrorReporter': { reportClientError: () => { reports++; } }
+      }, {
+        window: { location: { pathname: '/concepts', reload: () => { reloads++; } } },
+        sessionStorage: { getItem: () => null, setItem() {} }
+      }).default;
+      const error = new Error(message);
+      error.stack = 't@https://mathwoods.org/_next/static/chunks/runtime.js:1:164631';
+      const tree = Page({ error, reset: () => { resets++; } });
+      if (kind === 'bundle') {
+        assert.deepEqual([reports, reloads], [0, 1]);
+      } else {
+        assert.deepEqual([reports, reloads], [1, 0]);
+        const page = file === 'app/error.tsx' ? tree : tree.props.children.props.children.props.children;
+        page.props.onRetry();
+        assert.deepEqual([resets, reloads], kind === 'request' ? [0, 1] : [1, 0]);
+      }
     }
   }
 });

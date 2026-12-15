@@ -485,6 +485,7 @@ model User {
   reports                         Report[]                        @relation("ReportReporter")
   reportsReviewed                 Report[]                        @relation("ReportReviewer")
   sessions                        Session[]
+  recentSessionActivity           RecentSessionActivity?
   externalIdentities              ExternalIdentity[]
   oauthLinkAttempts               OAuthAttempt[]                  @relation("OAuthAttemptLinkUser")
   emailVerificationTokens         EmailVerificationToken[]
@@ -780,6 +781,15 @@ model Session {
 
   @@index([userId])
   @@index([expiresAt])
+  @@index([lastSeenAt])
+}
+
+/// Last activity of a recently removed session, for the rolling directory count only.
+model RecentSessionActivity {
+  userId     Int      @id
+  lastSeenAt DateTime
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([lastSeenAt])
 }
 

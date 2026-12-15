@@ -24,6 +24,7 @@ export async function setOnlineVisibilityAction(hidden: boolean) {
     where: { id: user.id },
     data: { hideOnlineFromNonFriends: hidden }
   });
+  revalidatePath("/users");
 }
 
 async function friendshipBetween(userId: number, otherUserId: number) {

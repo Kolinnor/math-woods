@@ -30,6 +30,52 @@
 .profile-collection-title a { font-size: .9rem; color: #215e43; }
 .profile-collection-title a:hover { text-decoration: underline; }
 
+.users-presence {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .2rem .55rem;
+  font-size: .9rem;
+  line-height: 1.55;
+  margin-bottom: .8rem;
+}
+.users-presence b { color: var(--ink); font-weight: 650; }
+.users-presence-separator, .users-recent::before { color: var(--muted); opacity: .7; }
+.users-recent::before { content: "·"; margin-right: .55rem; }
+.users-online-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: .32rem;
+  padding-block: .4rem;
+  margin-block: -.4rem;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+.users-online-filter:hover { text-decoration-style: solid; }
+.users-online-filter[aria-current] {
+  background: var(--accent-soft);
+  border-radius: .4rem;
+  padding-inline: .4rem;
+  text-decoration: none;
+}
+.users-online-dot { width: .54rem; height: .54rem; background: #3b9451; border-radius: 50%; }
+.users-time-short { display: none; }
+
+@media (max-width: 510px) {
+  .users-presence { font-size: .82rem; column-gap: .39rem; }
+  .users-recent::before { margin-right: .39rem; }
+  .users-time-long { display: none; }
+  .users-time-short { display: inline; }
+}
+@media (max-width: 365px) {
+  .users-recent { flex-basis: 100%; }
+  .users-recent::before, .users-time-short { display: none; }
+  .users-time-long { display: inline; }
+}
+
 .people-directory .users-row { position: relative; }
 .users-profile-link::after { content: ""; position: absolute; inset: 0; }
 .users-profile-link:focus-visible::after { outline: 2px solid #236047; }

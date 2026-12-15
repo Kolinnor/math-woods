@@ -29,11 +29,22 @@ export function isOpaqueWindowScriptError(input: {
     && !input.stack?.trim();
 }
 
-// These injected Brave iOS scripts are attributed to the page URL, not an
-// extension URL. Keep reports for inspection and only silence owner alerts.
+// Keep these reports for inspection and only silence owner alerts. The first
+// frame can belong to the site even when an extension invoked the failing code.
 export function isKnownInjectedBrowserScriptError(input: {
   userAgent?: string | null; source?: string | null; message: string; stack?: string | null;
 }) {
+  if (input.source === "unhandledrejection" && /^No tile at position \d+$/.test(input.message)) {
+    // Antidote asks CodeMirror for a DOM range. Require the direct caller so
+    // native editor errors and unrelated stacks still notify the owners.
+    const [, resolve, docView, editorView, caller] = (input.stack ?? "").split("\n", 5);
+    return /\.resolveBlock \(/.test(resolve)
+      && /\.domAtPos \(/.test(docView)
+      && /\.domAtPos \(/.test(editorView)
+      && /\.DonneRange \(chrome-extension:\/\/[a-z]+\/antidote-codemirror\.js:\d+:\d+\)/.test(caller);
+  }
+
+  // Brave iOS attributes these injected scripts to the page URL.
   if (input.source !== "window.error" || !/\bBrave\b/.test(input.userAgent ?? "")
     || !/\b(?:iPhone|iPad|iPod)\b/.test(input.userAgent ?? "")) return false;
   const stack = input.stack ?? "";

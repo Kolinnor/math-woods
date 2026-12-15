@@ -3126,7 +3126,7 @@ assert.match(usersPageSource, /users\.slice\(firstUserIndex, firstUserIndex \+ U
 assert.match(usersPageSource, /firstUserIndex \+ index \+ 1/);
 assert.match(usersPageSource, /name="q"/);
 assert.match(usersPageSource, /normalizeSearchText/);
-assert.match(usersPageSource, /usersHref\(mode, currentPage \+ 1, searchQuery\)/);
+assert.match(usersPageSource, /usersHref\(mode, currentPage \+ 1, searchQuery, onlineOnly\)/);
 assert.match(usersPageSource, /user\.translationCount/);
 assert.match(usersPageSource, /mode === "translations"/);
 assert.match(usersRankingSelectSource, /new URLSearchParams\(searchParams\.toString\(\)\)/);

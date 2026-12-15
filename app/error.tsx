@@ -5,6 +5,7 @@ import { reportClientError } from "@/components/ErrorReporter";
 import { SiteErrorPage } from "@/components/SiteErrorPage";
 import {
   clientBundleErrorSignature,
+  isInterruptedPageLoad,
   shouldReloadForClientBundleError
 } from "@/lib/chunk-load-error";
 
@@ -44,7 +45,7 @@ export default function AppError({
         title: "Vous vous êtes perdu dans la forêt.",
         message: "Cette page n’a pas pu être chargée. L’erreur a été signalée. Si Math Woods redémarre, cela ne devrait durer qu’une minute."
       }}
-      onRetry={reset}
+      onRetry={isInterruptedPageLoad(error) ? () => window.location.reload() : reset}
     />
   );
 }
