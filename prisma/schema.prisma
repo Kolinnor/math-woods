@@ -134,6 +134,8 @@ enum TargetType {
   POST
   PROOF
   UNKNOWN
+  PROOF_COMMENT
+  CONCEPT_TALK_POST
 }
 
 enum AttemptStatus {
@@ -1695,6 +1697,7 @@ model ConceptExercise {
 
 model ConceptTalkPost {
   id           Int       @id @default(autoincrement())
+  submissionKey String?      @unique
   conceptId    Int
   authorId     Int
   parentId     Int?
@@ -1894,6 +1897,7 @@ model ProblemProof {
 
 model ProofComment {
   id           Int          @id @default(autoincrement())
+  submissionKey String?      @unique
   proofId      Int
   authorId     Int
   parentId     Int?
@@ -2108,6 +2112,7 @@ model DiscussionThread {
 
 model DiscussionPost {
   id           Int              @id @default(autoincrement())
+  submissionKey String?      @unique
   threadId     Int
   authorId     Int
   bodyMarkdown String

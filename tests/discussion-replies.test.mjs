@@ -137,3 +137,77 @@ for (const [kind, file, method] of [
     assert.equal(acknowledgements.length, 1);
   });
 }
+
+test('root posts also check visibility before accepting a message', async () => {
+  const f = fixture();
+  f.setProblem({ id: 10, authorId: 1, status: 'ARCHIVED', verificationMode: 'NONE' });
+  await assert.rejects(f.resolveDiscussionReply({ kind: 'problem', id: 10 }, null, { id: 2, role: 'USER' }), /not found/);
+  f.setProblem({ id: 10, authorId: 1, status: 'PUBLISHED', verificationMode: 'SELF_CHECK', translationGroupId: 'private' });
+  await assert.rejects(f.resolveDiscussionReply({ kind: 'proof', id: 10 }, null, { id: 2, role: 'USER' }), /not found/);
+});
+
+test('one-line quotes do not show raw math or the original image URL', () => {
+  for (const locale of ['fr', 'en']) {
+    const quote = bodyMarkdown => discussionReplyPreview({ id: 3, author: { username: 'Euler' }, bodyMarkdown }, locale).excerpt;
+    assert.equal(quote('Une $x^2$ et ![figure](https://example.org/a.png)'), 'Une … et figure');
+    assert.doesNotMatch(quote('$$a+b$$'), /\$|a\+b/);
+    assert.doesNotMatch(quote('Texte \\(x+1\\) avec \\[y\\]'), /x\+1|\\/);
+  }
+});
+
+for (const [kind, type] of [['problem','POST'], ['proof','PROOF_COMMENT'], ['concept','CONCEPT_TALK_POST']]) {
+  test(`${kind}: a retried submission returns the same post without publishing twice`, async () => {
+    const table = new Map();
+    const model = { findUnique: async ({where}) => table.get(where.submissionKey) };
+    const { saveDiscussionOnce } = load('lib/discussion-submission.ts', {
+      '@/lib/db': { prisma: { discussionPost: model, proofComment: model, conceptTalkPost: model } }
+    });
+    const data = new FormData();
+    data.set('bodyMarkdown','Hello'); data.set('parentId','42');
+    const create = async key => {
+      if (table.has(key)) throw Object.assign(new Error('Duplicate'), {code:'P2002'});
+      const row = { id: table.size+1, bodyMarkdown:'Hello', parentId:42, deletedAt:null };
+      table.set(key, row);
+      return row;
+    };
+    const publish = (authorId = 3, id = 12) => saveDiscussionOnce({kind,id},authorId,data,create);
+    await assert.rejects(publish(), /Invalid/);
+    data.set('submissionKey','a-fresh-test-token-1234');
+    const [first,retry] = await Promise.all([publish(),publish()]);
+    assert.equal(first.id,retry.id); assert.ok(first.created && !retry.created);
+    assert.equal(table.size,1);
+    assert.ok((await publish(7)).created); assert.ok((await publish(3,14)).created);
+    data.set('bodyMarkdown','Different text');
+    await assert.rejects(publish(),/Duplicate/);
+  });
+
+  test(`${kind}: useful votes express the desired state, remain scoped, and reject unavailable messages`, async () => {
+    const {resolveDiscussionReply} = fixture();
+    const votes = new Set();
+    const check = ({userId,targetId,targetType}) => {
+      assert.equal(targetId,1);assert.equal(targetType,type);assert.equal(userId,9);
+    };
+    const {setMessageVoteAction,reportMessageAction} = load('lib/actions/discussion-message-actions.ts',{
+      '@/lib/auth': { requireVerifiedUser: async () => ({ id: 9, role:'USER' }) },
+      '@/lib/discussion-messages': load('lib/discussion-messages.ts',{}),
+      '@/lib/discussion-replies': {resolveDiscussionReply},
+      '@/lib/achievements': { checkUsefulPostAchievements: async id => assert.equal(id,5) },
+      '@/lib/rate-limit': {assertRateLimit:async()=>{}},
+      '@/lib/db': {prisma:{vote:{
+        createMany: async ({data,skipDuplicates}) => {
+          assert.equal(skipDuplicates,true);check(data[0]);const n=votes.size;votes.add(data[0].userId);return {count:votes.size-n};
+        },
+        deleteMany: async ({where}) => { check(where); votes.delete(where.userId); },
+        count: async ({where}) => {assert.equal(where.targetType,type);return votes.size;}
+      }}},
+      '@/lib/content-limits':limits
+    });
+    const target = {kind,id:10};
+    for (const id of [2,3]) {
+      await assert.rejects(setMessageVoteAction(target,id,true),/no longer/);
+      const data = new FormData();data.set('reason','Off-topic');
+      await assert.rejects(reportMessageAction(target,id,data),/no longer/);
+    }
+    for (const state of [true,true,false,false]) assert.equal(await setMessageVoteAction(target,1,state),Number(state));
+  });
+}

@@ -49,25 +49,6 @@ export async function reportConceptAction(conceptId: number, formData: FormData)
   revalidatePath("/concepts");
 }
 
-export async function reportPostAction(postId: number, problemSlug: string, formData: FormData) {
-  const user = await requireVerifiedUser();
-  const reason = requiredBoundedText(formData.get("reason"), CONTENT_LIMITS.longNote, "Report reason");
-  await assertRateLimit(`report:${user.id}`, 10, 60_000);
-
-  await prisma.report.create({
-    data: {
-      reporterId: user.id,
-      targetType: TargetType.POST,
-      targetId: postId,
-      reason
-    }
-  });
-
-  revalidatePath("/moderation");
-  revalidatePath(`/problems/${problemSlug}`);
-  revalidatePath(`/problems/${problemSlug}/discussion`);
-}
-
 export async function reportProofAction(proofId: number, problemSlug: string, formData: FormData) {
   const user = await requireVerifiedUser();
   const category = parseSolutionReportCategory(formData.get("category"));
@@ -295,20 +276,23 @@ export async function markConceptUsableAction(conceptId: number) {
   revalidatePath("/concepts");
 }
 
-export async function hideReportedPostAction(reportId: number, postId: number) {
-  await requireModerator();
-
-  await prisma.$transaction([
-    prisma.discussionPost.update({
-      where: { id: postId },
-      data: { deletedAt: new Date() }
-    }),
-    prisma.report.update({
-      where: { id: reportId },
-      data: { status: ReportStatus.ACTION_TAKEN }
-    })
-  ]);
-
+export async function hideReportedPostAction(reportId: number) {
+  const moderator = await requireModerator();
+  await prisma.$transaction(async tx => {
+    const report = await tx.report.findFirstOrThrow({ where: { id: reportId, status: "OPEN" } });
+    const args = { where: { id: report.targetId }, data: { deletedAt: new Date() } };
+    switch (report.targetType) {
+      case "POST": await tx.discussionPost.update(args); break;
+      case "CONCEPT_TALK_POST": await tx.conceptTalkPost.update(args); break;
+      case "PROOF_COMMENT": await tx.proofComment.update(args); break;
+      default: throw new Error("Not a discussion message.");
+    }
+    await tx.report.update({
+      where: { id: report.id },
+      data: { status: ReportStatus.ACTION_TAKEN, reviewerId: moderator.id, resolvedAt: new Date() }
+    });
+  });
   revalidatePath("/moderation");
   revalidatePath("/problems");
+  revalidatePath("/concepts");
 }

@@ -424,9 +424,12 @@ export function FriendsMenuClient({ initialData }: { initialData: FriendsMenuDat
         setFriendSearch("");
       }}
     >
-      <summary ref={summaryRef} title={data.labels.friends} data-tour-target="chat">
+      <summary ref={summaryRef} title={data.labels.onlineShort} data-tour-target="chat">
         {data.hasOthersOnline && <span className="friend-online-dot" aria-hidden="true" />}
-        <span>{data.labels.onlineShort}</span>
+        <span className="friends-menu-full-label">{data.labels.onlineShort}</span>
+        <span hidden className="friends-menu-short-label" aria-label={data.labels.onlineShort}>
+          {data.labels.compactPresence}
+        </span>
         {data.actionCount > 0 && <strong>{Math.min(data.actionCount, 99)}</strong>}
       </summary>
       <div className={selectedFriend ? "friends-menu-popover is-chat-open" : "friends-menu-popover"}>

@@ -80,7 +80,17 @@ export default async function ModerationPage({ searchParams }: ModerationPagePro
   const postIds = reports.filter((report) => report.targetType === "POST").map((report) => report.targetId);
   const proofIds = reports.filter((report) => report.targetType === "PROOF").map((report) => report.targetId);
 
-  const [problems, concepts, posts, proofs, flaggedProblems, controversialConcepts, errorReports, proposedEdits, proposedConceptEdits] = await Promise.all([
+  const proofCommentIds = reports.filter(r => r.targetType === "PROOF_COMMENT").map(r => r.targetId);
+  const talkIds = reports.filter(r => r.targetType === "CONCEPT_TALK_POST").map(r => r.targetId);
+  const [comments, talkPosts, problems, concepts, posts, proofs, flaggedProblems, controversialConcepts, errorReports, proposedEdits, proposedConceptEdits] = await Promise.all([
+    prisma.proofComment.findMany({
+      where: { id: { in: proofCommentIds } },
+      include: { author: true, proof: { select: { problem: { select: { slug: true, title: true } } } } }
+    }),
+    prisma.conceptTalkPost.findMany({
+      where: { id: { in: talkIds } },
+      include: { author: true, concept: { select: { slug: true, title: true } } }
+    }),
     prisma.problem.findMany({
       where: { id: { in: problemIds } },
       select: { id: true, slug: true, title: true, status: true, qualityStatus: true }
@@ -138,7 +148,15 @@ export default async function ModerationPage({ searchParams }: ModerationPagePro
 
   const problemById = new Map(problems.map((problem) => [problem.id, problem]));
   const conceptById = new Map(concepts.map((concept) => [concept.id, concept]));
-  const postById = new Map(posts.map((post) => [post.id, post]));
+  const messages = [
+    ...posts.map(post => ({ ...post, typeKey: "POST", title: post.thread.problem.title,
+      href: `/problems/${post.thread.problem.slug}/discussion#post-${post.id}` })),
+    ...comments.map(post => ({ ...post, typeKey: "PROOF_COMMENT", title: post.proof.problem.title,
+      href: `/problems/${post.proof.problem.slug}/proofs/${post.proofId}/discussion#comment-${post.id}` })),
+    ...talkPosts.map(post => ({ ...post, typeKey: "CONCEPT_TALK_POST", title: post.concept.title,
+      href: `/concepts/${post.concept.slug}/talk#post-${post.id}` }))
+  ];
+  const postById = new Map(messages.map(post => [`${post.typeKey}:${post.id}`, post]));
   const proofById = new Map(proofs.map((proof) => [proof.id, proof]));
 
   return (
@@ -415,8 +433,8 @@ export default async function ModerationPage({ searchParams }: ModerationPagePro
         {reports.map((report) => {
           const problem = problemById.get(report.targetId);
           const concept = conceptById.get(report.targetId);
-          const post = postById.get(report.targetId);
-          const proof = proofById.get(report.targetId);
+          const post = postById.get(`${report.targetType}:${report.targetId}`);
+          const proof = report.targetType === "PROOF" ? proofById.get(report.targetId) : undefined;
 
           return (
             <section key={report.id} className="panel p-4">
@@ -442,9 +460,9 @@ export default async function ModerationPage({ searchParams }: ModerationPagePro
                     <AsyncMarkdownInline markdown={concept.title} />
                   </Link>
                 )}
-                {report.targetType === "POST" && post && (
-                  <Link href={`/problems/${post.thread.problem.slug}`} className="underline">
-                    Post on <AsyncMarkdownInline markdown={post.thread.problem.title} />
+                {post && (
+                  <Link href={post.href as never} className="underline">
+                    Post on <AsyncMarkdownInline markdown={post.title} />
                   </Link>
                 )}
                 {report.targetType === "PROOF" && proof && (
@@ -495,8 +513,8 @@ export default async function ModerationPage({ searchParams }: ModerationPagePro
                       <button type="submit">Mark controversial</button>
                     </form>
                   )}
-                  {report.targetType === "POST" && post && !post.deletedAt && (
-                    <form action={hideReportedPostAction.bind(null, report.id, post.id)}>
+                  {post && !post.deletedAt && (
+                    <form action={hideReportedPostAction.bind(null, report.id)}>
                       <button type="submit">Hide post</button>
                     </form>
                   )}

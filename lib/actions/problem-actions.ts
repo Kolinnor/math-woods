@@ -14,6 +14,7 @@ import { getInterfaceLocale } from "@/lib/i18n/server";
 
 import { notifyDiscussionFollowers } from "@/lib/discussion-follows";
 import { resolveDiscussionReply } from "@/lib/discussion-replies";
+import { saveDiscussionOnce } from "@/lib/discussion-submission";
 
 import type { Route } from "next";
 import {
@@ -38,8 +39,7 @@ import { LIKE_PROMPT_COOKIE, LIKE_PROMPT_COOKIE_MAX_AGE_SECONDS, shouldPromptLik
 import {
   checkHintAchievements,
   checkProblemSolvedByOthersAchievements,
-  checkSolveAchievements,
-  checkUsefulPostAchievements
+  checkSolveAchievements
 } from "@/lib/achievements";
 import { requireVerifiedUser } from "@/lib/auth";
 import { unlockDate } from "@/lib/attempts";
@@ -2936,35 +2936,41 @@ export async function createDiscussionPostAction(
       create: { problemId },
       select: { id: true }
     }));
-  const post = await prisma.discussionPost.create({
-    data: {
-      parentId: parent?.id,
-      threadId: thread.id,
-      authorId: user.id,
-      bodyMarkdown,
-      bodyHtml: await renderMarkdownContent(bodyMarkdown),
-      type
-    }
+  const data = {
+    parentId: parent?.id,
+    threadId: thread.id,
+    authorId: user.id,
+    bodyMarkdown,
+    bodyHtml: await renderMarkdownContent(bodyMarkdown),
+    type
+  };
+  const create = (submissionKey?: string) => prisma.discussionPost.create({
+    data: { ...data, submissionKey }, select: { id: true }
   });
+  const post = formData.has("submissionKey")
+    ? await saveDiscussionOnce({ kind: "problem", id: problemId }, user.id, formData, create)
+    : { ...await create(), created: true };
 
   revalidatePath("/problems");
   revalidatePath(`/problems/${problem.slug}`);
   revalidatePath(`/problems/${problem.slug}/discussion`);
-  if (type === PostType.HINT) {
+  if (post.created && type === PostType.HINT) {
     await checkHintAchievements(user.id);
   }
-  await notifyDiscussionFollowers({
-    target: { kind: "problem", id: problemId },
-    replyToAuthorId: parent?.authorId,
-    authorIds: [problem.authorId],
-    actorId: user.id,
-    actorName: displayNameForUser(user),
-    contentTitle: problem.title,
-    href: `/problems/${problem.slug}/discussion#post-${post.id}`
-  });
-  if (parent) await acknowledgeCitationDraft(formData);
-  if (parent && formData.get("replyInline") === "1") return;
-  redirect(returnToDiscussion ? (`/problems/${problem.slug}/discussion#post-${post.id}` as Route) : `/problems/${problem.slug}`);
+  if (post.created) {
+    await notifyDiscussionFollowers({
+      target: { kind: "problem", id: problemId },
+      replyToAuthorId: parent?.authorId,
+      authorIds: [problem.authorId],
+      actorId: user.id,
+      actorName: displayNameForUser(user),
+      contentTitle: problem.title,
+      href: `/problems/${problem.slug}/discussion#post-${post.id}`
+    });
+  }
+  if (parent || formData.has("editorDraftReceipt")) await acknowledgeCitationDraft(formData);
+  if (!returnToDiscussion) redirect(`/problems/${problem.slug}`);
+  return post.id;
 }
 
 export async function updateDiscussionPostAction(
@@ -2985,10 +2991,11 @@ export async function updateDiscussionPostAction(
       deletedAt: null,
       thread: { problem: { slug: problemSlug } }
     },
-    select: { id: true, authorId: true }
+    select: { id: true, authorId: true, thread: { select: { problemId: true } } }
   });
 
   if (!post) throw new Error("Message not found.");
+  await resolveDiscussionReply({ kind: "problem", id: post.thread.problemId }, null, user);
   if (!canEditDiscussionPost(user, post)) {
     throw new Error("You cannot edit this message.");
   }
@@ -3002,10 +3009,11 @@ export async function updateDiscussionPostAction(
       editedAt: new Date()
     }
   });
+  if (formData.has("editorDraftReceipt")) await acknowledgeCitationDraft(formData);
 
   revalidatePath(`/problems/${problemSlug}`);
   revalidatePath(`/problems/${problemSlug}/discussion`);
-  redirect(returnToDiscussion ? (`/problems/${problemSlug}/discussion` as Route) : `/problems/${problemSlug}`);
+  if (!returnToDiscussion) redirect(`/problems/${problemSlug}`);
 }
 
 export async function deleteDiscussionPostAction(postId: number, problemSlug: string, returnToDiscussion = false) {
@@ -3017,10 +3025,11 @@ export async function deleteDiscussionPostAction(postId: number, problemSlug: st
       deletedAt: null,
       thread: { problem: { slug: problemSlug } }
     },
-    select: { id: true, authorId: true }
+    select: { id: true, authorId: true, thread: { select: { problemId: true } } }
   });
 
   if (!post) throw new Error("Message not found.");
+  await resolveDiscussionReply({ kind: "problem", id: post.thread.problemId }, null, user);
   if (!canEditDiscussionPost(user, post)) {
     throw new Error("You cannot delete this message.");
   }
@@ -3032,42 +3041,7 @@ export async function deleteDiscussionPostAction(postId: number, problemSlug: st
 
   revalidatePath(`/problems/${problemSlug}`);
   revalidatePath(`/problems/${problemSlug}/discussion`);
-  redirect(returnToDiscussion ? (`/problems/${problemSlug}/discussion` as Route) : `/problems/${problemSlug}`);
-}
-
-export async function votePostAction(postId: number, problemSlug: string, returnToDiscussion = false) {
-  const user = await requireVerifiedUser();
-  await assertRateLimit(`vote:${user.id}`, 120, 60_000);
-  const key = {
-    userId: user.id,
-    targetType: TargetType.POST,
-    targetId: postId
-  };
-  const existing = await prisma.vote.findUnique({
-    where: { userId_targetType_targetId: key }
-  });
-
-  let voteAdded = false;
-  if (existing) {
-    await prisma.vote.delete({ where: { userId_targetType_targetId: key } });
-  } else {
-    await prisma.vote.create({ data: { ...key, voteType: VoteType.UP } });
-    voteAdded = true;
-  }
-
-  if (voteAdded) {
-    const post = await prisma.discussionPost.findUnique({
-      where: { id: postId },
-      select: { authorId: true }
-    });
-    if (post) {
-      await checkUsefulPostAchievements(post.authorId);
-    }
-  }
-
-  revalidatePath(`/problems/${problemSlug}`);
-  revalidatePath(`/problems/${problemSlug}/discussion`);
-  if (returnToDiscussion) redirect(`/problems/${problemSlug}/discussion` as Route);
+  if (!returnToDiscussion) redirect(`/problems/${problemSlug}`);
 }
 
 export async function voteProblemAction(problemId: number) {

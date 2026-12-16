@@ -4,6 +4,7 @@ import { notifyContentEdit } from "@/lib/content-edit-notifications";
 
 import { notifyDiscussionFollowers } from "@/lib/discussion-follows";
 import { resolveDiscussionReply } from "@/lib/discussion-replies";
+import { saveDiscussionOnce } from "@/lib/discussion-submission";
 
 import type { Route } from "next";
 import { NotificationType, SourceType, TargetType, VoteType } from "@prisma/client";
@@ -434,35 +435,42 @@ export async function createProofCommentAction(proofId: number, problemSlug: str
     throw new Error("Solution not found.");
   }
 
+  const renamed = problemSlug !== proof.problem.slug;
   problemSlug = proof.problem.slug;
   const parent = await resolveDiscussionReply({ kind: "proof", id: proofId }, formData.get("parentId"), user);
-  const comment = await prisma.proofComment.create({
-    data: {
-      parentId: parent?.id,
-      proofId,
-      authorId: user.id,
-      language,
-      bodyMarkdown,
-      bodyHtml: await renderMarkdownContent(bodyMarkdown)
-    }
+  const data = {
+    parentId: parent?.id,
+    proofId,
+    authorId: user.id,
+    language,
+    bodyMarkdown,
+    bodyHtml: await renderMarkdownContent(bodyMarkdown)
+  };
+  const create = (submissionKey?: string) => prisma.proofComment.create({
+    data: { ...data, submissionKey }, select: { id: true }
   });
+  const comment = formData.has("submissionKey")
+    ? await saveDiscussionOnce({ kind: "proof", id: proofId }, user.id, formData, create)
+    : { ...await create(), created: true };
 
   const discussionHref = `/problems/${problemSlug}/proofs/${proofId}/discussion`;
-  await notifyDiscussionFollowers({
-    target: { kind: "proof", id: proofId },
-    replyToAuthorId: parent?.authorId,
-    authorIds: [proof.authorId, proof.translatedById].filter((id): id is number => id !== null),
-    actorId: user.id,
-    actorName: displayNameForUser(user),
-    contentTitle: proof.problem.title,
-    href: `${discussionHref}#comment-${comment.id}`
-  });
+  if (comment.created) {
+    await notifyDiscussionFollowers({
+      target: { kind: "proof", id: proofId },
+      replyToAuthorId: parent?.authorId,
+      authorIds: [proof.authorId, proof.translatedById].filter((id): id is number => id !== null),
+      actorId: user.id,
+      actorName: displayNameForUser(user),
+      contentTitle: proof.problem.title,
+      href: `${discussionHref}#comment-${comment.id}`
+    });
+  }
 
   revalidatePath(`/problems/${problemSlug}`);
   revalidatePath(discussionHref);
-  if (parent) await acknowledgeCitationDraft(formData);
-  if (parent && formData.get("replyInline") === "1") return;
-  redirect(`${discussionHref}#comment-${comment.id}` as Route);
+  if (parent || formData.has("editorDraftReceipt")) await acknowledgeCitationDraft(formData);
+  if (renamed) redirect(`${discussionHref}#comment-${comment.id}` as Route);
+  return comment.id;
 }
 
 export async function updateProofCommentAction(commentId: number, problemSlug: string, formData: FormData) {
@@ -474,6 +482,7 @@ export async function updateProofCommentAction(commentId: number, problemSlug: s
     select: { id: true, authorId: true, proofId: true, proof: { select: { problem: { select: { slug: true } } } } }
   });
   if (!comment) throw new Error("Comment not found.");
+  await resolveDiscussionReply({ kind: "proof", id: comment.proofId }, null, user);
   if (!canEditProofComment(user, comment)) {
     throw new Error("You cannot edit this comment.");
   }
@@ -486,6 +495,7 @@ export async function updateProofCommentAction(commentId: number, problemSlug: s
       editedAt: new Date()
     }
   });
+  if (formData.has("editorDraftReceipt")) await acknowledgeCitationDraft(formData);
 
   const canonicalSlug = comment.proof.problem.slug;
   const discussionHref = `/problems/${canonicalSlug}/proofs/${comment.proofId}/discussion`;
@@ -502,6 +512,7 @@ export async function deleteProofCommentAction(commentId: number, problemSlug: s
     select: { id: true, authorId: true, proofId: true, proof: { select: { problem: { select: { slug: true } } } } }
   });
   if (!comment) throw new Error("Comment not found.");
+  await resolveDiscussionReply({ kind: "proof", id: comment.proofId }, null, user);
   if (!canEditProofComment(user, comment)) {
     throw new Error("You cannot delete this comment.");
   }

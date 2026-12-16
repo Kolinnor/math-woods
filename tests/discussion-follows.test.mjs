@@ -127,6 +127,7 @@ test('controls explain automatic following and persistent muting in French and E
   for (const locale of ['fr', 'en']) {
     for (const [following, muted] of [[false, false], [true, false], [false, true]]) {
       const { DiscussionFollowControl } = load('components/DiscussionFollowControl.tsx', {
+        '@/components/AutoClosingDetails': { AutoClosingDetails: 'details' },
         '@/lib/discussion-follows': { getDiscussionFollowing: async () => ({ following, muted }) },
         '@/lib/actions/discussion-follow-actions': { setDiscussionFollowingAction: async () => {} }
       });

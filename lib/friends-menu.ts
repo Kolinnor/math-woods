@@ -83,6 +83,7 @@ export type FriendsMenuData = {
     offline: string;
     online: string;
     onlineShort: string;
+    compactPresence: string;
     openFullChat: string;
     pendingRequests: string | null;
     send: string;
@@ -281,6 +282,7 @@ export async function friendsMenuDataForUser(user: FriendsMenuUser, includeMembe
       offline: t.social.offline,
       online: t.social.online,
       onlineShort: !showMembers ? t.social.friendsOnline(onlineCount) : memberCount ? membersOnline : t.social.friends,
+      compactPresence: memberCount ? String(showMembers ? memberCount : onlineCount) : t.social.friends,
       openFullChat: t.social.openFullChat,
       pendingRequests: incomingCount > 0 ? t.social.pendingRequests(incomingCount) : null,
       send: t.social.send,

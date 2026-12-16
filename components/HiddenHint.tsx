@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ChevronDown, Lightbulb } from "lucide-react";
 import { MarkdownBlock } from "@/components/MarkdownBlock";
 
 type HiddenHintLabels = {
@@ -47,7 +48,7 @@ export function HiddenHint({ postId, labels }: { postId: number; labels: HiddenH
     <div className="hint-guard">
       {!confirming ? (
         <button type="button" className="secondary" onClick={() => setConfirming(true)}>
-          {labels.hint}
+          <Lightbulb size={16} aria-hidden="true" />{labels.hint}<ChevronDown size={15} aria-hidden="true" />
         </button>
       ) : (
         <div className="hint-confirmation">

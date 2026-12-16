@@ -6,6 +6,7 @@ import { CONTENT_LIMITS, requiredBoundedText } from "@/lib/content-limits";
 import { prisma } from "@/lib/db";
 import { notifyDiscussionFollowers } from "@/lib/discussion-follows";
 import { resolveDiscussionReply } from "@/lib/discussion-replies";
+import { saveDiscussionOnce } from "@/lib/discussion-submission";
 import { acknowledgeCitationDraft } from "@/lib/citation-draft-receipt";
 import { displayNameForUser } from "@/lib/user-display";
 import { canEditConceptTalkPost } from "@/lib/permissions";
@@ -24,28 +25,35 @@ export async function createConceptTalkPostAction(conceptId: number, conceptSlug
   const concept = await prisma.concept.findFirst({ where: { id: conceptId, slug: conceptSlug }, select: { title: true } });
   if (!concept) throw new Error("Concept not found.");
   const parent = await resolveDiscussionReply({ kind: "concept", id: conceptId }, formData.get("parentId"), user);
-  const post = await prisma.conceptTalkPost.create({
-    data: {
-      parentId: parent?.id,
-      conceptId,
-      authorId: user.id,
-      bodyMarkdown,
-      bodyHtml: await renderMarkdownContent(bodyMarkdown)
-    }
+  const data = {
+    parentId: parent?.id,
+    conceptId,
+    authorId: user.id,
+    bodyMarkdown,
+    bodyHtml: await renderMarkdownContent(bodyMarkdown)
+  };
+  const create = (submissionKey?: string) => prisma.conceptTalkPost.create({
+    data: { ...data, submissionKey }, select: { id: true }
   });
+  const post = formData.has("submissionKey")
+    ? await saveDiscussionOnce({ kind: "concept", id: conceptId }, user.id, formData, create)
+    : { ...await create(), created: true };
 
-  if (parent) await acknowledgeCitationDraft(formData);
-  await notifyDiscussionFollowers({
-    target: { kind: "concept", id: conceptId },
-    replyToAuthorId: parent?.authorId,
-    authorIds: [],
-    actorId: user.id,
-    actorName: displayNameForUser(user),
-    contentTitle: concept.title,
-    href: `/concepts/${conceptSlug}/talk#post-${post.id}`
-  });
+  if (post.created) {
+    await notifyDiscussionFollowers({
+      target: { kind: "concept", id: conceptId },
+      replyToAuthorId: parent?.authorId,
+      authorIds: [],
+      actorId: user.id,
+      actorName: displayNameForUser(user),
+      contentTitle: concept.title,
+      href: `/concepts/${conceptSlug}/talk#post-${post.id}`
+    });
+  }
   revalidatePath(`/concepts/${conceptSlug}/talk`);
   revalidatePath(`/concepts/${conceptSlug}`);
+  if (parent || formData.has("editorDraftReceipt")) await acknowledgeCitationDraft(formData);
+  return post.id;
 }
 
 export async function updateConceptTalkPostAction(postId: number, conceptSlug: string, formData: FormData) {
@@ -70,6 +78,7 @@ export async function updateConceptTalkPostAction(postId: number, conceptSlug: s
       editedAt: new Date()
     }
   });
+  if (formData.has("editorDraftReceipt")) await acknowledgeCitationDraft(formData);
 
   revalidatePath(`/concepts/${conceptSlug}/talk`);
   revalidatePath(`/concepts/${conceptSlug}`);
