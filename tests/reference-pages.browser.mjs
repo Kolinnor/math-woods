@@ -29,7 +29,7 @@ async function submitPage(title, text, key, language) {
   await page.keyboard.insertText(text);
   await expect(form.locator("[name=markdown]")).toHaveValue(text);
   await form.locator("button[type=submit]").click();
-  await expect(page).toHaveURL(record + "?lang=" + language + "&part=" + key);
+  await expect(page).toHaveURL(url => url.pathname === record && url.searchParams.get("lang") === language && url.searchParams.get("part") === key);
   await expect(page.locator(".library-reading-card")).toContainText(text.split("$")[0].trim());
   await narrow();
 }
@@ -48,8 +48,9 @@ try {
   } });
   const before = await source();
   await page.goto(record+"?lang=fr");
+  await page.waitForURL(url => url.searchParams.has("viewLanguage"));
   await expect(page.locator('a[href*="part=book-1"]').first()).toBeVisible();
-  await page.getByRole("link",{name:"Ajouter une page", exact:true}).click();
+  await page.locator(".reference-contents").getByRole("link",{name:"Ajouter une partie", exact:true}).click();
   await submitPage("Livre II","Géométrie et $x^2$.","book-2","fr");
   await expect(page.locator(".library-reading-card .katex").first()).toBeVisible();
   assert.deepEqual(await source(), before);
@@ -104,7 +105,7 @@ try {
   await expect(page.locator(".reference-page-form .cm-content").first()).toContainText("Une liste de propositions.");
   await page.locator(".reference-page-form input[name=transfer]").check();
   await page.locator(".reference-page-form button[type=submit]").click();
-  await expect(page).toHaveURL(record+"?lang=fr&part=book-1");
+  await expect(page).toHaveURL(url => url.pathname === record && url.searchParams.get("lang") === "fr" && url.searchParams.get("part") === "book-1");
   await expect(page.locator(".library-reading-card")).toContainText("Une liste de propositions.");
   assert.equal((await source()).descriptionMarkdown,"Présentation de l’œuvre.\n\n## Sources\n\nUne note.");
   assert.equal(await db.libraryReferencePresentationRevision.count({where:{referenceId:book.id,markdown:original,editedById:user.id}}),1);
@@ -133,9 +134,10 @@ try {
   const articleForm=page.locator("form.library-reference-form");
   await articleForm.locator('input[name=title]').fill(articleTitle);
   await articleForm.locator('select[name=referenceType]').selectOption("ARTICLE");
-  await articleForm.getByRole("button",{name:"Ajouter un auteur libre"}).click();
+  await articleForm.getByRole("button",{name:"Ajouter un auteur"}).click();
   await articleForm.getByLabel("Nom de l’auteur 1").fill("Autrice du commentaire");
-  await articleForm.getByText("Édition et bibliographie",{exact:true}).click();
+  await articleForm.getByText("Édition, traduction et collection",{exact:true}).click();
+  await expect(articleForm.locator('[name="journal"]')).toBeVisible();
   await articleForm.getByLabel("Rechercher le recueil (facultatif)").fill(slug);
   await articleForm.getByRole("button",{name:"Choisir",exact:true}).click();
   await expect(articleForm.locator('input[name=containerId]')).toHaveValue(String(book.id));

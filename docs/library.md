@@ -80,8 +80,10 @@ Reference exports are available as BibTeX and JSON. Custom sources such as a mat
 
 ## Works, editions and bibliography
 
-The title, type, authors and optional link remain the main form. Edition metadata,
-BibTeX/identifiers, custom presentation and pictogram credits are closed sections.
+The bibliographic form starts with title, type, authors, year and optional link.
+Typing an author name suggests mathematician records. The name remains plain text
+unless the contributor chooses a match. The four collapsed sections cover edition
+details, images and credits, alternative titles and advanced bibliographic fields.
 Problem citation details also remain closed after selecting a catalogue reference.
 
 An optional `workId` links a book edition to a general book record. Only published,
@@ -108,7 +110,7 @@ summary pages.
 
 ### Independent presentation pages
 
-Choose **Add a page** on a reference to write an independent summary with a free
+Choose **Add a section** in the contents to write an independent summary with a free
 title. For the Elements, use one record and add Book II from that record. Its URL
 ends with `?lang=en&part=book-2`. Renaming it or adding a French translation
 preserves the key. Unnumbered pages receive a stable generated key. Each language
@@ -187,8 +189,16 @@ The old URLs permanently redirect to their Library equivalents. The old database
 
 ## Reference editing
 
-Reference editing is available from each editable catalogue row and beside the
-citation at the top of the detail panel. Admins and the owner can also correct
+Use **Write an overview** or **Edit overview** to edit the text directly. **Edit**
+in the contents opens the selected section. An embedded section stays in its
+original document until a contributor explicitly requests a transfer. Its edits
+are recorded in that document’s history. Overview saves compare the source
+translation timestamp under the same record lock as transfers and page edits.
+
+**Edit bibliographic record** in the sidebar opens the catalogue form. This form
+omits the overview entirely. Older forms that explicitly send the text still
+work, including an intentional deletion submitted as an empty string.
+Admins and the owner can also correct
 pending references, which appear in their management catalogue. This permission
 does not change the mathematician or history workflows, nor open the Library to
 other accounts. Other people's private drafts remain private.

@@ -2097,5 +2097,59 @@ a.library-link-title:hover { color: var(--mw-green); text-decoration-color: var(
 .reference-page-form { max-width: 56rem; margin-inline: auto; }
 .reference-page-form .reference-transfer { display: flex; align-items: flex-start; gap: .65rem; }
 .reference-transfer input[type=checkbox] { width: auto; margin-block: .28rem 0; }
-.reference-add-page { align-self: flex-start; justify-self: start; }
+.reference-article { gap: 18px; }
+.reference-entry-page .forest-page-hero-description { overflow-wrap: anywhere; }
+.reference-contents {
+  background: var(--mw-reading-surface);
+  border: 1px solid var(--mw-border);
+  border-radius: 11px;
+  box-shadow: var(--lib-card-shadow);
+  padding: 10px 24px 6px;
+}
+.reference-heading, .reference-contents li {
+  align-items: center;
+  display: flex;
+  gap: 4px 14px;
+  justify-content: space-between;
+}
+.reference-heading { flex-wrap: wrap; }
+.reference-heading:empty { display: none; }
+.reference-heading h2 { margin: 0 auto 0 0; }
+.reference-contents ol { list-style: none; margin: 6px 0 0; padding: 0; }
+.reference-contents li { border-top: 1px solid var(--mw-border); padding: 2px 0; }
+.reference-contents li > div { min-width: 0; overflow-wrap: anywhere; }
+.reference-contents .library-link-title { display: inline-block; padding-block: 9px; }
+.reference-write-link {
+  align-items: center;
+  color: var(--mw-green);
+  display: inline-flex;
+  flex: 0 0 auto;
+  font-size: .9rem;
+  font-weight: 650;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 40px;
+  text-decoration: none;
+}
+.reference-write-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.reference-add-page, .reference-empty .reference-write-link {
+  background: var(--lib-people-tint);
+  border-radius: 8px;
+  color: var(--mw-green-shadow);
+  padding: 6px 12px;
+}
+.reference-article .reference-overview { gap: 12px; min-width: 0; padding-top: 14px; }
+.reference-empty p { margin: 0 0 12px; }
+.reference-info > summary { color: var(--mw-secondary); cursor: pointer; font-size: .95rem; font-weight: 650; padding-block: 6px; }
+.reference-info > summary svg { display: inline; margin-inline: 4px; vertical-align: text-bottom; }
+.reference-info[open] > summary { margin-bottom: 8px; }
+.reference-info + .reference-info { margin-top: -10px; }
+.reference-rail .problem-rail-action-label { white-space: normal; }
+@media (max-width: 700px) {
+  .reference-contents { padding: 10px 14px 6px; }
+  .reference-heading, .reference-contents li { column-gap: 8px; }
+  .reference-heading h2 { font-size: 1.2rem; }
+  .reference-write-link { font-size: .85rem; min-height: 44px; }
+  .reference-add-page { padding-inline: 8px; }
+}
 .reference-part-nav a { overflow-wrap: anywhere; min-width: 0; }

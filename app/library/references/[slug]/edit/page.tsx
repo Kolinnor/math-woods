@@ -14,11 +14,23 @@ import { upgradeLegacyBibliography } from "@/lib/reference-bibtex";
 
 export default async function EditLibraryReferencePage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ lang?: string }> }) {
   const { slug } = await params;
-  const [user, locale, query, entry] = await Promise.all([requireModerator(), getInterfaceLocale(), searchParams, prisma.libraryReference.findUnique({ where: { slug }, include: { translations: true, authorEntries: { orderBy: { position: "asc" } }, container: { select: { id: true, canonicalTitle: true, status: true, searchable: true, mergedIntoId: true } }, work: { select: { id: true, canonicalTitle: true } } } })]);
+  const [user, locale, query, entry] = await Promise.all([requireModerator(), getInterfaceLocale(), searchParams, prisma.libraryReference.findUnique({ where: { slug }, include: { translations: { select: { language: true, displayTitle: true } }, authorEntries: { orderBy: { position: "asc" } }, container: { select: { id: true, canonicalTitle: true, status: true, searchable: true, mergedIntoId: true } }, work: { select: { id: true, canonicalTitle: true } } } })]);
   if (!entry || !canEditLibraryReference(user, entry)) notFound();
   let formEntry = entry;
   try { formEntry = upgradeLegacyBibliography(entry); } catch { /* Preserve malformed original BibTeX for correction. */ }
   const contentLanguage = libraryLanguage(query.lang ?? locale);
   const translation = entry.translations.find((item) => item.language === contentLanguage) ?? null;
-  return <LibraryPageLayout locale={locale} className="library-editor-page" titleBelowHero title={locale === "fr" ? "Modifier la référence" : "Edit reference"} meta={<p>{entry.canonicalTitle}</p>}><div className="library-editor-toolbar"><LibraryEditorBack href={`/library/references/${entry.slug}?lang=${contentLanguage}`} locale={locale} /><LibraryReviewActions entity="reference" id={entry.id} locale={locale} status={entry.status} needsReviewAfterEdit={!entry.reviewedAt} baseUpdatedAt={entry.updatedAt.toISOString()} canReview={canReviewLibraryEntry(user, entry)} canArchive={canArchiveLibraryEntry(user)} compact /></div><LibraryTranslationEditorNav baseHref={`/library/references/${entry.slug}/edit`} locale={locale} activeLanguage={contentLanguage} existingLanguages={entry.translations.map((item) => item.language)} /><ReferenceForm action={saveLibraryReferenceFormAction.bind(null, entry.id)} locale={locale} contentLanguage={contentLanguage} baseUpdatedAt={entry.updatedAt.toISOString()} values={{ ...formEntry, translation }} /></LibraryPageLayout>;
+  const baseHref = `/library/references/${entry.slug}`;
+  return <LibraryPageLayout locale={locale} className="library-editor-page" titleBelowHero
+    title={locale === "fr" ? "Modifier la fiche bibliographique" : "Edit bibliographic record"}
+    eyebrow={<LibraryEditorBack href={`${baseHref}?lang=${contentLanguage}`} locale={locale} />}>
+    <LibraryTranslationEditorNav baseHref={`${baseHref}/edit`} locale={locale}
+      activeLanguage={contentLanguage} existingLanguages={entry.translations.map(item => item.language)} />
+    <ReferenceForm key={contentLanguage} action={saveLibraryReferenceFormAction.bind(null, entry.id)}
+      locale={locale} contentLanguage={contentLanguage} baseUpdatedAt={entry.updatedAt.toISOString()}
+      values={{ ...formEntry, translation }} />
+    <LibraryReviewActions entity="reference" id={entry.id} locale={locale} status={entry.status}
+      needsReviewAfterEdit={!entry.reviewedAt} baseUpdatedAt={entry.updatedAt.toISOString()}
+      canReview={canReviewLibraryEntry(user, entry)} canArchive={canArchiveLibraryEntry(user)} compact />
+  </LibraryPageLayout>;
 }

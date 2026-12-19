@@ -5,7 +5,7 @@ import { referenceParts, referenceContents, referencePartKey, presentationTarget
 import { renderMarkdown } from "@/lib/markdown";
 import { LibraryMissingEntry } from "@/components/library/LibraryMissingEntry";
 import { notFound, permanentRedirect } from "next/navigation";
-import { BookCopy, Clock3, Code2, ExternalLink, Puzzle, Sigma, TreePine, UsersRound } from "lucide-react";
+import { BookCopy, Clock3, Code2, ExternalLink, Pencil, Plus, Puzzle, Sigma, TreePine, UsersRound } from "lucide-react";
 import { ContentLanguageFallback } from "@/components/ContentLanguageFallback";
 import { LibraryPageLayout } from "@/components/library/LibraryPageLayout";
 import { EuclidTree } from "@/components/library/EuclidTree";
@@ -107,7 +107,11 @@ export default async function LibraryReferencePage({ params, searchParams }: { p
   const baseHref = `/library/references/${entry.slug}`;
   const returnSuffix = returnTo.includes("?") ? "&returnTo=" + encodeURIComponent(returnTo) : "";
   const workHref = `${baseHref}?lang=${contentLanguage}${returnSuffix}`;
-  const pageEditHref = (language: string) => `${baseHref}/pages/edit?lang=${language}${part ? "&part=" + part.key : ""}`;
+  const pageEditHref = (language: string, key?: string, embedded = false) =>
+    `${baseHref}/pages/edit?lang=${language}${key ? "&part=" + key : ""}${embedded ? "&presentation=1" : ""}`;
+  const otherLanguage = editLanguage === "fr" ? "en" : "fr";
+  const otherEmbedded = !part || referenceParts(entry.translations.find(t => t.language === otherLanguage)?.descriptionMarkdown ?? "", [], fr)
+    .parts.some(item => item.key === part.key);
   const activePage = part?.pageId ? await prisma.libraryReferencePage.findUnique({
     where: { id: part.pageId },
     select: {
@@ -141,6 +145,18 @@ export default async function LibraryReferencePage({ params, searchParams }: { p
   const partIndex = part ? presentation.parts.indexOf(part) : -1;
   const previous = presentation.parts[partIndex - 1];
   const next = partIndex < 0 ? undefined : presentation.parts[partIndex + 1];
+  const hasText = !!html.trim();
+  const hasContents = presentation.parts.length > 0;
+  const addPart = canEdit && !part && <Link className="reference-write-link reference-add-page" href={pageEditHref(contentLanguage) as never}>
+    <Plus size={16} aria-hidden="true" />{fr ? "Ajouter une partie" : "Add a section"}
+  </Link>;
+  const writeText = canEdit && <Link className="reference-write-link" href={pageEditHref(
+    hasText || part?.start !== undefined ? editLanguage : contentLanguage, part?.key, !part || part.start !== undefined
+  ) as never}>
+    {hasText ? <Pencil size={15} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
+    {hasText ? (part ? (fr ? "Modifier cette partie" : "Edit this section") : (fr ? "Modifier la présentation" : "Edit overview"))
+      : (fr ? "Rédiger une présentation" : "Write an overview")}
+  </Link>;
 
   return (
     <LibraryPageLayout locale={locale}
@@ -148,7 +164,7 @@ export default async function LibraryReferencePage({ params, searchParams }: { p
       className="library-entry-page reference-entry-page"
       eyebrow={<LibraryBreadcrumb locale={locale} section="references" backHref={returnTo} />}
       title={<>{translation?.displayTitle ?? entry.canonicalTitle}{part && <> · <AsyncMarkdownInline markdown={part.title} /></>}{(part?.language || translation) && <ContentLanguageFallback language={editLanguage} expectedLanguage={contentLanguage} />}</>}
-      description={byline || undefined}
+      byline={byline || undefined}
       meta={<LibraryEntryToolbar locale={locale} backHref={returnTo} href={part ? `${baseHref}?part=${part.key}` : baseHref} languages={part?.languages ?? entry.translations.map(t => t.language)} activeLanguage={editLanguage} status={entry.status} reviewed={Boolean(entry.reviewedAt)} />}
     >
       <div className="library-detail-layout reference-detail-layout">
@@ -156,53 +172,72 @@ export default async function LibraryReferencePage({ params, searchParams }: { p
           {query.duplicate && <p className="quality-banner">{fr ? "Cette référence existe déjà : vous avez été redirigé vers sa fiche." : "This reference already exists, so you were redirected to its record."}</p>}
           <LibraryReviewNote status={entry.status} note={entry.reviewNote} locale={locale} />
 
-          {part ? (
+          {!part && (entry.url || doi || entry.work?.status === "PUBLISHED") && <div className="reference-record-actions">
+            {entry.url && <a className="button primary library-consult" href={entry.url} rel="noreferrer" target="_blank"><ExternalLink size={16} aria-hidden="true" />{fr ? "Consulter" : "Open"}<span className="reference-record-host">{hostName(entry.url)}</span></a>}
+            {doi && <a className="button secondary" href={`https://doi.org/${doi}`} rel="noreferrer" target="_blank">DOI <span className="reference-record-host">{doi}</span></a>}
+            {entry.work?.status === "PUBLISHED" && <p className="reference-record-work">{fr ? "Édition de " : "Edition of "}<Link href={`/library/references/${entry.work.slug}` as never}>{entry.work.canonicalTitle}</Link></p>}
+          </div>}
+          {part && (
             <nav className="reference-part-nav" aria-label={fr ? "Navigation dans l’œuvre" : "Browse this work"}>
               <Link href={workHref as never}>{fr ? "Sommaire" : "Contents"}</Link>
               {previous && <Link href={partHref(previous.key) as never}>← <AsyncMarkdownInline markdown={previous.title} /></Link>}
               {next && <Link href={partHref(next.key) as never}><AsyncMarkdownInline markdown={next.title} /> →</Link>}
             </nav>
-          ) : <section className="reference-record" data-type={entry.referenceType.toLowerCase()} aria-label={fr ? "Notice bibliographique" : "Bibliographic record"}>
-            <div className="reference-record-cover">
-              {entry.iconUrl
-                ? <><img src={entry.iconUrl} alt={entry.imageAlt ?? ""} /><ImageCredit credit={entry.imageCredit} creditUrl={entry.imageCreditUrl} license={entry.imageLicense} label={copy.imageCredit} /></>
-                : <LibraryReferenceTypeIcon type={entry.referenceType} size={30} />}
+          )}
+          {!part && hasContents && <section className="library-entry-section reference-contents">
+            <div className="reference-heading">
+              <h2>{fr ? "Sommaire" : "Contents"}</h2>
+              {addPart}
             </div>
-            <div className="reference-record-body">
-              <p className="library-kicker">{referenceTypeLabel(entry.referenceType, locale)}</p>
-              <p className="library-citation">{formatLibraryReference(entry)}</p>
-              {facts.length > 0 && <dl className="reference-record-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
-              {(entry.url || doi || entry.work?.status === "PUBLISHED") && <div className="reference-record-actions">
-                {entry.url && <a className="button primary library-consult" href={entry.url} rel="noreferrer" target="_blank"><ExternalLink size={16} aria-hidden="true" />{fr ? "Consulter" : "Open"}<span className="reference-record-host">{hostName(entry.url)}</span></a>}
-                {doi && <a className="button secondary" href={`https://doi.org/${doi}`} rel="noreferrer" target="_blank">DOI <span className="reference-record-host">{doi}</span></a>}
-                {entry.work?.status === "PUBLISHED" && <p className="reference-record-work">{fr ? "Édition de " : "Edition of "}<Link href={`/library/references/${entry.work.slug}` as never}>{entry.work.canonicalTitle}</Link></p>}
-              </div>}
-            </div>
+            <ol>
+              {presentation.parts.map(item => <li key={item.key}>
+                <div>
+                  <Link className="library-link-title" href={partHref(item.key) as never}><AsyncMarkdownInline markdown={item.title} /></Link>
+                  {item.language && <ContentLanguageFallback language={item.language} expectedLanguage={contentLanguage} />}
+                </div>
+                {canEdit && <Link className="reference-write-link" prefetch={false}
+                  aria-label={fr ? `Modifier « ${item.title} »` : `Edit “${item.title}”`}
+                  href={pageEditHref(item.language ?? contentLanguage, item.key, item.start !== undefined) as never}>
+                  <Pencil size={15} aria-hidden="true" />{fr ? "Modifier" : "Edit"}
+                </Link>}
+              </li>)}
+            </ol>
           </section>}
 
           {entry.slug === ELEMENTS_SLUG && entry.status === "PUBLISHED" && entry.searchable &&
             <EuclidTree fr={fr} initialBook={bookNumber(part?.key) ?? 1} />}
-          {html.trim() && <div className="library-reading-card">
-            <section>{!part && <h2>{fr ? "Présentation" : "About"}</h2>}<MarkdownBlock html={html} /></section>
-          </div>}
-          {part && !activePage && canEdit && <Link className="button secondary" href={pageEditHref(editLanguage) as never}>
-            {part.start !== undefined ? (fr ? "Créer une page à partir de cette section" : "Create a page from this section") : (fr ? "Rédiger la présentation" : "Write a summary")}
-          </Link>}
-          {!part && presentation.parts.length > 0 && (
-            <section className="library-entry-section">
-              <h2>{fr ? "Sommaire" : "Contents"}</h2>
-              <ol className="library-link-list">
-                {presentation.parts.map(item => <li key={item.key} className="library-link-item">
-                  <Link className="library-link-title" href={partHref(item.key) as never}><AsyncMarkdownInline markdown={item.title} /></Link>
-                  {item.language && <ContentLanguageFallback language={item.language} expectedLanguage={contentLanguage} />}
-                </li>)}
-              </ol>
-            </section>
-          )}
+          {(hasText || canEdit) && <section className="library-reading-card reference-overview">
+            <div className="reference-heading">
+              {!part && <h2>{fr ? "Présentation" : "Overview"}</h2>}
+              {!hasContents && addPart}
+              {hasText && writeText}
+            </div>
+            {hasText ? <MarkdownBlock html={html} /> : <div className="reference-empty">
+              {!part && !hasContents && <p className="muted">{fr
+                ? (entry.referenceType === "BOOK" ? "Cet ouvrage n’a pas encore de présentation." : "Cette référence n’a pas encore de présentation.")
+                : "This entry has no overview yet."}</p>}
+              {writeText}
+            </div>}
+            {part?.start !== undefined && canEdit && <Link className="muted text-sm" href={pageEditHref(editLanguage, part.key) as never}>
+              {fr ? "Créer une page à partir de cette section" : "Create a page from this section"}
+            </Link>}
+          </section>}
 
-          {!part && canEdit && <Link className="button secondary reference-add-page" href={pageEditHref(contentLanguage) as never}>
-            {fr ? "Ajouter une page" : "Add a page"}
-          </Link>}
+          {!part && <details className="reference-info" open={!hasText && !hasContents}>
+            <summary>{fr ? "Informations bibliographiques" : "Bibliographic information"}</summary>
+            <section className="reference-record" data-type={entry.referenceType.toLowerCase()} aria-label={fr ? "Notice bibliographique" : "Bibliographic record"}>
+              <div className="reference-record-cover">
+                {entry.iconUrl
+                  ? <><img src={entry.iconUrl} alt={entry.imageAlt ?? ""} /><ImageCredit credit={entry.imageCredit} creditUrl={entry.imageCreditUrl} license={entry.imageLicense} label={copy.imageCredit} /></>
+                  : <LibraryReferenceTypeIcon type={entry.referenceType} size={30} />}
+              </div>
+              <div className="reference-record-body">
+                <p className="library-kicker">{referenceTypeLabel(entry.referenceType, locale)}</p>
+                <p className="library-citation">{formatLibraryReference(entry)}</p>
+                {facts.length > 0 && <dl className="reference-record-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
+              </div>
+            </section>
+          </details>}
 
           {!part && entry.container?.status === "PUBLISHED" && entry.container.searchable && !entry.container.mergedIntoId && <p>
             {fr ? "Dans " : "In "}<Link href={`/library/references/${entry.container.slug}` as never}>{entry.container.canonicalTitle}</Link>
@@ -219,13 +254,13 @@ export default async function LibraryReferencePage({ params, searchParams }: { p
               <Link className="library-link-title" href={`/library/references/${chapter.slug}` as never}>{[chapter.authors,chapter.canonicalTitle].filter(Boolean).join(" — ")}</Link>
             </li>)}</ul>
           </section>}
-          {!part && entry.editions.length > 0 && <section className="library-entry-section" data-category="editions">
-            <h2><BookCopy size={18} aria-hidden="true" />{fr ? "Éditions et traductions" : "Editions and translations"}<span className="library-entry-section-count">{entry.editions.length}</span></h2>
+          {!part && entry.editions.length > 0 && <details className="library-entry-section reference-info" data-category="editions">
+            <summary><BookCopy size={18} aria-hidden="true" />{fr ? "Éditions et traductions" : "Editions and translations"}<span className="library-entry-section-count">{entry.editions.length}</span></summary>
             <ol className="library-link-list">{entry.editions.map(edition => <li key={edition.id} className="library-link-item">
               <span className="library-type-icon"><LibraryReferenceTypeIcon type={edition.referenceType} size={17} /></span>
               <div><Link className="library-link-title" href={`/library/references/${edition.slug}` as never}>{formatLibraryReference(edition)}</Link></div>
             </li>)}</ol>
-          </section>}
+          </details>}
 
           {!part && relatedPeople.length > 0 && <section className="library-entry-section" data-category="people">
             <h2><UsersRound size={18} aria-hidden="true" />{fr ? "Mathématiciens" : "Mathematicians"}<span className="library-entry-section-count">{relatedPeople.length}</span></h2>
@@ -270,8 +305,9 @@ export default async function LibraryReferencePage({ params, searchParams }: { p
 
         <LibraryEntryRail locale={locale} className="reference-rail"
           historyHref={`${baseHref}/history?lang=${editLanguage}${activePage ? "&part="+part!.key : ""}`}
-          editHref={canEdit ? activePage ? pageEditHref(editLanguage) : `${baseHref}/edit?lang=${editLanguage}` : undefined}
-          translateHref={canEdit ? activePage ? pageEditHref(editLanguage === "fr" ? "en" : "fr") : `${baseHref}/edit?lang=${editLanguage === "fr" ? "en" : "fr"}` : undefined}
+          editHref={canEdit ? `${baseHref}/edit?lang=${workLanguage}` : undefined}
+          editLabel={fr ? "Modifier la fiche bibliographique" : "Edit bibliographic record"}
+          translateHref={canEdit ? pageEditHref(otherLanguage, part?.key, otherEmbedded) : undefined}
         >
           {activePage ? <ReferenceContributors page creator={null} locale={locale}
             contributions={activePage.revisions.flatMap(r => r.editedBy ? [{ user: r.editedBy, edited: true, reviewed: false }] : [])} />

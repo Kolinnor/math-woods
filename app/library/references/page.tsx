@@ -61,6 +61,7 @@ export default async function LibraryReferencesPage({ searchParams }: { searchPa
   const activeQuery = { q, type, language, sort: sort === "alphabetical" ? undefined : sort };
   const returnTo = libraryCatalogueHref("/library/references", { ...activeQuery, page: pagination.page > 1 ? String(pagination.page) : undefined });
   const fr = locale === "fr";
+  const editLabel = fr ? "Modifier la fiche bibliographique" : "Edit bibliographic record";
   return (
     <LibraryPageLayout locale={locale} className="library-catalogue-page library-references-page" title={copy.references} description={fr ? "Livres, articles et ressources pour prolonger la lecture." : "Books, articles and resources for further reading."} actions={user && isVerifiedContributor(user) && <Link className="button primary" href="/library/references/new"><Plus size={16} aria-hidden="true" />{fr ? "Ajouter une référence" : "Add a reference"}</Link>}>
       <LibraryTabs active="references" locale={locale} />
@@ -94,7 +95,7 @@ export default async function LibraryReferencesPage({ searchParams }: { searchPa
               </div>
               <div className="library-ledger-side">
                 {linkCount > 0 && <span className="library-ledger-usage" title={fr ? `Citée dans ${linkCount} fiche${linkCount > 1 ? "s" : ""}` : `Cited in ${linkCount} ${linkCount === 1 ? "entry" : "entries"}`}><Link2 size={14} aria-hidden="true" />{linkCount}<span className="sr-only">{fr ? ` fiche${linkCount > 1 ? "s" : ""} liée${linkCount > 1 ? "s" : ""}` : ` linked ${linkCount === 1 ? "entry" : "entries"}`}</span></span>}
-                {user && canEditLibraryReference(user, entry) && <Link href={`/library/references/${entry.slug}/edit?lang=${locale}` as never} className="library-ledger-action" title={copy.edit} aria-label={`${copy.edit} : ${title}`}><Pencil size={15} aria-hidden="true" /></Link>}
+                {user && canEditLibraryReference(user, entry) && <Link href={`/library/references/${entry.slug}/edit?lang=${locale}` as never} className="library-ledger-action" title={editLabel} aria-label={`${editLabel} — ${title}`}><Pencil size={15} aria-hidden="true" /></Link>}
                 {entry.url && <a className="library-ledger-action" href={entry.url} rel="noreferrer" target="_blank" title={fr ? "Ouvrir la ressource" : "Open the resource"} aria-label={`${fr ? "Ouvrir" : "Open"} : ${title}`}><ExternalLink size={15} aria-hidden="true" /></a>}
               </div>
             </li>;

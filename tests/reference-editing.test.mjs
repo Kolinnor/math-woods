@@ -138,12 +138,36 @@ test("bibliography-only edits do not add history; clearing a presentation and ad
   await h.action(1, data);
   assert.equal(h.writes[0].presentationRevisions, undefined);
   h.entry.translations[0].descriptionMarkdown = "À supprimer";
+  data.set("descriptionMarkdown", "");
   await h.action(1, data);
   assert.equal(h.writes[1].presentationRevisions.create.markdown, "");
   assert.equal(h.writes[1].presentationRevisions.create.previousMarkdown, "À supprimer");
   h.entry.translations = [];
   await h.action(1, data);
   assert.equal(h.writes[2].presentationRevisions.create.previousMarkdown, null);
+});
+
+test("bibliographic corrections leave the original text, HTML and presentation history alone", async () => {
+  const h = harness("PUBLISHED");
+  h.entry.translations[0].descriptionMarkdown = "## Livre I\r\n\r\nUn texte à conserver.";
+  await h.action(1, form("save"));
+  const write = h.writes[0];
+  assert.equal(write.presentationRevisions, undefined);
+  assert.deepEqual(Object.keys(write.translations.upsert.update), ["displayTitle"]);
+});
+
+test("translating the title after the overview leaves the French catalogue title intact", async () => {
+  const h = harness("PUBLISHED");
+  h.entry.canonicalTitle = "Les Éléments";
+  h.entry.translations = [{ language: "fr", displayTitle: "Les Éléments", descriptionMarkdown: "Texte" },
+    { language: "en", displayTitle: null, descriptionMarkdown: "Overview" }];
+  const data = form("save");
+  data.set("language", "en");
+  data.set("title", "The Elements");
+  await h.action(1, data);
+  assert.equal(h.writes[0].canonicalTitle, "Les Éléments");
+  assert.equal(h.writes[0].translations.upsert.update.displayTitle, "The Elements");
+  assert.equal(h.writes[0].presentationRevisions, undefined);
 });
 
 test("a stale presentation edit cannot create a revision without saving its content", async () => {

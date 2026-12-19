@@ -4,13 +4,14 @@ import { ForestPageLayout } from "@/components/ForestPageLayout";
 
 type LibraryPageLayoutProps = Omit<ComponentProps<typeof ForestPageLayout>, "heroImage" | "heroAlt"> & {
   locale: "fr" | "en";
+  byline?: string;
 };
 
-export function LibraryPageLayout({ locale, ...props }: LibraryPageLayoutProps) {
+export function LibraryPageLayout({ locale, byline, ...props }: LibraryPageLayoutProps) {
   return (
     <ForestPageLayout
       {...props}
-      description={undefined}
+      description={byline}
       heroImage={
         <LibraryHeroImage
           alt={locale === "fr" ? "Ruines de pierre au milieu de collines boisées" : "Stone ruins among forested hills"} />

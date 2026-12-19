@@ -69,6 +69,21 @@ export function referenceParts(markdown: string, links: { locator: string | null
   return { introduction, divided, parts: [...parts.values()].sort((a,b) => a.key.localeCompare(b.key, "en", { numeric: true })) };
 }
 
+// If the original document ends with a series of books/chapters, the overview
+// editor can leave them entirely out of the submitted text. Interleaved notes
+// need the full document so that their position is never guessed.
+export function overviewSource(markdown: string, document: ReturnType<typeof referenceParts>) {
+  const first = document.parts.reduce((start, p) => Math.min(start, p.start ?? markdown.length), markdown.length);
+  if (!document.divided || document.introduction !== markdown.slice(0, first))
+    return { text: markdown, suffix: "", includesParts: document.divided };
+  const text = document.introduction.trimEnd();
+  return { text, suffix: markdown.slice(text.length), includesParts: false };
+}
+
+export function embeddedText(markdown: string) {
+  return markdown.replace(/^(?:[ \t]*\r?\n)+/, "").trimEnd();
+}
+
 // Extract only the selected legacy heading and its body, keeping every other byte.
 export function splitReferencePart(markdown: string, key: string) {
   const part = referenceParts(markdown, [], true).parts.find(part => part.key === key);

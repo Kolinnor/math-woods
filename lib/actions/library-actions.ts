@@ -349,7 +349,11 @@ function referenceTitlesForSave(formData: FormData, entry?: {
     const displayTitle = requiredBoundedText(formData.get("title"), CONTENT_LIMITS.title, "Title");
     requireReadableReferenceTitle(displayTitle, language);
     const translation = entry?.translations.find(item => item.language === language);
-    let canonicalTitle = !entry || !entry.translations.length || (translation && (!translation.displayTitle || translation.displayTitle === entry.canonicalTitle))
+    // Translating the overview can create a row without a translated title.
+    // Editing that title later must not rename the original work.
+    const originalTitle = translation && (translation.displayTitle === entry?.canonicalTitle
+      || (!translation.displayTitle && !entry?.translations.some(t => t.displayTitle === entry.canonicalTitle)));
+    let canonicalTitle = !entry || !entry.translations.length || originalTitle
       ? displayTitle : entry.canonicalTitle;
     // A malformed legacy title must remain correctable through the single field.
     try { requireReadableReferenceTitle(canonicalTitle, language); } catch { canonicalTitle = displayTitle; }
@@ -453,14 +457,18 @@ export async function updateLibraryReferenceAction(id: number, formData: FormDat
   });
   if (duplicate) throw new Error(`This reference duplicates "${duplicate.canonicalTitle}".`);
   const language = formLanguage(formData);
-  const descriptionMarkdown = boundedText(formData.get("descriptionMarkdown"), CONTENT_LIMITS.markdown, "Description");
+  // Older, already-open forms still submit the text. A bibliographic correction
+  // must never clear, re-render or add a revision to the presentation.
+  const includesPresentation = formData.has("descriptionMarkdown");
+  const descriptionMarkdown = includesPresentation
+    ? boundedText(formData.get("descriptionMarkdown"), CONTENT_LIMITS.markdown, "Description") : "";
   const intent = saveIntent(formData);
   const baseUpdatedAt = submittedBaseUpdatedAt(formData);
   if (entry.updatedAt.getTime() !== baseUpdatedAt.getTime()) throw new Error("This entry changed after you opened it. Reload the page before saving your work.");
 
   const previousTranslation = entry.translations.find(translation => translation.language === language);
-  const presentationChanged = !previousTranslation || previousTranslation.descriptionMarkdown !== descriptionMarkdown;
-  const descriptionHtml = await renderMarkdown(descriptionMarkdown);
+  const presentationChanged = includesPresentation && (!previousTranslation || previousTranslation.descriptionMarkdown !== descriptionMarkdown);
+  const descriptionHtml = presentationChanged ? await renderMarkdown(descriptionMarkdown) : "";
   await prisma.$transaction(async tx => {
     const beforeEdit = await libraryEditSnapshot(tx, "reference", id);
     const workId = await validateReferenceWork(tx, formData, referenceType, id);
@@ -508,7 +516,7 @@ export async function updateLibraryReferenceAction(id: number, formData: FormDat
         upsert: {
           where: { referenceId_language: { referenceId: id, language } },
           create: { language, displayTitle, descriptionMarkdown, descriptionHtml },
-          update: { displayTitle, descriptionMarkdown, descriptionHtml }
+          update: { displayTitle, ...(presentationChanged ? { descriptionMarkdown, descriptionHtml } : {}) }
         }
       }
     }

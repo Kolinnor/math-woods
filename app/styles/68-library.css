@@ -374,12 +374,33 @@
 .reference-author-controls, .reference-author-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 .reference-author-controls button { padding: 8px; min-width: 36px; min-height: 36px; }
 .reference-author-buttons button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-.reference-author-search { margin-top: 12px; padding: 16px; border: 1px solid var(--mw-border); border-radius: 10px; background: var(--mw-surface); }
-.reference-author-search .problem-reference-results small { display: block; color: var(--mw-secondary); }
-.reference-author-help { font-size: .88rem; margin-bottom: 0; }
+.reference-author-list:empty { margin: 0; }
+.reference-authors-field .reference-author-list > li { background: transparent; border: 0; padding: 0; }
+.reference-author-name { position: relative; }
+.reference-author-suggestions .problem-reference-results {
+  position: absolute;
+  z-index: 4;
+  inset: auto 0 auto;
+  background: var(--mw-reading-surface);
+  border: 1px solid var(--mw-border);
+  border-radius: 9px;
+  box-shadow: var(--lib-card-shadow);
+  margin: 4px 0 0;
+  padding: 6px;
+  max-height: 16rem;
+  overflow: auto;
+}
+.reference-journal-fields[hidden] { display: none; }
+.library-reference-form .library-form-section summary { color: var(--mw-secondary); font-weight: 650; }
+.library-reference-form .library-form-section summary:hover { color: var(--mw-green); }
+.library-reference-form :is(.library-form-section, .library-form-grid, label),
+.reference-page-form .library-editor-field { min-width: 0; }
+.library-reference-form > p { margin: 0; }
+.library-reference-form + .library-management { margin-top: 22px; }
 @media (max-width: 600px) {
   .reference-author-list > li { flex-wrap: wrap; }
   .reference-author-name { flex-basis: 100%; }
+  .reference-author-list > li:only-child .reference-author-name { flex-basis: 0; }
   .reference-author-controls { margin-left: auto; }
   .reference-author-buttons { flex-direction: column; align-items: stretch; }
 }

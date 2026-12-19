@@ -23,12 +23,13 @@ export async function saveReferencePageAction(referenceId: number, _state: { err
     const href = await prisma.$transaction(async tx => {
       const { book, key, changed } = await saveReferencePage(tx, referenceId, user, {
         key: String(form.get("key") ?? "") || null, language, title,
+        presentation: form.get("presentation") === "yes",
         version: Number(form.get("version") ?? -1), markdown: String(form.get("markdown") ?? ""),
         sourceVersion: String(form.get("sourceVersion") ?? "") || null, transfer: form.get("transfer") === "yes"
       }, renderMarkdown, fr);
-      const url = `/library/references/${book.slug}?lang=${language}&part=${key}`;
+      const url = `/library/references/${book.slug}?lang=${language}${key ? "&part=" + key : ""}`;
       if (changed) await notifyContentEdit(tx, { kind: "reference", actorId: user.id, actorName: displayNameForUser(user),
-        creatorId: book.createdById, entryStatus: book.status, contentTitle: book.canonicalTitle + " · " + title, href: url });
+        creatorId: book.createdById, entryStatus: book.status, contentTitle: title ? book.canonicalTitle + " · " + title : book.canonicalTitle, href: url });
       return url;
     }, { timeout: 15000 });
     await acknowledgeCitationDraft(form);

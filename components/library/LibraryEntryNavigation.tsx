@@ -6,9 +6,10 @@ import { LibraryStatusBadge } from "@/components/library/LibraryStatusBadge";
 import { FieldHelp } from "@/components/FieldHelp";
 import { libraryCopy } from "@/lib/library-copy";
 
-export function LibraryEntryRail({ locale, editHref, translateHref, historyHref, attribution, children, className = "" }: {
+export function LibraryEntryRail({ locale, editHref, editLabel, translateHref, historyHref, attribution, children, className = "" }: {
   locale: "fr" | "en";
   editHref?: string;
+  editLabel?: string;
   translateHref?: string;
   historyHref?: string;
   attribution?: ReactNode;
@@ -19,7 +20,7 @@ export function LibraryEntryRail({ locale, editHref, translateHref, historyHref,
   // Same rail as the concept and problem pages.
   return <aside className={`concept-detail-rail library-detail-rail ${className}`} aria-label={locale === "fr" ? "Actions et informations sur la fiche" : "Entry actions and information"}>
     {(editHref || translateHref || historyHref) && <nav className="problem-rail-actions" aria-label={locale === "fr" ? "Actions sur la fiche" : "Entry actions"}>
-      {editHref && <Link href={editHref as never}><span className="problem-rail-action-label"><Pencil size={16} aria-hidden="true" /><span>{locale === "fr" ? "Modifier" : "Edit"}</span></span></Link>}
+      {editHref && <Link href={editHref as never}><span className="problem-rail-action-label"><Pencil size={16} aria-hidden="true" /><span>{editLabel ?? (locale === "fr" ? "Modifier" : "Edit")}</span></span></Link>}
       {translateHref && <Link href={translateHref as never}><span className="problem-rail-action-label"><Languages size={16} aria-hidden="true" /><span>{locale === "fr" ? "Traduire" : "Translate"}</span></span></Link>}
       {historyHref && <Link href={historyHref as never}><span className="problem-rail-action-label"><History size={16} aria-hidden="true" /><span>{locale === "fr" ? "Historique de la présentation" : "Presentation history"}</span></span></Link>}
     </nav>}

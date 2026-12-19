@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { canEditLibraryReference, canViewLibraryEntry, canUseModerationTools, type PermissionUser } from "./permissions.ts";
-import { referencePartKey, referenceParts, splitReferencePart } from "./reference-parts.ts";
+import { embeddedText, overviewSource, referencePartKey, referenceParts, splitReferencePart } from "./reference-parts.ts";
 import { CONTENT_LIMITS } from "./content-limits.ts";
 
 export class ReferencePageError extends Error {}
@@ -9,7 +9,34 @@ export class ReferencePageError extends Error {}
 export type PageInput = {
   key: string | null; version: number; language: "fr" | "en"; title: string; markdown: string;
   sourceVersion: string | null; transfer: boolean;
+  presentation?: boolean;
 };
+
+// A legacy book can still be a section in the original document. Editing its
+// body must not move that section or change surrounding headings or whitespace.
+export function replaceEmbeddedBody(source: string, key: string, body: string) {
+  const section = referenceParts(source, [], true).parts.find(p => p.key === key);
+  if (!section || section.end === undefined || !splitReferencePart(source, key)) return null;
+  const eol = source.includes("\r\n") ? "\r\n" : "\n";
+  const prefix = source.slice(0, section.end - section.markdown.length);
+  const suffix = source.slice(section.end);
+  const text = embeddedText(section.markdown);
+  const start = section.markdown.indexOf(text);
+  const before = text ? section.markdown.slice(0, start) : eol + eol;
+  const after = text ? section.markdown.slice(start + text.length) : suffix ? eol + eol : "";
+  const content = before + embeddedText(body).replace(/\r?\n/g, eol) + after;
+  const next = prefix + content + suffix;
+  const edited = referenceParts(next, [], true).parts.find(p => p.key === key);
+  return edited?.markdown === content ? next : null;
+}
+
+async function recordContribution(tx: Prisma.TransactionClient, referenceId: number, userId: number) {
+  await tx.libraryReference.update({ where: { id: referenceId }, data: {
+    reviewedAt: null, reviewedById: null,
+    contributions: { upsert: { where: { referenceId_userId: { referenceId, userId } },
+      create: { userId, edited: true }, update: { edited: true } } }
+  } });
+}
 
 export async function saveReferencePage(tx: Prisma.TransactionClient, referenceId: number, actor: PermissionUser,
   input: PageInput, render: (markdown: string) => Promise<string>, fr: boolean) {
@@ -19,7 +46,7 @@ export async function saveReferencePage(tx: Prisma.TransactionClient, referenceI
   const invalid = (message: string, english: string) => new ReferencePageError(fr ? message : english);
   const stale = invalid("Cette page a changé. Copiez votre texte avant de la recharger.", "This page has changed. Copy your text before reloading.");
   if (!canUseModerationTools(actor)) throw invalid("Accès refusé.", "Access denied.");
-  if (!title || title.length > CONTENT_LIMITS.title || /[\r\n]/.test(title) || !markdown.trim() || markdown.length > CONTENT_LIMITS.markdown)
+  if ((!input.presentation && !title) || title.length > CONTENT_LIMITS.title || /[\r\n]/.test(title) || !markdown.trim() || markdown.length > CONTENT_LIMITS.markdown)
     throw invalid("Indiquez un titre et un texte dans les limites indiquées.", "Enter a title and text within the indicated limits.");
   if (!["fr", "en"].includes(language) || !Number.isSafeInteger(version) || version < 0) throw stale;
 
@@ -34,7 +61,48 @@ export async function saveReferencePage(tx: Prisma.TransactionClient, referenceI
     throw invalid("Vous ne pouvez pas modifier cette fiche.", "You cannot edit this record.");
 
   const source = book.translations[0];
-  const embedded = referenceParts(source?.descriptionMarkdown ?? "", [], fr).parts;
+  const document = referenceParts(source?.descriptionMarkdown ?? "", [], fr);
+  const embedded = document.parts;
+  if (input.presentation) {
+    if (input.transfer || (source?.updatedAt.toISOString() ?? null) !== input.sourceVersion) throw stale;
+    const key = input.key;
+    const previous = source?.descriptionMarkdown ?? "";
+    const section = embedded.find(p => p.key === key);
+    if (key && !section) throw stale;
+    const overview = overviewSource(previous, document);
+    const original = section ? embeddedText(section.markdown) : overview.text;
+    if (original.replace(/\r\n?/g, "\n") === markdown.replace(/\r\n?/g, "\n"))
+      return { book, key, changed: false };
+    if (key) {
+      const updated = replaceEmbeddedBody(previous, key, markdown);
+      if (updated === null) throw invalid("Pour les sous-titres de cette partie, utilisez des titres de niveau 3 ou plus.", "Use level 3 or deeper headings within this section.");
+      markdown = updated;
+    } else if (overview.suffix) {
+      const eol = previous.includes("\r\n") ? "\r\n" : "\n";
+      const separator = /^\s*\n/.test(overview.suffix) ? "" : eol + eol;
+      markdown = markdown.trimEnd().replace(/\r?\n/g, eol) + separator + overview.suffix;
+    }
+    if (markdown.length > CONTENT_LIMITS.markdown) throw invalid("La présentation complète est trop longue.", "The full presentation is too long.");
+    const parts = new Map(referenceParts(markdown, [], fr).parts.map(p => [p.key, p]));
+    if (!key && overview.suffix && embedded.some(old => {
+      const current = parts.get(old.key);
+      return current?.title !== old.title || current.markdown !== old.markdown;
+    })) throw invalid("Vérifiez les titres et les blocs de code de la présentation.", "Check the headings and code blocks in the overview.");
+    const keys = [...parts.keys()];
+    if (keys.length && await tx.libraryReferencePage.findFirst({
+      where: { referenceId, key: { in: keys }, translations: { some: { language } } }
+    })) throw invalid("Cette partie existe déjà. Modifiez-la depuis le sommaire.", "This part already exists. Edit it from the contents.");
+    const data = { descriptionMarkdown: markdown, descriptionHtml: await render(markdown) };
+    await tx.libraryReferenceTranslation.upsert({
+      where: { referenceId_language: { referenceId, language } },
+      create: { referenceId, language, ...data }, update: data
+    });
+    await tx.libraryReferencePresentationRevision.create({ data: {
+      referenceId, language, editedById: actor.id, previousMarkdown: source?.descriptionMarkdown ?? null, markdown
+    } });
+    await recordContribution(tx, referenceId, actor.id);
+    return { book, key, changed: true };
+  }
   const numberKey = referencePartKey(title);
   const key = input.key || numberKey || "page-" + randomUUID();
   const page = await tx.libraryReferencePage.findUnique({
@@ -83,10 +151,6 @@ export async function saveReferencePage(tx: Prisma.TransactionClient, referenceI
     referenceId, pageId, language, title, markdown, editedById: actor.id,
     previousTitle: previous?.title ?? section?.title ?? null, previousMarkdown: previous?.markdown ?? section?.markdown ?? null
   } });
-  await tx.libraryReference.update({ where: { id: referenceId }, data: {
-    reviewedAt: null, reviewedById: null,
-    contributions: { upsert: { where: { referenceId_userId: { referenceId, userId: actor.id } },
-      create: { userId: actor.id, edited: true }, update: { edited: true } } }
-  } });
+  await recordContribution(tx, referenceId, actor.id);
   return { book, key, changed: true };
 }
