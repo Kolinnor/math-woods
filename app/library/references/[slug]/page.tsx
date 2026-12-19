@@ -8,6 +8,8 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { BookCopy, Clock3, Code2, ExternalLink, Puzzle, Sigma, TreePine, UsersRound } from "lucide-react";
 import { ContentLanguageFallback } from "@/components/ContentLanguageFallback";
 import { LibraryPageLayout } from "@/components/library/LibraryPageLayout";
+import { EuclidTree } from "@/components/library/EuclidTree";
+import { bookNumber, ELEMENTS_SLUG } from "@/lib/euclid";
 import { ImageCredit } from "@/components/library/ImageCredit";
 import { ReferenceContributors } from "@/components/library/ReferenceContributors";
 import { referenceContributorUserSelect } from "@/lib/reference-contributors";
@@ -178,6 +180,8 @@ export default async function LibraryReferencePage({ params, searchParams }: { p
             </div>
           </section>}
 
+          {entry.slug === ELEMENTS_SLUG && entry.status === "PUBLISHED" && entry.searchable &&
+            <EuclidTree fr={fr} initialBook={bookNumber(part?.key) ?? 1} />}
           {html.trim() && <div className="library-reading-card">
             <section>{!part && <h2>{fr ? "Présentation" : "About"}</h2>}<MarkdownBlock html={html} /></section>
           </div>}
