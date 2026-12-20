@@ -29,10 +29,14 @@ try {
     bodyMarkdown: "On considère une suite de nombres réels.\n\n1) Montrer qu’elle est bornée.\n2) En déduire le résultat.",
     bodyHtml: "", createdAt: new Date(Date.now() - 60000 * (i + 1))
   }));
+  items[0].bodyMarkdown = "Soit $n$ un entier positif.\n\nCalculer la somme suivante.\n\n$$\n1 + 2 + \\ldots + n\n$$\n\nJustifier le résultat.";
   await db.problem.createMany({ data: items.map((item, i) => ({
     ...item, authorId: author.id, status: "PUBLISHED", difficulty: 16 + i, qualityStatus: "REVIEWED"
   })) });
   const first = await db.problem.findUniqueOrThrow({ where: { slug: prefix + "-0" } });
+  await db.problemAttempt.create({ data: {
+    userId: author.id, problemId: first.id, status: "SOLVED", solvedAt: new Date(), discussionUnlockAt: new Date()
+  } });
   await db.problem.create({ data: { ...items[0], slug: prefix + "-en", title: "Sum of consecutive integers", language: "en",
     status: "PUBLISHED", authorId: author.id, translationGroupId: first.translationGroupId, translatedFromProblemId: first.id } });
   await db.concept.createMany({ data: items.slice(0, 5).map((item, i) => ({
@@ -104,6 +108,11 @@ try {
           console.log(locale, name, width, stats.join(","));
           await page.screenshot({ path: dir + "/" + locale + "-" + name + "-" + width + ".jpg", type: "jpeg", quality: 90, caret:"initial" });
           assert.ok(stats[0] <= width + 1, "horizontal overflow");
+          if (name === "solution" && width >= 1024) {
+            const heights = await page.locator(".problem-primary-actions .problem-action-tile")
+              .evaluateAll(tiles => tiles.map(tile => tile.offsetHeight));
+            assert.equal(new Set(heights).size, 1, "problem actions should fill the same row");
+          }
           assert.ok(stats[1] >= stats[2] - 1, "heading overlaps navigation");
           assert.ok(stats[4] <= 1, "truncated brand");
           if (width > 960) await expect(page.locator(".browse-tools button[aria-controls]:visible")).toHaveCount(0);
@@ -219,8 +228,39 @@ try {
         await expect(l("#results-quotes")).toHaveCount(0);
         await expect(l("#results-concepts")).toBeVisible();
       });
-      await check("detail", "/problems/" + prefix + "-2?viewLanguage=fr", null, widths);
+      await check("detail", "/problems/" + prefix + "-2?viewLanguage=fr", async l => {
+        await expect(l(".add-proof")).toHaveCount(0);
+      }, widths);
       await ctx.addCookies([{name:"math_woods_session", value:token, url:baseURL}]);
+      const checkReading = async prose => {
+        const [leading, ...gaps] = await prose.evaluate(node => {
+          const style = getComputedStyle(node);
+          const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+          return [parseFloat(style.lineHeight) / parseFloat(style.fontSize),
+            ...Array.from(node.querySelectorAll(":scope > p"), p => parseFloat(getComputedStyle(p).marginBottom) / rem)];
+        });
+        assert.ok(Math.abs(leading - 1.6) < 0.001);
+        assert.deepEqual(gaps.map(gap => Math.round(gap * 100) / 100), [0.8, 1, 1, 0],
+          "only tighten adjacent text paragraphs, preserve equation spacing");
+      };
+      await check("concept-reading", "/concepts/" + first.slug + "?viewLanguage=fr", async l => {
+        await checkReading(l(".concept-reading-surface > .prose-math"));
+      });
+      await check("solution", "/problems/" + first.slug + "?viewLanguage=fr", async l => {
+        await checkReading(l(".problem-statement > .prose-math"));
+        const toggle = l(".add-proof > summary");
+        const publish = l("#write-solution button[type=submit]");
+        await expect(toggle).toHaveCSS("background-color", "rgb(34, 106, 70)");
+        await expect(publish).toBeHidden();
+        await l('a[href="#write-solution"]').click();
+        await expect(publish).toBeVisible();
+        await expect(publish).toHaveCSS("background-color", "rgb(34, 106, 70)");
+        await toggle.press("Enter");
+        await expect(publish).toBeHidden();
+        await toggle.press("Space");
+        await expect(publish).toBeVisible();
+        await expect(toggle).toHaveCSS("background-color", /rgb\((34, 106, 70|24, 86, 56)\)/);
+      }, widths);
       await check("create", "/concepts/new", async l => {
         await expect(l(".cm-editor").first()).toBeVisible();
         await l(".cm-content").last().focus();

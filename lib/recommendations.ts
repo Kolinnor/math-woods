@@ -1,8 +1,8 @@
 import { isProblemRecommendationEligible } from "./problem-recommendation-eligibility.ts";
 
-import { recommendationVariation } from "./recommendation-rotation.ts";
+import { RECOMMENDATION_BATCH_SIZE, recommendationVariation } from "./recommendation-rotation.ts";
 
-export const RECOMMENDATION_MODEL_VERSION = 7;
+export const RECOMMENDATION_MODEL_VERSION = 8;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -27,15 +27,8 @@ export type RecommendationActivityEventType =
 
 export type RecommendationActivityEvent = {
   eventType: RecommendationActivityEventType;
+  translationGroupId?: string | null;
   dateKey: string;
-};
-
-export type RecommendationDifficultyAdjustment = {
-  offset: number;
-  adjustedTargetDifficulty: number;
-  qualifiedDays: number;
-  consecutiveUnsolvedDays: number;
-  reason: "none" | "unsolved" | "recovery";
 };
 
 export type RecommendationAttempt = {
@@ -120,7 +113,7 @@ export type ProblemRecommendationScore = {
   parts: RecommendationScorePart[];
 };
 
-export type RecommendationSelectionReason = "fit" | "confidence" | "explore" | "archive" | "ranked";
+export type RecommendationSelectionReason = "fit" | "confidence" | "explore" | "archive" | "challenge" | "ranked";
 
 export type RecommendationSelectionCandidate = {
   archiveEligible?: boolean;
@@ -152,132 +145,138 @@ function dateKeyDayNumber(dateKey: string) {
   return Math.floor(Date.UTC(year, month - 1, day) / DAY_MS);
 }
 
-function moveOffsetTowardZero(offset: number, points: number) {
-  return Math.min(0, offset + points);
-}
+const parisDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" });
 
-export function recommendationDifficultyAdjustment(
-  baseTargetDifficulty: number,
-  events: RecommendationActivityEvent[],
-  todayDateKey: string
-): RecommendationDifficultyAdjustment {
-  const eventsByDay = new Map<string, RecommendationActivityEventType[]>();
-  for (const event of events) {
-    if (event.eventType === "SHOWN") continue;
-    eventsByDay.set(event.dateKey, [...(eventsByDay.get(event.dateKey) ?? []), event.eventType]);
-  }
+export type RecommendationDifficultyChange = "easier" | "harder" | "automatic";
 
-  const todayDayNumber = dateKeyDayNumber(todayDateKey);
-  const days = [...eventsByDay.keys()]
-    .filter((dateKey) => dateKeyDayNumber(dateKey) <= todayDayNumber)
-    .sort();
-  let offset = 0;
-  let qualifiedDays = 0;
-  let consecutiveUnsolvedDays = 0;
-  let previousQualifiedUnsolvedDay: number | null = null;
-  let previousEventDay: number | null = null;
-  let reason: RecommendationDifficultyAdjustment["reason"] = "none";
-
-  for (const dateKey of days) {
-    const dayNumber = dateKeyDayNumber(dateKey);
-    if (previousEventDay !== null) {
-      const inactiveDays = dayNumber - previousEventDay;
-      if (inactiveDays >= 7) offset = moveOffsetTowardZero(offset, Math.floor(inactiveDays / 7) * 3);
-    }
-    previousEventDay = dayNumber;
-
-    const dayEvents = eventsByDay.get(dateKey) ?? [];
-    const eventSet = new Set(dayEvents);
-    const solveCount = dayEvents.filter((eventType) => eventType === "SOLVED").length;
-    const isToday = dayNumber === todayDayNumber;
-
-    if (solveCount > 0 || eventSet.has("TOO_EASY")) {
-      const recovery = solveCount >= 2 || eventSet.has("TOO_EASY") ? 8 : 5;
-      offset = moveOffsetTowardZero(offset, recovery);
-      previousQualifiedUnsolvedDay = null;
-      consecutiveUnsolvedDays = 0;
-      reason = offset === 0 ? "none" : "recovery";
-      continue;
-    }
-
-    if (isToday) {
-      if (eventSet.has("TOO_HARD") || eventSet.has("BLOCKED")) {
-        offset = Math.min(offset, -10);
-        reason = "unsolved";
-      }
-      continue;
-    }
-
-    if (!eventSet.has("OPENED")) continue;
-    qualifiedDays += 1;
-    const penalty = eventSet.has("TOO_HARD") || eventSet.has("BLOCKED")
-      ? 10
-      : eventSet.has("STARTED")
-        ? 7
-        : 5;
-    if (previousQualifiedUnsolvedDay !== null && dayNumber - previousQualifiedUnsolvedDay === 1) {
-      offset = Math.max(-15, offset - penalty);
-      consecutiveUnsolvedDays += 1;
-    } else {
-      offset = Math.min(offset, -penalty);
-      consecutiveUnsolvedDays = 1;
-    }
-    previousQualifiedUnsolvedDay = dayNumber;
-    reason = "unsolved";
-  }
-
-  if (previousEventDay !== null) {
-    const inactiveDays = todayDayNumber - previousEventDay;
-    if (inactiveDays >= 7) offset = moveOffsetTowardZero(offset, Math.floor(inactiveDays / 7) * 3);
-  }
-  offset = Math.round(clamp(offset, -15, 0));
-  if (offset === 0) reason = "none";
-
+export function changeRecommendationDifficulty(offset: number, change: RecommendationDifficultyChange) {
+  const direction = change === "easier" ? -1 : change === "harder" ? 1 : 0;
   return {
-    offset,
-    adjustedTargetDifficulty: Math.round(clamp(baseTargetDifficulty + offset, 1, 89)),
-    qualifiedDays,
-    consecutiveUnsolvedDays,
-    reason
+    offset: direction ? clamp(offset + 2 * direction, -10, 10) : 0,
+    boost: direction * 10
   };
 }
 
+/** Passive reading is not a failure. Only widen the relevant end of the range. */
+export function recommendationDifficultyAdjustment(
+  baseTargetDifficulty: number,
+  events: RecommendationActivityEvent[],
+  todayDateKey: string,
+  attempts: RecommendationAttempt[] = [],
+  offset = 0,
+  boost = 0
+) {
+  const center = clamp(baseTargetDifficulty + offset + boost, 1, 89);
+  const today = dateKeyDayNumber(todayDateKey);
+  const active = new Map(attempts.map(attempt => [attempt.translationGroupId, attempt.status]));
+  const difficultDays = new Map<string, number>();
+  for (const event of events) {
+    if (event.eventType !== "STARTED" && event.eventType !== "TOO_HARD" && event.eventType !== "BLOCKED") continue;
+    const age = today - dateKeyDayNumber(event.dateKey);
+    if (age < 0 || age >= 21) continue;
+    const status = event.translationGroupId ? active.get(event.translationGroupId) : undefined;
+    if (status === "SOLVED") continue;
+    if (event.eventType === "STARTED" && (age < 3 || status !== "STARTED")) continue;
+    const pressure = (event.eventType === "STARTED" ? 3 : 5) * Math.min(1, (21 - age) / 14);
+    difficultDays.set(event.dateKey, Math.max(difficultDays.get(event.dateKey) ?? 0, pressure));
+  }
+  const lower = Math.min(12, Math.round([...difficultDays.values()].reduce((sum, x) => sum + x, 0)));
+
+  // Count distinct recent successes across the whole catalogue, including ordinary searches.
+  let strongSolves = 0;
+  for (const attempt of attempts) {
+    if (attempt.status !== "SOLVED" || attempt.difficulty === null || attempt.difficulty < baseTargetDifficulty + 6) continue;
+    const age = today - dateKeyDayNumber(parisDate.format(attempt.updatedAt));
+    if (age >= 0 && age < 28) strongSolves += Math.min(1, (28 - age) / 14);
+  }
+  return { adjustedTargetDifficulty: center, offset, boost, targets: difficultyTargets(center, lower, strongSolves) };
+}
+
+function difficultyTargets(center: number, lower = 0, strongSolves = 0) {
+  const upper = Math.min(12, Math.round(5 * strongSolves));
+  return [
+    Math.max(1, center - 13 - lower),
+    Math.max(1, center - 6 - Math.floor(Math.max(0, lower - 3) / 2)),
+    center,
+    Math.min(89, center + 6 + Math.round(4 * Math.min(2, Math.max(0, strongSolves - 1)))),
+    Math.min(89, center + 13 + upper)
+  ];
+}
+
+/** Assign the archive and discovery to suitable places on the same difficulty scale.
+ * On a repair, surviving slots are fixed, including their order among ties. */
 export function composeProblemRecommendations<T extends RecommendationSelectionCandidate>(
-  candidates: T[], requestedLimit: number, adjustedTargetDifficulty: number,
-  domains: RecommendationProfile["domains"], options: { seed?: string; avoidIds?: Set<number> } = {}
+  candidates: T[], requestedLimit: number, center: number,
+  domains: RecommendationProfile["domains"], options: {
+    seed?: string;
+    avoidIds?: Set<number>;
+    targets?: number[];
+    slots?: readonly ((T & { selectionReason: RecommendationSelectionReason }) | null)[];
+  } = {}
 ): Array<T & { selectionReason: RecommendationSelectionReason }> {
+  type Selected = T & { selectionReason: RecommendationSelectionReason };
   const limit = Math.max(0, Math.trunc(requestedLimit));
-  const ranked = candidates.filter(candidate => candidate.attemptStatus !== "STARTED"
-    && candidate.attemptStatus !== "SOLVED" && candidate.problem.difficulty !== null
-    && Math.abs(candidate.problem.difficulty - adjustedTargetDifficulty) <= 25).sort((a, b) => {
-      const avoided = Number(options.avoidIds?.has(a.problem.id) ?? false) - Number(options.avoidIds?.has(b.problem.id) ?? false);
-      const variation = options.seed ? 8 * (recommendationVariation(options.seed, b.problem.id) - recommendationVariation(options.seed, a.problem.id)) : 0;
-      return avoided || b.score - a.score + variation || b.confidence - a.confidence || a.problem.id - b.problem.id;
-    });
-  const selected: Array<T & { selectionReason: RecommendationSelectionReason }> = [];
-  const selectedIds = new Set<number>();
-  // Reserve the archive before filling other slots, so a good archive cannot be consumed by a fit slot.
-  const archive = limit >= 5 ? ranked.find(candidate => candidate.archiveEligible) : undefined;
-  function add(candidate: T | undefined, selectionReason: RecommendationSelectionReason) {
-    if (!candidate || selectedIds.has(candidate.problem.id) || selected.length >= limit) return;
-    selectedIds.add(candidate.problem.id); selected.push({ ...candidate, selectionReason });
+  const size = Math.min(limit, RECOMMENDATION_BATCH_SIZE);
+  const targets = options.targets ?? difficultyTargets(center);
+  const slots: (Selected | null)[] = Array.from({ length: size }, (_, i) => options.slots?.[i] ?? null);
+  const used = new Set(slots.flatMap(item => item ? [item.problem.id] : []));
+  const pool = candidates.flatMap(candidate => {
+    const { id, difficulty } = candidate.problem;
+    if (candidate.attemptStatus || difficulty === null || difficulty < 1 || difficulty >= 90
+      || Math.abs(difficulty - center) > 25 || used.has(id)) return [];
+    const variation = options.seed ? 8 * recommendationVariation(options.seed, id) : 0;
+    const rank = candidate.score + variation - (options.avoidIds?.has(id) ? 22 : 0);
+    return [{ candidate, difficulty, rank }];
+  }).sort((a, b) => b.rank - a.rank || b.candidate.confidence - a.candidate.confidence
+    || a.candidate.problem.id - b.candidate.problem.id);
+
+  function pick(indices: number[], reason: RecommendationSelectionReason, eligible: (item: T) => boolean) {
+    let best: { index: number; score: number; item: T } | undefined;
+    for (const index of indices) {
+      if (index >= size || slots[index]) continue;
+      const left = slots.slice(0, index).reverse().find(Boolean)?.problem.difficulty ?? 1;
+      const right = slots.slice(index + 1).find(Boolean)?.problem.difficulty ?? 89;
+      for (const { candidate, difficulty, rank } of pool) {
+        if (used.has(candidate.problem.id) || !eligible(candidate)) continue;
+        const distance = Math.abs(difficulty - targets[index]);
+        const score = rank - distance * (index === 2 ? 7 : 4)
+          - (difficulty < left || difficulty > right ? 500 : 0);
+        if (!best || score > best.score) best = { index, score, item: candidate };
+      }
+    }
+    if (!best) return;
+    used.add(best.item.problem.id);
+    slots[best.index] = { ...best.item, selectionReason: reason };
   }
-  const available = () => ranked.filter(candidate => !selectedIds.has(candidate.problem.id) && candidate !== archive);
-  const fits = available().filter(candidate => Math.abs(candidate.problem.difficulty! - adjustedTargetDifficulty) <= 8);
-  const firstDomains = new Set(fits[0]?.problem.domains ?? []);
-  const exploration = available().find(candidate => Math.abs(candidate.problem.difficulty! - adjustedTargetDifficulty) <= 15
-    && candidate.problem.domains.some(domain => !firstDomains.has(domain) && (domains[domain]?.affinity ?? 0) < 0.35));
-  fits.filter(candidate => candidate !== exploration).slice(0, 2).forEach(candidate => add(candidate, "fit"));
-  add(available().find(candidate => candidate.problem.difficulty! <= adjustedTargetDifficulty - 10
-    && candidate.problem.difficulty! >= adjustedTargetDifficulty - 25), "confidence");
-  add(exploration, "explore");
-  // A missing category falls back to another suitable problem; it does not weaken archive requirements.
-  for (const candidate of available()) {
-    if (selected.length >= Math.min(4, limit)) break;
-    add(candidate, "ranked");
+
+  const order = [2, 1, 3, 0, 4];
+  if (size === 5 && !slots.some(item => item?.selectionReason === "archive")) {
+    pick(order, "archive", candidate => Boolean(candidate.archiveEligible));
   }
-  add(archive, "archive");
-  ranked.forEach(candidate => add(candidate, "ranked"));
+  const mainDomains = new Set(pool[0]?.candidate.problem.domains);
+  if (size >= 4 && !slots.some(item => item?.selectionReason === "explore")) {
+    pick(order, "explore", candidate => Math.abs(candidate.problem.difficulty! - center) <= 15
+      && candidate.problem.domains.some(domain => !mainDomains.has(domain) && (domains[domain]?.affinity ?? 0) < 0.35));
+  }
+  for (const index of order) {
+    pick([index], index === 0 ? "confidence" : index === 4 ? "challenge" : "fit", () => true);
+  }
+  const selected = slots.filter((item): item is Selected => item !== null);
+  if (!options.slots) {
+    selected.sort((a, b) => a.problem.difficulty! - b.problem.difficulty!);
+    for (const item of selected) {
+      if (item.selectionReason === "explore" || item.selectionReason === "archive") continue;
+      const gap = item.problem.difficulty! - center;
+      item.selectionReason = gap <= -9 ? "confidence" : gap >= 9 ? "challenge" : "fit";
+    }
+  }
+  // Administrators can inspect more candidates after the actual five suggestions.
+  for (const { candidate } of pool) {
+    if (selected.length >= limit) break;
+    if (used.has(candidate.problem.id)) continue;
+    used.add(candidate.problem.id);
+    selected.push({ ...candidate, selectionReason: "ranked" });
+  }
   return selected;
 }
 
@@ -315,9 +314,8 @@ export function buildRecommendationProfile(
   now = new Date()
 ): RecommendationProfile {
   const declared = declaredDifficulty(input.mathLevel);
-  const priorWeight = input.mathLevel ? 5 : 2;
-  let weightedDifficulty = declared * priorWeight;
-  let difficultyWeight = priorWeight;
+  const successes: { level: number; weight: number }[] = [];
+  const signals: { difficulty: number; reaction: NonNullable<RecommendationReaction["difficultyReaction"]>; weight: number }[] = [];
   let evidenceCount = 0;
 
   const domainEvidence = new Map<string, number>();
@@ -333,15 +331,8 @@ export function buildRecommendationProfile(
       domainEvidence.set(domain, (domainEvidence.get(domain) ?? 0) + evidence);
     }
 
-    if (attempt.difficulty === null) continue;
-    if (attempt.status === "SOLVED") {
-      const weight = 3 * recency;
-      weightedDifficulty += clamp(attempt.difficulty + 3, 1, 100) * weight;
-      difficultyWeight += weight;
-    } else if (attempt.status === "BLOCKED") {
-      const weight = 0.8 * recency;
-      weightedDifficulty += clamp(attempt.difficulty - 8, 1, 100) * weight;
-      difficultyWeight += weight;
+    if (attempt.status === "SOLVED" && attempt.difficulty !== null && attempt.difficulty < 90) {
+      successes.push({ level: attempt.difficulty + 2, weight: recency });
     }
   }
 
@@ -363,16 +354,8 @@ export function buildRecommendationProfile(
       }
     }
     if (reaction.difficulty !== null && reaction.difficultyReaction) {
-      const adjustment =
-        reaction.difficultyReaction === "TOO_HARD"
-          ? -8
-          : reaction.difficultyReaction === "TOO_EASY"
-            ? 8
-            : 2;
-      const weight = 2.5 * recency;
-      weightedDifficulty += clamp(reaction.difficulty + adjustment, 1, 100) * weight;
-      difficultyWeight += weight;
-      evidenceCount += weight;
+      signals.push({ difficulty: reaction.difficulty, reaction: reaction.difficultyReaction, weight: recency });
+      evidenceCount += 2.5 * recency;
     }
   }
 
@@ -395,11 +378,8 @@ export function buildRecommendationProfile(
       dismissal.difficulty !== null &&
       (dismissal.reason === "TOO_HARD" || dismissal.reason === "TOO_EASY")
     ) {
-      const weight = 2.5 * recency;
-      const adjustment = dismissal.reason === "TOO_HARD" ? -8 : 8;
-      weightedDifficulty += clamp(dismissal.difficulty + adjustment, 1, 100) * weight;
-      difficultyWeight += weight;
-      evidenceCount += weight;
+      signals.push({ difficulty: dismissal.difficulty, reaction: dismissal.reason, weight: recency });
+      evidenceCount += 2.5 * recency;
     }
   }
 
@@ -423,10 +403,28 @@ export function buildRecommendationProfile(
       })
   );
 
-  const observedDifficultyEvidence = Math.max(0, difficultyWeight - priorWeight);
+  // Eight recent, distinct successes can gradually replace the declared starting point.
+  // Limit a solitary outlier and the influence of a run of easy exercises.
+  const baseline = Math.min(declared, 89);
+  const strongest = successes.sort((a, b) => b.level * b.weight - a.level * a.weight).slice(0, 8);
+  const supported = Math.max(baseline, strongest[1]?.level ?? baseline);
+  const progress = strongest.reduce((total, { level, weight }) =>
+    total + (Math.min(level, supported + 12) - baseline) * weight / 8, 0);
+  const estimate = baseline + Math.max(progress, input.mathLevel ? -6 : -24);
+  let feedback = 0;
+  for (const { difficulty, reaction, weight } of signals) {
+    const gap = difficulty - estimate;
+    // A one-sided judgment is not an observation of the user's level.
+    const delta = reaction === "TOO_EASY" ? clamp(2 + gap / 8, 0.5, 4)
+      : reaction === "TOO_HARD" ? -clamp(2 - gap / 8, 0.5, 4)
+      : clamp(gap / 6, -2, 2);
+    feedback += delta * weight;
+  }
+  const observedDifficultyEvidence = strongest.reduce((n, win) => n + 3 * win.weight, 0)
+    + signals.reduce((n, signal) => n + 2.5 * signal.weight, 0);
   return {
     modelVersion: RECOMMENDATION_MODEL_VERSION,
-    targetDifficulty: Math.round(clamp(weightedDifficulty / difficultyWeight, 1, 100)),
+    targetDifficulty: Math.round(clamp(estimate + clamp(feedback, -10, 10), 1, 89)),
     difficultyConfidence: rounded(
       clamp((input.mathLevel ? 0.3 : 0.05) + (1 - Math.exp(-observedDifficultyEvidence / 8)) * 0.65, 0.05, 0.95)
     ),

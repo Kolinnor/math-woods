@@ -9,6 +9,8 @@ import {
   buildRecommendationProfile,
   composeProblemRecommendations,
   excludedRecommendationGroupIds,
+  changeRecommendationDifficulty,
+  type RecommendationDifficultyChange,
   recommendationDifficultyAdjustment,
   scoreProblemRecommendation,
   type RecommendationAttempt,
@@ -33,6 +35,7 @@ function problemDomains(problem: { domain: string; domains: Array<{ domain: stri
 function dedupeAttempts(
   attempts: Array<{
     status: RecommendationAttemptStatus;
+    solvedAt: Date | null;
     updatedAt: Date;
     problem: {
       translationGroupId: string;
@@ -49,7 +52,7 @@ function dedupeAttempts(
       difficulty: attempt.problem.difficulty,
       domains: problemDomains(attempt.problem),
       status: attempt.status,
-      updatedAt: attempt.updatedAt
+      updatedAt: attempt.solvedAt ?? attempt.updatedAt
     };
     const existing = byGroup.get(candidate.translationGroupId);
     if (
@@ -83,7 +86,7 @@ function dedupeFavorites(
 }
 
 export async function recommendationsForUser(userId: number, requestedLimit = 5, preferredLanguage = "en",
-  options: { batchId?: string; refreshKey?: string; preview?: boolean } = {}) {
+  options: { batchId?: string; refreshKey?: string; preview?: boolean; change?: RecommendationDifficultyChange } = {}) {
   const limit = Math.min(50, Math.max(1, Math.trunc(requestedLimit) || 20));
   const recommendationLanguage = parseContentLanguage(preferredLanguage);
   const now = new Date();
@@ -95,6 +98,8 @@ export async function recommendationsForUser(userId: number, requestedLimit = 5,
       username: true,
       displayName: true,
       mathLevel: true,
+      recommendationDifficultyOffset: true,
+      recommendationPreferenceVersion: true,
       mathematicalDomains: true,
       problems: {
         select: { translationGroupId: true }
@@ -102,6 +107,7 @@ export async function recommendationsForUser(userId: number, requestedLimit = 5,
       attempts: {
         select: {
           status: true,
+          solvedAt: true,
           updatedAt: true,
           problem: {
             select: {
@@ -173,11 +179,13 @@ export async function recommendationsForUser(userId: number, requestedLimit = 5,
       .filter((exposure) => exposure.dismissedAt !== null)
       .map((exposure) => exposure.translationGroupId)
   );
+  const authored = new Set(user.problems.map(item => item.translationGroupId));
+  const learningAttempts = attempts.filter(item => !authored.has(item.translationGroupId));
   const profile = buildRecommendationProfile(
     {
       mathLevel: user.mathLevel as RecommendationMathLevel | null,
       mathematicalDomains: user.mathematicalDomains,
-      attempts,
+      attempts: learningAttempts,
       favorites,
       reactions: user.problemReactions.map((reaction) => ({
         difficulty: reaction.problem.difficulty,
@@ -197,10 +205,29 @@ export async function recommendationsForUser(userId: number, requestedLimit = 5,
     },
     now
   );
+  const dateKey = dailyProblemDateKey(now);
+  const scope = {
+    userId, language: recommendationLanguage, dateKey, modelVersion: RECOMMENDATION_MODEL_VERSION,
+    preferenceVersion: user.recommendationPreferenceVersion
+  };
+  const recent = options.preview ? [] : await prisma.recommendationBatch.findMany({
+    where: { userId, language: recommendationLanguage }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 3
+  });
+  const requestedBatchId = typeof options.batchId === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(options.batchId) ? options.batchId : undefined;
+  const requested = !options.preview && requestedBatchId ? await prisma.recommendationBatch.findFirst({
+    where: { ...scope, id: requestedBatchId }
+  }) : null;
+  let batch = requested ?? recent.find(item => item.dateKey === dateKey && item.modelVersion === scope.modelVersion
+    && item.preferenceVersion === scope.preferenceVersion) ?? null;
+  // A stale tab or retried action cannot apply the same preference step twice.
+  const change = requested && options.refreshKey ? options.change : undefined;
+  const refresh = Boolean(options.refreshKey && (!options.change || change));
+  const preference = change
+    ? changeRecommendationDifficulty(user.recommendationDifficultyOffset, change)
+    : { offset: user.recommendationDifficultyOffset, boost: refresh ? 0 : batch?.difficultyBoost ?? 0 };
+  if (change) scope.preferenceVersion++;
   const adaptation = recommendationDifficultyAdjustment(
-    profile.targetDifficulty,
-    user.recommendationEvents,
-    dailyProblemDateKey(now)
+    profile.targetDifficulty, user.recommendationEvents, dateKey, learningAttempts, preference.offset, preference.boost
   );
   const adaptedProfile = {
     ...profile,
@@ -309,49 +336,77 @@ export async function recommendationsForUser(userId: number, requestedLimit = 5,
     })
     .filter((item): item is NonNullable<typeof item> => Boolean(item));
 
-  const dateKey = dailyProblemDateKey(now);
   const paused = pausedRecommendationGroups(user.recommendationEvents, dateKey);
   const freshCandidates = scoredCandidates.filter(candidate => !paused.has(candidate.problem.translationGroupId));
-  const scope = { userId, language: recommendationLanguage, dateKey, modelVersion: RECOMMENDATION_MODEL_VERSION };
-  const recent = options.preview ? [] : await prisma.recommendationBatch.findMany({
-    where: { userId, language: recommendationLanguage }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 3
-  });
-  const requestedBatchId = typeof options.batchId === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(options.batchId) ? options.batchId : undefined;
-  let batch = !options.preview && requestedBatchId ? await prisma.recommendationBatch.findFirst({
-    where: { ...scope, id: requestedBatchId }
-  }) : null;
-  batch ??= recent.find(item => item.dateKey === dateKey && item.modelVersion === RECOMMENDATION_MODEL_VERSION) ?? null;
   const batchSize = options.preview ? limit : RECOMMENDATION_BATCH_SIZE;
-  const requestKey = `${userId}:${recommendationLanguage}:${dateKey}:v${RECOMMENDATION_MODEL_VERSION}:${options.refreshKey ?? "daily"}`;
+  const requestKey = `${userId}:${recommendationLanguage}:${dateKey}:v${RECOMMENDATION_MODEL_VERSION}:p${scope.preferenceVersion}:${options.refreshKey ?? "daily"}`;
+  const avoidIds = new Set([...recent.flatMap(item => item.problemIds), ...(batch?.problemIds ?? [])]);
   const composed = () => composeProblemRecommendations(freshCandidates, batchSize,
-    adaptation.adjustedTargetDifficulty, profile.domains, {
-      seed: requestKey, avoidIds: new Set([...recent.flatMap(item => item.problemIds), ...(batch?.problemIds ?? [])])
-    });
+    adaptation.adjustedTargetDifficulty, profile.domains, { seed: requestKey, avoidIds, targets: adaptation.targets });
   let selected: Array<typeof scoredCandidates[number] & { selectionReason: RecommendationSelectionReason }>;
   if (options.preview) {
     selected = composed();
   } else {
-    if (!batch || options.refreshKey) {
+    if (!batch || refresh) {
       const next = composed();
-      // When the pool is exhausted, keep the current selection and explain that there is nothing new.
       const hasNew = !batch || next.some(item => !batch!.problemIds.includes(item.problem.id));
-      if (!batch || hasNew) {
-        await prisma.recommendationBatch.createMany({
-          skipDuplicates: true,
-          data: { id: randomUUID(), ...scope, requestKey, problemIds: next.map(item => item.problem.id),
-            selectionReasons: next.map(item => item.selectionReason) }
+      const data = {
+        id: randomUUID(), ...scope, requestKey, difficultyBoost: preference.boost,
+        problemIds: next.map(item => item.problem.id), selectionReasons: next.map(item => item.selectionReason)
+      };
+      if (change) {
+        // Either the account preference and its first selection both change, or neither does.
+        batch = await prisma.$transaction(async tx => {
+          const updated = await tx.user.updateMany({
+            where: { id: userId, recommendationPreferenceVersion: user.recommendationPreferenceVersion },
+            data: {
+              recommendationDifficultyOffset: preference.offset,
+              recommendationPreferenceVersion: scope.preferenceVersion
+            }
+          });
+          if (!updated.count) {
+            // A simultaneous retry with the same request key already committed its batch.
+            return tx.recommendationBatch.findUniqueOrThrow({ where: { requestKey } });
+          }
+          return tx.recommendationBatch.create({ data });
         });
+      } else if (!batch || hasNew || batch.difficultyBoost) {
+        await prisma.recommendationBatch.createMany({ skipDuplicates: true, data });
         batch = await prisma.recommendationBatch.findUniqueOrThrow({ where: { requestKey } });
       }
     }
-    // Re-check the current candidate set: deleted, unpublished, solved or dismissed problems cannot resurface.
+    // A saved batch keeps its identity and its surviving slots, even on a history navigation.
     const byId = new Map(scoredCandidates.map(item => [item.problem.id, item]));
-    selected = batch!.problemIds.flatMap((id, index) => {
+    const restore = (saved: NonNullable<typeof batch>) => saved.problemIds.map((id, index) => {
       const candidate = byId.get(id);
-      if (!candidate) return [];
-      const reason = batch!.selectionReasons[index] as RecommendationSelectionReason;
-      return [{ ...candidate, selectionReason: reason === "archive" && !candidate.archiveEligible ? "ranked" : reason }];
+      if (!candidate) return null;
+      const reason = saved.selectionReasons[index] as RecommendationSelectionReason;
+      const selectionReason = reason === "archive" && !candidate.archiveEligible ? "ranked" : reason;
+      return { ...candidate, selectionReason };
     });
+    const saved = batch!;
+    const slots = restore(saved);
+    selected = slots.filter(item => item !== null);
+    if (selected.length < batchSize) {
+      // Only new suggestions are subject to the temporary pause. Never rotate the other four.
+      const remaining = freshCandidates.filter(item => !saved.problemIds.includes(item.problem.id));
+      const repaired = composeProblemRecommendations(remaining, batchSize,
+        adaptation.adjustedTargetDifficulty, profile.domains,
+        { seed: saved.requestKey, avoidIds, targets: adaptation.targets, slots });
+      if (repaired.length > selected.length) {
+        selected = repaired;
+        // Both home and the reader may fill the same gap. Keep the winning selection for impressions.
+        const { count } = await prisma.recommendationBatch.updateMany({
+          where: { ...scope, id: saved.id, problemIds: { equals: saved.problemIds } },
+          data: { problemIds: selected.map(item => item.problem.id),
+            selectionReasons: selected.map(item => item.selectionReason) }
+        });
+        if (!count) {
+          const winner = await prisma.recommendationBatch.findFirstOrThrow({ where: { ...scope, id: saved.id } });
+          selected = restore(winner).filter(item => item !== null);
+        }
+      }
+    }
   }
   const recommendations = selected.slice(0, limit).map(({ problem, attemptStatus: _attemptStatus, archiveEligible: _archiveEligible, ...score }) => ({
       problem: {

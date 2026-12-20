@@ -879,11 +879,11 @@ export default async function ProblemsPage({
         </div>
       </section>
 
-      {user && !inProgressView && (shortcutGroups.length > 0 || Boolean(recommendationView?.items.length)) && (
+      {user && !inProgressView && (shortcutGroups.length > 0 || Boolean(recommendationView?.items.length || recommendationView?.customDifficulty)) && (
         <ProblemShortcutPanels
           key={`${user.id}:${preferredLanguage}:${interfaceLocale}`}
           labels={{ recommended: t.problems.recommendedForYou, inProgress: t.problems.inProgressProblems, viewAll: t.problems.viewAllInProgress }}
-          recommended={recommendationView && recommendationView.items.length > 0 ? <RecommendationBatchReader
+          recommended={recommendationView && (recommendationView.items.length > 0 || recommendationView.customDifficulty) ? <RecommendationBatchReader
             initial={recommendationView} locale={interfaceLocale}
             labels={{
               open: t.problems.openRecommendation,

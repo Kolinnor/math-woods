@@ -1,18 +1,68 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {composeProblemRecommendations, recommendationDifficultyAdjustment} from '../lib/recommendations.ts';
+import {composeProblemRecommendations, buildRecommendationProfile, changeRecommendationDifficulty, recommendationDifficultyAdjustment} from '../lib/recommendations.ts';
 import {isArchiveRecommendation, pausedRecommendationGroups} from '../lib/recommendation-rotation.ts';
 const now=new Date('2026-12-09T12:00:00Z');
 const domains={ALGEBRA:{affinity:0.8,confidence:1,evidence:10,selectedByUser:true}};
 const candidate=(id,difficulty=40,domain='ALGEBRA',extra={})=>({problem:{id,difficulty,domains:[domain]},score:80-id,confidence:0.8,...extra});
 
-test('five places retain two fits, easier, different domain and a reserved archive',()=>{
+test('five ordered positions reserve a reviewed archive and another domain without pinning their difficulty',()=>{
   const rows=[candidate(1),candidate(2,42),candidate(3,22),candidate(4,39,'TOPOLOGY'),candidate(5,41,'ALGEBRA',{archiveEligible:true}),candidate(6,40,'ALGEBRA',{attemptStatus:'STARTED',score:200})];
   const selected=composeProblemRecommendations(rows,5,40,domains);
-  assert.deepEqual(selected.map(x=>x.selectionReason),['fit','fit','confidence','explore','archive']);
-  assert.equal(selected[4].problem.id,5);assert.equal(new Set(selected.map(x=>x.problem.id)).size,5);
-  assert.ok(selected.every(x=>x.problem.id!==6));
+  assert.deepEqual(selected.map(item=>item.problem.difficulty),[22,39,40,41,42]);
+  assert.equal(selected.find(item=>item.selectionReason==='archive').problem.id,5);
+  assert.equal(selected.find(item=>item.selectionReason==='explore').problem.id,4);
+  assert.equal(new Set(selected.map(x=>x.problem.id)).size,5);
 });
+
+test('each end can widen independently without moving the central three on a single difficult day or exceptional solve',()=>{
+  const date='2026-12-09';
+  const days=[4,5,6].map(day=>({dateKey:'2026-12-0'+day,eventType:'TOO_HARD'}));
+  const wins=[65,63,61].map((difficulty,index)=>({difficulty,translationGroupId:String(index),status:'SOLVED',updatedAt:now,domains:[]}));
+  const targets=(events=[],attempts=[])=>recommendationDifficultyAdjustment(45,events,date,attempts).targets;
+  assert.deepEqual(targets(),[32,39,45,51,58]);
+  assert.deepEqual(targets([],wins.slice(0,1)),[32,39,45,51,63]);
+  const lower=targets(days),upper=targets([],wins);
+  assert.ok(lower[0]<32 && lower[1]<39);
+  assert.ok(upper[3]>51 && upper[4]>58);
+  assert.deepEqual(targets(days,wins),[lower[0],lower[1],45,upper[3],upper[4]]);
+  assert.deepEqual(recommendationDifficultyAdjustment(45,days,'2027-01-15',wins).targets,targets());
+  const rows=Array.from({length:89},(_,i)=>candidate(i+1,i+1,'ALGEBRA',{score:50}));
+  const picked=composeProblemRecommendations(rows,5,45,domains,{targets:targets(days,wins)});
+  assert.deepEqual(picked.map(item=>item.problem.difficulty),targets(days,wins));
+  const slots=[picked[0],null,picked[2],null,picked[4]];
+  const repaired=composeProblemRecommendations(rows.filter(item=>![picked[1].problem.id,picked[3].problem.id].includes(item.problem.id)),5,45,domains,{targets:targets(days,wins),slots});
+  for(const index of [0,2,4]) assert.equal(repaired[index],slots[index]);
+  assert.ok(repaired[1].problem.difficulty<45 && repaired[3].problem.difficulty>45);
+});
+
+test('an easy streak does not erase demonstrated ability and explicit feedback cannot reverse direction',()=>{
+  const profile=(levels,dismissals=[],reactions=[])=>buildRecommendationProfile({
+    mathLevel:'UNDERGRAD',mathematicalDomains:[],favorites:[],dismissals,reactions,
+    attempts:levels.map((difficulty,index)=>({difficulty,translationGroupId:String(index),status:'SOLVED',updatedAt:now,domains:[]}))
+  },now).targetDifficulty;
+  const easy=Array(50).fill(5), strong=Array(8).fill(62);
+  assert.ok(profile(easy)>=32);
+  assert.equal(profile([...strong,...easy]),profile(strong));
+  assert.ok(profile([85])<=40);
+  assert.ok(profile(strong)>60);
+  for(const [difficulty,reason,sign] of [[5,'TOO_EASY',1],[85,'TOO_HARD',-1]]){
+    const value={difficulty,updatedAt:now,domains:[]};
+    assert.ok(sign*(profile([],[{...value,reason}])-38)>=0);
+    assert.ok(sign*(profile([],[],[{...value,difficultyReaction:reason}])-38)>=0);
+  }
+});
+
+test('one click shifts the batch by twelve and retains two, preferences are bounded and reversible',()=>{
+  for(const [change,sign] of [['easier',-1],['harder',1]]){
+    const {offset,boost}=changeRecommendationDifficulty(0,change);
+    assert.equal(offset,2*sign);
+    assert.equal(offset+boost,12*sign);
+    assert.equal(changeRecommendationDifficulty(10*sign,change).offset,10*sign);
+    assert.deepEqual(changeRecommendationDifficulty(offset,'automatic'),{offset:0,boost:0});
+  }
+});
+
 test('archive requires age, review, two people and a reasonable difficulty',()=>{
   const row={createdAt:new Date('2026-08-01'),qualityStatus:'REVIEWED',likeCount:2,difficulty:40};
   assert.equal(isArchiveRecommendation(row,40,now),true);

@@ -4395,6 +4395,18 @@ button.danger:hover,
   margin: 0 0 1rem;
 }
 
+/* Keep the reading rhythm in sync with previews, independently of comments and editors. */
+:is(.concept-reading-surface, .concept-proof-body, .problem-statement, .proof-card,
+    .discussion-solution-body, .content-preview-markdown) > .prose-math {
+  line-height: 1.6;
+}
+
+/* KaTeX display equations can occupy their own paragraph. Keep both surrounding gaps. */
+:is(.concept-reading-surface, .concept-proof-body, .problem-statement, .proof-card,
+    .discussion-solution-body, .content-preview-markdown) > .prose-math > p:has(+ p):not(:has(.katex-display, + p .katex-display)) {
+  margin-bottom: 0.8rem;
+}
+
 .prose-math h1,
 .prose-math h2,
 .prose-math h3,

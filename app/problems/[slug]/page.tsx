@@ -7,7 +7,7 @@ import { redirectHistoricalContentSlug } from "@/lib/content-slug-redirect";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { FriendshipStatus, QualityStatus, ReportStatus, TargetType } from "@prisma/client";
-import { Check, Flag, Heart, History, Languages, Lightbulb, MessageCircle, Pencil, Target, ThumbsUp, Users } from "lucide-react";
+import { Check, ChevronDown, Flag, Heart, History, Languages, Lightbulb, MessageCircle, Pencil, Target, ThumbsUp, Users } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { LIKE_PROMPT_COOKIE } from "@/lib/problem-like-prompt";
@@ -972,7 +972,9 @@ export default async function ProblemPage({
       ])
     : [[], [], null];
   const domainSolvedCount = new Set(domainSolvedGroups.map((item) => item.problem.translationGroupId)).size;
-  const nextProblem = nextRecommendationData?.recommendations.find(
+  const suggestions = nextRecommendationData?.recommendations ?? [];
+  const middle = Math.floor(suggestions.length / 2);
+  const nextProblem = [...suggestions.slice(middle), ...suggestions.slice(0, middle)].find(
     (item) => item.problem.translationGroupId !== problem.translationGroupId
   )?.problem ?? null;
   return (
@@ -1723,7 +1725,10 @@ export default async function ProblemPage({
           {user && (
             translationSourceProof ? (
               <details id="translate-solution" className="add-proof" open>
-                <summary>{t.problemDetail.translateSolution}</summary>
+                <summary className="button">
+                  {t.problemDetail.translateSolution}
+                  <ChevronDown size={16} aria-hidden="true" />
+                </summary>
                 <div className="grid gap-3 pt-3">
                   <p className="muted text-sm">
                     {t.problemDetail.translateSolutionDescription(contentLanguageLabel(problem.language))}
@@ -1748,16 +1753,20 @@ export default async function ProblemPage({
                       draftKey={`problem:${problem.id}:translate-solution:${translationSourceProof.id}`}
                     />
                     <div className="flex flex-wrap gap-2">
-                      <button type="submit">{t.problemDetail.publishSolutionTranslation}</button>
+                      <button type="submit" className="button">{t.problemDetail.publishSolutionTranslation}</button>
                       <ContentPreviewButton contentType="solution" locale={interfaceLocale} />
                     </div>
                   </form>
                 </div>
               </details>
             ) : (
-              <details id="write-solution" className="add-proof">
-                <summary>{proofs.length === 0 ? t.problemDetail.firstSolution : t.problemDetail.addAnotherSolution}</summary>
-                <ActionFeedbackForm action={createProofFormAction.bind(null, problem.id, problem.slug, interfaceLocale)} className="grid gap-3 pt-3">
+              <details className="add-proof">
+                <summary className="button">
+                  {proofs.length === 0 ? t.problemDetail.firstSolution : t.problemDetail.addAnotherSolution}
+                  <ChevronDown size={16} aria-hidden="true" />
+                </summary>
+                {/* Target the form inside the disclosure so the browser opens it on fragment navigation. */}
+                <ActionFeedbackForm id="write-solution" action={createProofFormAction.bind(null, problem.id, problem.slug, interfaceLocale)} className="grid gap-3 pt-3">
                   <LanguageField
                     defaultValue={problem.language}
                     label={interfaceLocale === "fr" ? "Langue de la solution" : "Solution language"}
@@ -1770,7 +1779,7 @@ export default async function ProblemPage({
                     resetSignal={ownProofResetSignal}
                   />
                   <div className="flex flex-wrap gap-2">
-                    <button type="submit">{t.problemDetail.publishSolution}</button>
+                    <button type="submit" className="button">{t.problemDetail.publishSolution}</button>
                     <ContentPreviewButton contentType="solution" locale={interfaceLocale} />
                   </div>
                 </ActionFeedbackForm>

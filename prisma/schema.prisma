@@ -459,6 +459,8 @@ model User {
   openToCollaboration             Boolean                         @default(false)
   hideOnlineFromNonFriends        Boolean                         @default(false)
   mathLevel                       UserMathLevel?
+  recommendationDifficultyOffset  Int @default(0)
+  recommendationPreferenceVersion Int @default(0)
   reputation                      Int                             @default(0)
   role                            Role                            @default(USER)
   createdAt                       DateTime                        @default(now())
@@ -1774,6 +1776,8 @@ model RecommendationBatch {
   language         String
   dateKey          String   @db.VarChar(10)
   modelVersion     Int
+  preferenceVersion Int @default(0)
+  difficultyBoost   Int @default(0)
   problemIds       Int[]
   selectionReasons String[]
   createdAt        DateTime @default(now())

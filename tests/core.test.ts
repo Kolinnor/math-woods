@@ -4333,7 +4333,7 @@ const uninterestedDomainProfile = buildRecommendationProfile(
 );
 assert.equal(knownProblemDismissalProfile.domains.ALGEBRA.affinity, 0.35);
 assert.ok(uninterestedDomainProfile.domains.ALGEBRA.affinity < knownProblemDismissalProfile.domains.ALGEBRA.affinity);
-assert.equal(uninterestedDomainProfile.modelVersion, 7);
+assert.equal(uninterestedDomainProfile.modelVersion, 8);
 
 const fittingRecommendation = scoreProblemRecommendation(
   recommendationProfile,
@@ -4519,71 +4519,24 @@ assert.ok(fatiguedRecommendation && restedRecommendation);
 assert.ok(restedRecommendation.score > fatiguedRecommendation.score);
 assert.equal(fatiguedRecommendation.parts.find((part) => part.code === "exposure_fatigue")?.points, -24);
 
+const normalRange = recommendationDifficultyAdjustment(42, [], "2026-08-05");
+assert.deepEqual(normalRange.targets, [29, 36, 42, 48, 55]);
 assert.deepEqual(
-  recommendationDifficultyAdjustment(42, [], "2026-08-02"),
-  {
-    offset: 0,
-    adjustedTargetDifficulty: 42,
-    qualifiedDays: 0,
-    consecutiveUnsolvedDays: 0,
-    reason: "none"
-  },
-  "logging in without opening a recommendation must not lower difficulty"
+  recommendationDifficultyAdjustment(42, [
+    {eventType: "OPENED", dateKey: "2026-08-01"},
+    {eventType: "OPENED", dateKey: "2026-08-02"},
+    {eventType: "OPENED", dateKey: "2026-08-03"}
+  ], "2026-08-05"), normalRange, "reading must not lower difficulty"
 );
-assert.equal(
-  recommendationDifficultyAdjustment(
-    42,
-    [{ eventType: "OPENED", dateKey: "2026-08-01" }],
-    "2026-08-02"
-  ).offset,
-  -5
-);
-assert.equal(
-  recommendationDifficultyAdjustment(
-    42,
-    [
-      { eventType: "OPENED", dateKey: "2026-08-01" },
-      { eventType: "STARTED", dateKey: "2026-08-01" }
-    ],
-    "2026-08-02"
-  ).offset,
-  -7
-);
-assert.equal(
-  recommendationDifficultyAdjustment(
-    42,
-    [
-      { eventType: "OPENED", dateKey: "2026-08-01" },
-      { eventType: "TOO_HARD", dateKey: "2026-08-01" },
-      { eventType: "OPENED", dateKey: "2026-08-02" },
-      { eventType: "TOO_HARD", dateKey: "2026-08-02" }
-    ],
-    "2026-08-03"
-  ).offset,
-  -15,
-  "consecutive difficult days must respect the -15 cap"
-);
-assert.equal(
-  recommendationDifficultyAdjustment(
-    42,
-    [
-      { eventType: "OPENED", dateKey: "2026-08-01" },
-      { eventType: "SOLVED", dateKey: "2026-08-02" }
-    ],
-    "2026-08-03"
-  ).offset,
-  0,
-  "a solve must recover five points toward the permanent target"
-);
-assert.equal(
-  recommendationDifficultyAdjustment(
-    42,
-    [{ eventType: "OPENED", dateKey: "2026-08-01" }],
-    "2026-08-15"
-  ).offset,
-  0,
-  "temporary difficulty adaptation must decay after inactivity"
-);
+const unfinished = { translationGroupId: "pending", status: "STARTED" as const, updatedAt: recommendationNow,
+  difficulty: 40, domains: ["ALGEBRA"] };
+const started = [{eventType: "STARTED" as const, dateKey: "2026-08-01", translationGroupId: "pending"}];
+assert.deepEqual(recommendationDifficultyAdjustment(42, started, "2026-08-02", [unfinished]), normalRange);
+assert.deepEqual(recommendationDifficultyAdjustment(42, started, "2026-08-05", [unfinished]).targets, [26, 36, 42, 48, 55]);
+assert.deepEqual(recommendationDifficultyAdjustment(42, started, "2026-08-05", [
+  {...unfinished, status: "SOLVED"}
+]), normalRange);
+assert.deepEqual(recommendationDifficultyAdjustment(42, started, "2026-09-01", [unfinished]), normalRange);
 
 const selectionCandidates = [
   { problem: { id: 1, difficulty: 44, domains: ["ALGEBRA"] }, score: 100, confidence: 0.9, attemptStatus: "STARTED" as const },
@@ -4598,7 +4551,7 @@ const composedRecommendations = composeProblemRecommendations(
   42,
   recommendationProfile.domains
 );
-assert.equal(composedRecommendations[0]?.selectionReason, "fit");
+assert.deepEqual(composedRecommendations.map(item => item.problem.difficulty), [25, 40, 42, 43]);
 assert.ok(composedRecommendations.every(item => item.problem.id !== 1));
 assert.ok(composedRecommendations.some((item) => item.selectionReason === "confidence" && item.problem.id === 3));
 assert.ok(composedRecommendations.some((item) => item.selectionReason === "explore" && item.problem.id === 4));

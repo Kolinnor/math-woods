@@ -5,6 +5,7 @@ import ts from 'typescript';
 function fixture(){
   let user={id:1};const events=[],loads=[],limits=[];
   const modules={
+    'next/cache':{revalidatePath:path=>assert.equal(path,'/')},
     '@/lib/auth':{getCurrentUser:async()=>user,requireUser:async()=>{if(!user)throw Error('login');return user}},
     '@/lib/db':{prisma:{recommendationBatch:{findFirst:async({where})=>where.id==='owned'&&where.userId===1?{problemIds:[10,11]}:null},problem:{findFirst:async({where})=>where.id===10&&where.status==='PUBLISHED'&&where.listed?{id:10,translationGroupId:'g10'}:null}}},
     '@/lib/rate-limit':{assertRateLimit:async(...args)=>limits.push(args)},
@@ -34,5 +35,10 @@ test('renewal validates input, uses the authenticated user and applies a separat
   assert.ok(h.limits.some(([key,limit])=>key==='recommendation-refresh:1'&&limit===12));
   for(const invalid of [null,{...input,language:'unknown'},{...input,mode:'other'},{...input,refreshKey:'short'},{...input,batchId:['owned']}])await assert.rejects(h.loadRecommendationBatchAction(invalid),/Invalid selection/);
   assert.equal(h.loads.length,1);
+  for(const extra of [{change:'max'},{change:'easier',batchId:undefined},{change:'harder',mode:'cards'},{change:'automatic',refreshKey:undefined}]){
+    await assert.rejects(h.loadRecommendationBatchAction({...input,...extra}),/Invalid selection/);
+  }
+  await h.loadRecommendationBatchAction({...input,change:'harder',userId:999,preview:true});
+  assert.deepEqual(h.loads[1],[1,5,'fr',{batchId:'owned',refreshKey:input.refreshKey,change:'harder'}]);
   h.guest();await assert.rejects(h.loadRecommendationBatchAction(input),/login/);
 });

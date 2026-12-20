@@ -3,10 +3,11 @@
 import { startTransition, useActionState, useEffect, useRef, type ReactNode } from "react";
 import type { FormFeedbackState } from "@/lib/form-feedback";
 
-export function ActionFeedbackForm({ action, children, className }: {
+export function ActionFeedbackForm({ action, children, className, id }: {
   action: (state: FormFeedbackState, data: FormData) => Promise<FormFeedbackState>;
   children: ReactNode;
   className?: string;
+  id?: string;
 }) {
   const [state, submit, pending] = useActionState(action, { error: "" });
   const errorRef = useRef<HTMLParagraphElement>(null);
@@ -14,7 +15,7 @@ export function ActionFeedbackForm({ action, children, className }: {
     if (state.error) errorRef.current?.focus();
   }, [state]);
   return (
-    <form className={className} aria-busy={pending} onSubmit={(event) => {
+    <form id={id} className={className} aria-busy={pending} onSubmit={(event) => {
       event.preventDefault();
       if (pending) return;
       // Preserve uncontrolled editors and fields when the server rejects a submission.

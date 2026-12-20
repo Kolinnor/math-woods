@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadRecommendationBatchAction } from "@/lib/actions/recommendation-batch-actions";
+import type { RecommendationDifficultyChange } from "@/lib/recommendations";
 import { dailyProblemDateKey } from "@/lib/daily-problem-schedule";
 import { recommendationRotationCopy, type RecommendationBatchView, type RecommendationViewMode } from "@/lib/recommendation-view-types";
 
@@ -18,15 +19,15 @@ export function useRecommendationBatch(initial: RecommendationBatchView, mode: R
   const [message, setMessage] = useState("");
   const current = useRef(initial), request = useRef(0), mounted = useRef(false), busy = useRef(false);
   const copy = recommendationRotationCopy(locale);
-  const load = useCallback(async (refresh: boolean, batchId?: string) => {
+  const load = useCallback(async (refresh: boolean, batchId?: string, change?: RecommendationDifficultyChange) => {
     if (busy.current) return;
     busy.current = true; setPending(true); setMessage("");
     const serial = ++request.current;
     try {
-      const next = await loadRecommendationBatchAction({ language: initial.language, mode, batchId,
+      const next = await loadRecommendationBatchAction({ language: initial.language, mode, batchId, change,
         ...(refresh ? { refreshKey: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}` } : {}) });
       if (!mounted.current || request.current !== serial || !next) return;
-      if (refresh && next.id === current.current.id) setMessage(copy.exhausted);
+      if (refresh && (next.id === current.current.id || !next.items.length)) setMessage(copy.exhausted);
       current.current = next; setBatch(next); rememberBatch(next.id);
     } catch { if (mounted.current && request.current === serial) setMessage(copy.failed); }
     finally { if (mounted.current && request.current === serial) { busy.current = false; setPending(false); } }
@@ -47,5 +48,5 @@ export function useRecommendationBatch(initial: RecommendationBatchView, mode: R
     daily();
     return () => { mounted.current = false; ++request.current; clearInterval(timer); document.removeEventListener("visibilitychange", daily); };
   }, [initial, load]);
-  return { batch, pending, message, refresh: () => load(true, current.current.id), copy };
+  return { batch, pending, message, refresh: (change?: RecommendationDifficultyChange) => load(true, current.current.id, change), copy };
 }

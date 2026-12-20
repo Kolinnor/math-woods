@@ -1132,7 +1132,6 @@ body:has(.problem-detail-shell) .site-main {
   color: #1c1a17;
   font-family: var(--font-serif), Georgia, serif;
   font-size: 1.05rem;
-  line-height: 1.68;
   max-width: none;
 }
 .problem-detail-shell .problem-statement img,
@@ -1153,6 +1152,7 @@ body:has(.problem-detail-shell) .site-main {
   grid-template-columns: 1fr 1fr;
 }
 .problem-primary-actions form {
+  display: grid;
   margin: 0;
 }
 .problem-action-tile {
@@ -1219,14 +1219,9 @@ body:has(.problem-detail-shell) .site-main {
   color: #c2415f;
 }
 .problem-favorite-control {
+  display: grid;
   min-width: 0;
   position: relative;
-}
-.problem-favorite-control > .problem-action-tile {
-  height: 100%;
-}
-.problem-favorite-control > form > .problem-action-tile {
-  min-height: 100%;
 }
 .problem-favorite-control.has-users .problem-favorite-main {
   padding-right: 4.35rem;
@@ -3680,6 +3675,8 @@ body:has(.problem-detail-shell) {
   align-self: start;
   display: grid;
   gap: 1.3rem;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
 }
 @media (max-width: 900px) {
   .problem-detail-body {
@@ -3890,7 +3887,64 @@ body:has(.problem-detail-shell) {
 }
 
 /* A small, explicit renewal action; the browser's chronological list is unchanged. */
-.recommendation-renew { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; font-size: .85rem; padding: .45rem .65rem; background: transparent; color: var(--mw-green); border: 1px solid var(--mw-border); border-radius: 7px; box-shadow: none; }
+.recommendation-renewal {
+  display: flex;
+  position: relative;
+}
+.recommendation-renew,
+.recommendation-difficulty > summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  font-size: .85rem;
+  padding: .45rem .65rem;
+  background: transparent;
+  color: var(--mw-green);
+  border: 1px solid var(--mw-border);
+  border-radius: 7px 0 0 7px;
+  box-shadow: none;
+}
+.recommendation-difficulty > summary {
+  border-left: 0;
+  border-radius: 0 7px 7px 0;
+  cursor: pointer;
+  height: 100%;
+  min-width: 40px;
+  list-style: none;
+}
+.recommendation-difficulty > summary::-webkit-details-marker { display: none; }
+.recommendation-renew:hover,
+.recommendation-difficulty > summary:is(:hover, [data-custom="true"]),
+.recommendation-difficulty[open] > summary { background: var(--mw-green-tint); }
+.recommendation-difficulty[open] > summary svg { transform: rotate(180deg); }
+.recommendation-difficulty .recommendation-reader-menu {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  width: min(250px, 85vw);
+  z-index: 4;
+}
+.recommendation-difficulty .recommendation-reader-menu button {
+  box-shadow: none;
+  min-height: 44px;
+  padding-inline: 8px;
+  gap: 7px;
+  font-size: .82rem;
+}
+.recommendation-difficulty button > svg { flex-shrink: 0; }
+.recommendation-renewal :is(button, summary):focus-visible {
+  outline: 2px solid var(--mw-green);
+  outline-offset: 1px;
+  z-index: 1;
+}
+.recommendation-difficulty button:disabled { opacity: .55; cursor: default; }
+@media (max-width: 520px) {
+  .recommendation-reader:has(.recommendation-renewal),
+  .recommendation-reader-panel:has(.recommendation-renewal) :is(button, a, summary) { scroll-margin-block-end: 72px; }
+  .recommendation-reader-panel:has(.recommendation-renewal) > footer { padding-inline: 0; flex-direction: column; align-items: center; }
+  .recommendation-renew, .recommendation-difficulty > summary { min-height: 44px; }
+}
 .recommendation-renew:disabled { opacity: .6; cursor: wait; }
 .recommendation-renew-status { color: var(--mw-secondary); font-size: .85rem; margin: .6rem 0; }
 .recommendation-reader-panel > footer { gap: .75rem; flex-wrap: wrap; }

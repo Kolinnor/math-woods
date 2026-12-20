@@ -847,7 +847,6 @@ button.relation-remove-button {
 
 .proof-card .prose-math {
   font-size: 0.96rem;
-  line-height: 1.68;
   min-width: 0;
 }
 
@@ -906,7 +905,7 @@ button.relation-remove-button {
 }
 
 .solution-concern-label {
-  color: var(--danger);
+  color: var(--missing);
   display: block;
   font-size: 0.72rem;
   font-weight: 750;
@@ -936,7 +935,7 @@ button.relation-remove-button {
 }
 
 .solution-report-control[open] > summary {
-  color: var(--text);
+  color: var(--ink);
 }
 
 .solution-report-form {
@@ -975,6 +974,24 @@ button.relation-remove-button {
 }
 
 @media (max-width: 620px) {
+  .proof-card {
+    padding: 0.85rem;
+  }
+
+  .proof-header {
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .proof-actions {
+    justify-content: flex-start;
+  }
+
+  .proof-actions .button {
+    font-size: 0.85rem;
+    padding: 0.4rem 0.6rem;
+  }
+
   .solution-report-submit {
     align-items: stretch;
     flex-direction: column;
@@ -987,8 +1004,7 @@ button.relation-remove-button {
   padding-top: 0.75rem;
 }
 
-.proof-discussion summary,
-.add-proof summary {
+.proof-discussion summary {
   align-items: center;
   color: var(--muted);
   cursor: pointer;
@@ -1008,9 +1024,40 @@ button.relation-remove-button {
 }
 
 .add-proof {
-  border-top: 1px solid var(--line);
   margin-top: 1rem;
-  padding-top: 1rem;
+}
+
+.add-proof > summary {
+  cursor: pointer;
+  list-style: none;
+  max-width: 100%;
+}
+
+.add-proof > summary::-webkit-details-marker {
+  display: none;
+}
+
+.add-proof > summary svg {
+  flex-shrink: 0;
+}
+
+.add-proof[open] > summary svg {
+  transform: rotate(180deg);
+}
+
+.add-proof > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.add-proof > summary:active,
+.add-proof button[type="submit"]:active {
+  background: var(--accent-hover);
+  opacity: 1;
+}
+
+.add-proof > form {
+  scroll-margin-top: 5rem;
 }
 
 .solution-hint-callout {
@@ -1024,7 +1071,7 @@ button.relation-remove-button {
 
 .solution-hint-callout > summary {
   align-items: center;
-  color: var(--accent-strong);
+  color: var(--accent);
   cursor: pointer;
   display: flex;
   font-weight: 750;

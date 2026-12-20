@@ -9,5 +9,5 @@ export function RecommendationBatchReader({ initial, locale, labels }: {
 }) {
   const {batch, pending, message, refresh, copy} = useRecommendationBatch(initial, "reader", locale);
   return <RecommendedProblemReader key={batch.id} batchId={batch.id} items={batch.items} labels={labels}
-    renewal={{ pending, message, refresh, label: pending ? copy.refreshing : copy.refresh }} />;
+    renewal={{ pending, message, refresh, copy, customDifficulty: batch.customDifficulty }} />;
 }

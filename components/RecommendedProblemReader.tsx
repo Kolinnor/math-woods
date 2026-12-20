@@ -1,6 +1,7 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, EllipsisVertical, EyeOff, Flag, RefreshCw } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, EllipsisVertical, EyeOff, Flag, RefreshCw, RotateCcw } from "lucide-react";
+import { AutoClosingDetails } from "@/components/AutoClosingDetails";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -14,8 +15,11 @@ import { problemDifficultyTone } from "@/lib/problem-difficulty";
 import { displayTypography } from "@/lib/display-typography";
 
 import { useRecommendationImpression } from "@/components/useRecommendationImpression";
-import type { RecommendedProblemItem } from "@/lib/recommendation-view-types";
+import type { recommendationRotationCopy, RecommendedProblemItem } from "@/lib/recommendation-view-types";
+import type { RecommendationDifficultyChange } from "@/lib/recommendations";
 export type { RecommendedProblemItem } from "@/lib/recommendation-view-types";
+
+type DismissedSuggestion = { item: RecommendedProblemItem; index: number; previousIds: number[] };
 
 export function RecommendedProblemReader({
   items,
@@ -25,7 +29,11 @@ export function RecommendedProblemReader({
 }: {
   items: RecommendedProblemItem[];
   batchId?: string;
-  renewal?: { pending: boolean; message: string; label: string; refresh: () => void };
+  renewal?: {
+    pending: boolean; message: string; customDifficulty: boolean;
+    copy: ReturnType<typeof recommendationRotationCopy>;
+    refresh: (change?: RecommendationDifficultyChange) => void;
+  };
   labels: {
     open: string;
     previous: string;
@@ -48,10 +56,11 @@ export function RecommendedProblemReader({
 }) {
   const router = useRouter();
   const [visibleItems, setVisibleItems] = useState(items);
-  const [selectedIndex, setSelectedIndex] = useState(0);
+  const [selectedIndex, setSelectedIndex] = useState(() => Math.floor(items.length / 2));
+  const listRef = useRef<HTMLDivElement>(null);
   const [overflows, setOverflows] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [dismissed, setDismissed] = useState<{ item: RecommendedProblemItem; index: number } | null>(null);
+  const [dismissed, setDismissed] = useState<DismissedSuggestion | null>(null);
   const [reasonOpen, setReasonOpen] = useState(false);
   const [reasonSaved, setReasonSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,8 +79,19 @@ export function RecommendedProblemReader({
       const stored = batchId ? sessionStorage.getItem(`math-woods:recommendation-selected:${batchId}`) : null;
       if (stored) savedId = Number(stored);
     } catch { /* Navigation does not depend on storage. */ }
-    setSelectedIndex(Math.max(0, next.findIndex(item => item.id === savedId)));
+    const restored = next.findIndex(item => item.id === savedId);
+    setSelectedIndex(restored >= 0 ? restored : Math.floor(next.length / 2));
   }, [batchId, items]);
+  useEffect(() => {
+    const list = listRef.current;
+    const button = list?.querySelector("button.selected");
+    if (!list || !button || list.scrollWidth <= list.clientWidth) return;
+    const row = list.getBoundingClientRect();
+    const box = button.getBoundingClientRect();
+    if (box.left < row.left || box.right > row.right) {
+      list.scrollLeft += box.left - row.left + (box.width - row.width) / 2;
+    }
+  }, [selected?.id]);
   function chooseItem(index: number) {
     setSelectedIndex(index);
     if (batchId && visibleItems[index]) {
@@ -120,11 +140,12 @@ export function RecommendedProblemReader({
     setMenuOpen(false);
   }
 
-  function restoreDismissed(entry: { item: RecommendedProblemItem; index: number }) {
+  function restoreDismissed(entry: DismissedSuggestion, replacementId?: number) {
     setVisibleItems((current) => {
       if (current.some((item) => item.id === entry.item.id)) return current;
       const restored = [...current];
-      restored.splice(Math.min(entry.index, restored.length), 0, entry.item);
+      const replace = replacementId !== undefined && restored[entry.index]?.id === replacementId;
+      restored.splice(Math.min(entry.index, restored.length), replace ? 1 : 0, entry.item);
       return restored;
     });
     setSelectedIndex(Math.min(entry.index, visibleItems.length));
@@ -132,7 +153,7 @@ export function RecommendedProblemReader({
 
   function dismissSelected() {
     if (!selected) return;
-    const entry = { item: selected, index: selectedIndex };
+    const entry = { item: selected, index: selectedIndex, previousIds: visibleItems.map(item => item.id) };
     setVisibleItems((current) => current.filter((item) => item.id !== selected.id));
     setSelectedIndex((current) => Math.min(current, Math.max(0, visibleItems.length - 2)));
     setDismissed(entry);
@@ -154,16 +175,19 @@ export function RecommendedProblemReader({
   function undoDismissal() {
     if (!dismissed) return;
     const entry = dismissed;
-    restoreDismissed(entry);
+    const candidate = visibleItems[entry.index];
+    const replacementId = candidate && !entry.previousIds.includes(candidate.id) ? candidate.id : undefined;
+    restoreDismissed(entry, replacementId);
     setDismissed(null);
     setReasonOpen(false);
     setReasonSaved(false);
     setError(null);
     startTransition(async () => {
       try {
-        await undoProblemRecommendationDismissalAction(entry.item.id);
+        await undoProblemRecommendationDismissalAction(entry.item.id, batchId && replacementId
+          ? { batchId, index: entry.index, replacementId } : undefined);
       } catch {
-        setVisibleItems((current) => current.filter((item) => item.id !== entry.item.id));
+        setVisibleItems(visibleItems);
         setSelectedIndex(Math.min(entry.index, Math.max(0, visibleItems.length - 1)));
         setDismissed(entry);
         setError(labels.updateFailed);
@@ -189,7 +213,7 @@ export function RecommendedProblemReader({
 
   return (
     <section className="recommendation-reader" aria-busy={renewal?.pending}>
-      <div className="recommendation-reader-list">
+      <div className="recommendation-reader-list" ref={listRef}>
         {visibleItems.map((item, index) => (
           <button
             key={item.id}
@@ -273,11 +297,34 @@ export function RecommendedProblemReader({
           </div>
         )}
         {error && <p className="recommendation-reader-error" role="alert">{error}</p>}
-        {renewal?.message && <p className="recommendation-renew-status" role="status">{renewal.message}</p>}
+        {renewal && (renewal.message || (!selected && !dismissed)) && (
+          <p className="recommendation-renew-status" role="status">{renewal.message || renewal.copy.exhausted}</p>
+        )}
         <footer>
-          {renewal && <button type="button" className="recommendation-renew" onClick={renewal.refresh} disabled={renewal.pending || isPending}>
-            <RefreshCw size={15} aria-hidden="true"/>{renewal.label}
-          </button>}
+          {renewal && (
+            <div className="recommendation-renewal">
+              <button type="button" className="recommendation-renew" onClick={() => renewal.refresh()} disabled={renewal.pending || isPending}>
+                <RefreshCw size={15} aria-hidden="true"/>{renewal.pending ? renewal.copy.refreshing : renewal.copy.refresh}
+              </button>
+              <AutoClosingDetails className="recommendation-difficulty">
+                <summary aria-label={renewal.copy.difficulty} title={renewal.copy.difficulty} data-custom={renewal.customDifficulty}>
+                  <ChevronDown size={16} aria-hidden="true" />
+                </summary>
+                <div className="recommendation-reader-menu" onKeyDown={event => {
+                  if (event.key === "Escape") event.currentTarget.closest("details")?.querySelector("summary")?.focus();
+                }}>
+                  {(["easier", "harder", "automatic"] as const).map(change => {
+                    const Icon = change === "easier" ? ArrowDown : change === "harder" ? ArrowUp : RotateCcw;
+                    return <button key={change} type="button" data-close-details
+                      disabled={renewal.pending || isPending || (change === "automatic" && !renewal.customDifficulty)}
+                      onClick={() => renewal.refresh(change)}>
+                      <Icon size={15} aria-hidden="true" />{renewal.copy[change]}
+                    </button>;
+                  })}
+                </div>
+              </AutoClosingDetails>
+            </div>
+          )}
           {selected && (
             <Link href={`/problems/${selected.slug}?recommended=1`} className="mw-primary-button">
               {labels.open}

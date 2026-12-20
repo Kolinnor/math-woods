@@ -33,7 +33,7 @@ test('PostgreSQL: daily batches, manual renewal, back, ownership, likes across t
     const [first,concurrent]=await Promise.all([recommendationsForUser(reader.id,5,'fr'),recommendationsForUser(reader.id,5,'fr')]);
     assert.equal(first.batchId,concurrent.batchId,'concurrent daily requests share a batch');
     assert.deepEqual(first.recommendations.map(x=>x.problem.id),concurrent.recommendations.map(x=>x.problem.id));
-    assert.equal(first.recommendations[4].selectionReason,'archive');assert.equal(first.recommendations[4].problem.id,archive.id);
+    assert.equal(first.recommendations.find(item=>item.selectionReason==='archive')?.problem.id,archive.id);
     const refreshed=await recommendationsForUser(reader.id,5,'fr',{batchId:first.batchId,refreshKey:'manual-fixture-0001'});
     assert.notEqual(refreshed.batchId,first.batchId);
     assert.ok(refreshed.recommendations.some(x=>!first.recommendations.some(y=>y.problem.id===x.problem.id)));
@@ -41,10 +41,63 @@ test('PostgreSQL: daily batches, manual renewal, back, ownership, likes across t
     assert.deepEqual(back.recommendations.map(x=>x.problem.id),first.recommendations.map(x=>x.problem.id));
     const repeat=await recommendationsForUser(reader.id,5,'fr',{refreshKey:'manual-fixture-0001'});assert.equal(repeat.batchId,refreshed.batchId);
     const foreign=await recommendationsForUser(other.id,5,'fr',{batchId:first.batchId});assert.notEqual(foreign.batchId,first.batchId);
-    const started=first.recommendations[0].problem,solved=first.recommendations[1].problem,hidden=first.recommendations[2].problem;
+
+    const ids=batch=>batch.recommendations.map(x=>x.problem.id);
+    const before=ids(foreign);
+    await db.problemAttempt.create({data:{userId:other.id,problemId:before[1],status:'SOLVED',discussionUnlockAt:new Date()}});
+    const [afterSolve,fromHome]=await Promise.all([
+      recommendationsForUser(other.id,5,'fr',{batchId:foreign.batchId}),
+      recommendationsForUser(other.id,5,'fr')
+    ]);
+    assert.equal(afterSolve.recommendations.length,5,'solving one of five must fill the gap on reload');
+    assert.equal(afterSolve.batchId,foreign.batchId);
+    assert.deepEqual(ids(fromHome),ids(afterSolve),'concurrent readers share the replacement');
+    assert.equal(new Set(ids(afterSolve)).size,5);
+    assert.ok(!ids(afterSolve).includes(before[1]));
+    for(const i of [0,2,3,4])assert.equal(ids(afterSolve)[i],before[i],'unaffected slots do not move');
+    const stored=await db.recommendationBatch.findUniqueOrThrow({where:{id:foreign.batchId}});
+    assert.deepEqual(stored.problemIds,ids(afterSolve),'the replacement belongs to the batch for impressions');
+    assert.deepEqual(stored.selectionReasons,afterSolve.recommendations.map(x=>x.selectionReason));
+    assert.deepEqual(ids(await recommendationsForUser(other.id,5,'fr',{batchId:foreign.batchId})),ids(afterSolve));
+    assert.equal(await db.recommendationBatch.count({where:{userId:other.id}}),1,'refill is not a manual renewal');
+
+    const choose = (batchId, change, key) => recommendationsForUser(liker2.id,5,'fr',{batchId,change,refreshKey:key});
+    const preference = () => db.user.findUniqueOrThrow({where:{id:liker2.id},select:{
+      recommendationDifficultyOffset:true,recommendationPreferenceVersion:true
+    }});
+    const initial=await recommendationsForUser(liker2.id,5,'fr');
+    await choose(first.batchId,'easier','foreign-batch-0001');
+    assert.equal((await preference()).recommendationDifficultyOffset,0,'a foreign batch cannot change preferences');
+    const [easier,retried]=await Promise.all([
+      choose(initial.batchId,'easier','adjust-easier-0001'),
+      choose(initial.batchId,'easier','adjust-easier-0001')
+    ]);
+    assert.equal(retried.batchId,easier.batchId,'a concurrent retry is idempotent');
+    assert.equal(easier.adaptation.adjustedTargetDifficulty,26);
+    assert.equal((await preference()).recommendationDifficultyOffset,-2);
+    assert.equal((await choose(initial.batchId,'easier','adjust-easier-0001')).batchId,easier.batchId);
+    assert.equal((await preference()).recommendationPreferenceVersion,1);
+    const previousLink=await recommendationsForUser(liker2.id,5,'fr',{batchId:initial.batchId});
+    assert.equal(previousLink.batchId,easier.batchId);
+    assert.equal(previousLink.adaptation.boost,-10);
+    const regular=await recommendationsForUser(liker2.id,5,'fr',{batchId:easier.batchId,refreshKey:'adjust-regular-0002'});
+    assert.equal(regular.adaptation.adjustedTargetDifficulty,36);
+    assert.equal((await recommendationsForUser(liker2.id,5,'en')).adaptation.adjustedTargetDifficulty,36);
+    const harder=await choose(regular.batchId,'harder','adjust-harder-0003');
+    assert.equal(harder.adaptation.adjustedTargetDifficulty,48);
+    const reset=await choose(harder.batchId,'automatic','adjust-automatic-0004');
+    assert.equal(reset.adaptation.adjustedTargetDifficulty,38);
+    assert.equal((await preference()).recommendationDifficultyOffset,0);
+    assert.equal((await recommendationsForUser(liker2.id,5,'en')).adaptation.adjustedTargetDifficulty,38);
+
+    const [started,solved,hidden]=first.recommendations.filter(item=>item.problem.id!==archive.id).slice(0,3).map(item=>item.problem);
     await db.problemAttempt.createMany({data:[{userId:reader.id,problemId:started.id,status:'STARTED',discussionUnlockAt:new Date()},{userId:reader.id,problemId:solved.id,status:'SOLVED',discussionUnlockAt:new Date()}]});
     await db.problem.update({where:{id:hidden.id},data:{listed:false}});
     const safeBack=await recommendationsForUser(reader.id,5,'fr',{batchId:first.batchId});
+    assert.equal(safeBack.recommendations.length,5,'several gaps can be filled at once in a historical batch');
+    assert.equal(safeBack.batchId,first.batchId);
+    for(const [i,id] of ids(first).entries())if(![started.id,solved.id,hidden.id].includes(id))assert.equal(ids(safeBack)[i],id);
+    assert.deepEqual(ids(await recommendationsForUser(reader.id,5,'fr')),ids(refreshed),'repairing history does not change the latest batch');
     assert.ok(safeBack.recommendations.every(x=>![started.id,solved.id,hidden.id].includes(x.problem.id)));
     const archived=await db.recommendationBatch.findUnique({where:{id:refreshed.batchId}});
     await db.recommendationBatch.updateMany({where:{userId:reader.id},data:{dateKey:'2000-01-01',modelVersion:0}});
@@ -62,6 +115,29 @@ test('PostgreSQL: daily batches, manual renewal, back, ownership, likes across t
     await db.problem.updateMany({where:{slug:{startsWith:prefix},id:{not:archive.id}},data:{listed:false}});
     const exhausted=await recommendationsForUser(reader.id,5,'fr',{batchId:reopened.batchId,refreshKey:'manual-fixture-0004'});
     assert.equal(exhausted.batchId,reopened.batchId);assert.equal(exhausted.recommendations.length,1);
+    const short=await recommendationsForUser(liker1.id,5,'fr');
+    assert.deepEqual(ids(short),[archive.id]);
+    const released=entries.slice(0,4).map(x=>x.id);
+    await db.problem.updateMany({where:{id:{in:released}},data:{listed:true}});
+    const expanded=await recommendationsForUser(liker1.id,5,'fr');
+    assert.equal(expanded.batchId,short.batchId);
+    assert.equal(ids(expanded)[0],archive.id);
+    assert.deepEqual(new Set(ids(expanded)),new Set([archive.id,...released]));
+    await db.problemAttempt.create({data:{userId:liker1.id,problemId:translation.id,status:'SOLVED',discussionUnlockAt:new Date()}});
+    await make('too-hard',{difficulty:85});
+    const fewer=await recommendationsForUser(liker1.id,5,'fr');
+    assert.deepEqual(new Set(ids(fewer)),new Set(released),'a translated solve also excludes the original and the difficulty cap still holds');
+    const ignored=await make('ignored');
+    await db.recommendationEvent.createMany({data:[-2,-1,0].map(day=>({
+      userId:liker1.id,problemId:ignored.id,translationGroupId:ignored.translationGroupId,
+      scopeKey:`problem:${ignored.translationGroupId}`,eventType:'SHOWN',dateKey:addDaysToDateKey(today,day)
+    }))});
+    const stillShort=await recommendationsForUser(liker1.id,5,'fr');
+    assert.deepEqual(ids(stillShort),ids(fewer),'a refill must respect the pause on repeatedly ignored suggestions');
+    const fresh=await make('newly-eligible');
+    const complete=await recommendationsForUser(liker1.id,5,'fr');
+    assert.deepEqual(ids(complete),[fresh.id,...ids(fewer)],'a new suitable problem fills the vacant archive slot');
+    assert.equal(complete.batchId,short.batchId);
   } finally {
     await db.problem.deleteMany({where:{slug:{startsWith:prefix}}});
     await db.user.deleteMany({where:{id:{in:users.map(x=>x.id)}}});

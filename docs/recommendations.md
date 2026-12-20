@@ -9,7 +9,7 @@ next-problem card shown after a solve. Admins can inspect its full scoring break
 
 `GET /api/recommendations/shadow?username=USERNAME&limit=20&language=fr`
 
-Scores and profiles are computed on demand. Model 7 also stores small, user-owned daily batches of problem IDs and selection reasons. It does not persist a hidden user score. Shadow inspection is read-only and never creates batches or impressions.
+Scores and profiles are computed on demand. Model 8 stores small, user-owned daily batches of problem IDs and selection reasons. It persists the member’s preference separately from the computed estimate. Shadow inspection is read-only and never creates batches or impressions.
 
 ## Inputs
 
@@ -36,44 +36,64 @@ Difficulty reactions adjust the long-term target gradually; more/less-like-this 
 
 Solved, started, blocked and saved-for-later translation groups, and problems authored by the user, are excluded from discovery. Unfinished work remains available in the separate Problems in progress panel. Permanent dismissals also exclude every translation.
 
-## Short-term difficulty adaptation
+## Centre and difficulty range
 
-The permanent target above changes slowly from declared level and long-term evidence. A separate temporary offset reacts
-to recent recommendation outcomes. It is capped between `0` and `-15`, so it can make the next set easier without
-rewriting the user's level.
+Model 8 estimates a centre from the declared level and up to eight distinct successes, ordered by
+difficulty plus two, weighted by recency (180-day half-life). Each contributes one eighth of its
+weighted difference from the starting point. The highest observation can exceed the higher of the
+starting point and second observation by at most 12 points. Easy practice can lower an explicit
+starting point by at most six points (24 with no declared level). Authored problems are excluded.
+The solve date takes priority over later edits to notes. Explicit feedback adds up to ten points in
+either direction, fading with a 240-day half-life. “Too easy” can only raise the estimate and
+“too hard” can only lower it, including when a suggestion is dismissed.
 
-Only a qualified recommendation day can create an automatic penalty: the user must have opened a problem from a
-recommendation. A login without a recommendation open has no effect.
+Five soft targets normally sit at −13, −6, 0, +6 and +13 from the centre. All are bounded to 1–89.
+Only the two outer targets on the relevant side widen with recent evidence.
 
-| Qualified outcome | Temporary effect |
-| --- | ---: |
-| Opened, not solved by the end of the day | `-5` |
-| Started, not solved by the end of the day | `-7` |
-| Blocked or marked too hard | up to `-10` immediately |
-| Consecutive qualified days without a solve | penalties accumulate, capped at `-15` |
-| Solved a recommended problem | `+5` toward zero |
-| Multiple solves that day, or marked too easy | `+8` toward zero |
+- Opening or reading, impressions and inactivity never count as failures. A recommended start still
+  in progress after three Paris calendar days contributes 3 points of downward spread. An explicit
+  block or too-hard event contributes 5. Take the maximum per day, fade after one week, expire at
+  21 days and cap the total at 12. The second slot moves only after more than three points.
+- Distinct solves at least six points above the automatic centre, including solves from search,
+  extend the last target by up to 12 points. The fourth target moves only after repeated success.
+  Evidence fades between 14 and 28 days. Declaring a preference does not change this threshold.
+- The two ends can widen at the same time. Neither moves the centre. Attempts and feedback can
+  still influence the separate long-term estimate.
 
-An unsolved day is evaluated only after that calendar day has ended in the site timezone (`Europe/Paris`). This avoids
-classifying an attempt as unsuccessful while the user is still working. Outcomes remain linked to a recommendation for
-14 days after its open. After inactivity, the offset decays toward zero by 3 points per complete week.
+## Manual difficulty preference
+
+The arrow beside “Other problems” in the Problems tab offers easier, harder and automatic.
+Each direction adds two points in that direction to a signed account preference (maximum ten
+either way) and a further ten to **this batch only**. A first click therefore requests a shift
+of twelve. A plain renewal or a new day keeps only the account preference. Automatic clears both.
+The declared mathematics level never changes. There is no rating in the client response.
+
+The preference applies across languages. Each batch stores its own temporary boost and the account
+preference version. An owned, current batch is required to change the preference. The version
+increment and first batch are written in one transaction. Old links cannot undo a later choice.
+A reload or refill of the same batch preserves its boost. Ordinary renewals keep their normal
+history within that preference version. The reset remains available if a manual choice yields no items.
 
 ## Set composition and renewal
 
-Each regular batch contains up to five suitable, distinct problems:
+A regular batch has up to five distinct recommendations sorted from accessible to challenging.
+The reader initially opens the middle item and remembers later choices. The next-problem card
+also starts near the middle. Quality, domain affinity, repetition and a seeded variation contribute to
+selection at each target. Prefer a new candidate at comparable difficulty. The outer limit remains
+25 points from the adjusted centre. Small catalogues may yield fewer than five candidates.
 
-1. two problems within 8 difficulty points of the adjusted target;
-2. one confidence-building problem 10–25 points easier;
-3. one problem in a different, lower-affinity domain, within 15 points of the target;
-4. one archival problem: created at least 60 days ago, currently published and reviewed, liked by at least two distinct people across translations, within 15 points of the target.
-
-The archive and domain-discovery choices are reserved before filling other slots. Missing categories fall back to another suitable candidate; the archive requirements are never weakened to fill a slot. No candidate more than 25 points away is selected. Small pools can produce fewer than five suggestions.
+Reserve a suitable place for an archive if available (published, reviewed, at least 60 days old, liked
+by two distinct eligible members across translations, within 15 points of the centre), then one for
+domain discovery if available. Neither category needs the last place. Missing categories use ordinary
+candidates. Refills target the vacant positions, preferring difficulties between their surviving neighbours.
 
 A bounded, seeded variation diversifies similarly ranked candidates; the previous three batches and the current batch are avoided when alternatives exist. The seed includes the user, language, Paris calendar day, model version and renewal request key. A daily batch is shared across the home and browser panels. Concurrent requests use an atomic, duplicate-safe insert, and manual renewals are idempotent.
 
 “Other problems” is available only in the Problems tab. It generates a new batch without changing chronological search results. The home keeps its recommendation cards and automatic daily renewal without showing a manual renewal button. If the pool has no new suitable candidates, the current batch remains and the UI explains that no other suggestions are available. An open, visible page checks for the next Paris day every minute and on returning to the tab.
 
-The current batch ID is kept in the browser URL without adding a history entry. Back navigation can retrieve that exact owned batch during the same day. The reader also remembers its selected problem in session storage. Candidate eligibility is checked again on every server load: solved, dismissed, deleted or unpublished content is removed. Browsing another user's batch ID never grants access to it.
+The current batch ID is kept in the browser URL without adding a history entry. Back navigation can retrieve that exact owned batch during the same day. The reader also remembers its selected problem in session storage. Browsing another user's batch ID never grants access to it.
+
+Every server load checks eligibility again. Solving, starting or dismissing a problem, or removing it from the catalogue, frees its slot. The server fills only the gaps with suitable candidates, respecting temporary pauses and retaining archive and discovery representation where possible. The batch keeps its ID and the other suggestions keep their positions when enough replacements exist. Both panels use the same stored replacements, including on reload. Undoing a dismissal restores the original suggestion if the replacement still occupies that slot. A small pool may leave fewer than five suggestions until more problems qualify.
 
 The home shows all five suggestions, including the archive. The next-problem card uses the same eligible daily selection. Anonymous visitors retain their curated home suggestions.
 
@@ -99,7 +119,7 @@ for genuine recommendation opens and is removed when the translation group is so
 - The score is internal and must not be displayed as a user rating.
 - A score orders candidates; it is not a probability of success.
 - Recommendations must remain language-aware when connected to a user-facing surface.
-- Users cannot directly lower their recommendation target; temporary adjustments come only from recommendation outcomes.
+- Only the authenticated member can change their preference. No arbitrary target can be submitted.
 - Conjectures, unrated problems, and problems with difficulty `>= 90` are never candidates.
 - User-facing surfaces show problems, never the internal score or confidence.
 - Recommendation changes should be checked against real profiles through the shadow endpoint and covered by focused tests.
@@ -108,15 +128,15 @@ for genuine recommendation opens and is removed when the translation group is so
 ## Evaluation
 
 Prefer next-day recommendation-open and solve rates, plus explicit too-hard and too-easy feedback. Raw time on site is not
-an optimization target. Any future experiment should preserve the no-login-signal rule, the temporary offset cap, and the
+an optimization target. Any future experiment should preserve the no-login-signal rule, the preference and spread caps, and the
 candidate eligibility guardrails.
 
 ## Verification
 
-The new tables and event type are installed by `20261209190000_recommendation_rotation`; deploy the migration before starting code that uses model 7.
+Apply `20261219180000_recommendation_difficulty` before starting model 8. Existing accounts default to automatic. Model 7 batches are not reused.
 
 - `node --experimental-strip-types --test tests/recommendation-rotation.test.mjs`
 - `RUN_RECOMMENDATION_DB_TESTS=1 node --experimental-strip-types --test tests/recommendation-batches.integration.test.mjs` (local PostgreSQL only)
 - `node tests/recommendation-rotation.browser.mjs` (local Next server and PostgreSQL; Chromium and WebKit)
 
-The integration and browser tests create isolated test accounts/problems and remove them afterwards. The browser test covers manual renewal, back navigation after renewal, selected-item restoration, hidden impressions, home cards and mobile overflow.
+The integration and browser tests create isolated test accounts/problems and remove them afterwards. The browser test covers manual renewal, back navigation after renewal, selected-item restoration, hidden impressions, refilling after a solve, undoing a dismissal, home cards and mobile overflow.
