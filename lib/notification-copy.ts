@@ -582,7 +582,13 @@ function localizeFrenchNotification(notification: LocalizableNotification): Loca
         return { title: "Demande d’ami acceptée", body: `${actor} a accepté votre demande d’ami.` };
       }
       const actor = notificationActor(notification, " sent you a friend request");
-      return { title: "Nouvelle demande d’ami", body: `${actor} vous a envoyé une demande d’ami.` };
+      const message = notification.body.includes(" sent you a friend request: ") ? problemTitle : null;
+      return {
+        title: "Nouvelle demande d’ami",
+        body: message
+          ? `${actor} vous a envoyé une demande d’ami avec un message : « ${message} »`
+          : `${actor} vous a envoyé une demande d’ami.`
+      };
     }
     case NotificationType.CHAT_MESSAGE: {
       const actor = notificationActor(notification, " sent you a message");

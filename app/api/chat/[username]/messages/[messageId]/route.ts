@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { deleteStoredChatImage } from "@/lib/chat-images";
+import { deleteStoredChatImage, isDevelopmentChatImageKey, readDevelopmentChatImage } from "@/lib/chat-images";
 import { acceptedFriendshipBetween, directChatPair } from "@/lib/direct-chat";
 import { CONTENT_LIMITS, requiredBoundedText } from "@/lib/content-limits";
 import { prisma } from "@/lib/db";
@@ -53,6 +53,18 @@ export async function GET(
   });
   if (!message?.imageKey) {
     return NextResponse.json({ error: "Image not found." }, { status: 404 });
+  }
+
+  if (isDevelopmentChatImageKey(message.imageKey)) {
+    const body = await readDevelopmentChatImage(message.imageKey);
+    if (!body) return NextResponse.json({ error: "Image not found." }, { status: 404 });
+    return new NextResponse(new Uint8Array(body), {
+      headers: {
+        "Content-Type": "image/webp",
+        "Cache-Control": "private, no-store",
+        "X-Robots-Tag": "noindex, nofollow, noarchive"
+      }
+    });
   }
 
   const config = getChatImageStorageConfig();

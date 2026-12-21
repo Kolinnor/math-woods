@@ -35,7 +35,7 @@ export function AddFriendForm({ labels }: { labels: AddFriendFormLabels }) {
       <input name="username" placeholder={labels.usernamePlaceholder} required />
       <textarea
         name="introMessage"
-        maxLength={CONTENT_LIMITS.shortText}
+        maxLength={CONTENT_LIMITS.discussionPost}
         placeholder={labels.introMessagePlaceholder}
         aria-label={labels.introMessagePlaceholder}
       />

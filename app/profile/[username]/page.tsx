@@ -329,7 +329,13 @@ export default async function ProfilePage({
       </button>
     </form>
   ) : currentUser ? (
-    <AddFriendDialog username={user.username} displayName={displayNameForUser(user)} labels={t.social.addFriendDialog} />
+    <>
+      <AddFriendDialog username={user.username} displayName={displayNameForUser(user)} labels={t.social.addFriendDialog} />
+      {/* Not friends yet: the chat page sends the message together with a friend request. */}
+      <Link href={`/chat/${user.username}` as never} className="button secondary">
+        {t.profile.message}
+      </Link>
+    </>
   ) : null;
   const profileActions = isSelf ? (
     <Link href={profilePath(user, "/edit")} className="button secondary">

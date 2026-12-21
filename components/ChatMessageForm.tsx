@@ -2,6 +2,7 @@
 
 import { useActionState, type KeyboardEvent } from "react";
 import { useFormStatus } from "react-dom";
+import { ChatImageAttachmentInput } from "@/components/ChatImageAttachmentInput";
 import { LazyMarkdownEditor } from "@/components/markdown/LazyMarkdownEditor";
 import { useChatReply } from "@/components/ChatReplyContext";
 import { ChatReplyComposerPreview } from "@/components/ChatReplyQuote";
@@ -14,7 +15,11 @@ import {
 type ChatMessageFormProps = {
   editorDraftKey: string;
   editorResetSignal: number;
+  imagesEnabled: boolean;
   labels: {
+    attachImage: string;
+    imageRequirements: string;
+    removeImage: string;
     message: string;
     cancelReply: string;
     chatImage: string;
@@ -40,6 +45,7 @@ function SubmitButton({ labels }: { labels: ChatMessageFormProps["labels"] }) {
 export function ChatMessageForm({
   editorDraftKey,
   editorResetSignal,
+  imagesEnabled,
   labels,
   otherUsername
 }: ChatMessageFormProps) {
@@ -93,6 +99,7 @@ export function ChatMessageForm({
         resetSignal={editorResetSignal}
         imageUploadEnabled={false}
       />
+      {imagesEnabled && <ChatImageAttachmentInput labels={labels} resetSignal={editorResetSignal} />}
       {state.error && (
         <p className="form-error" role="alert">
           {state.error}

@@ -2587,3 +2587,8 @@ textarea {
   transform: translateY(0);
   visibility: visible;
 }
+.message-request-send {
+  align-items: center;
+  display: inline-flex;
+  gap: 0.45rem;
+}
