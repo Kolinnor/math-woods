@@ -904,6 +904,11 @@ export const fr = {
     nextRecommendation: "Recommandation suivante",
     recommendationMenu: "Options de la recommandation",
     recommendedForYou: "Recommandés pour vous",
+    unreviewedReminder: {
+      before: "Votre problème ",
+      after: " n’a pas été relu par l’équipe de modération. Avez-vous bien vérifié qu’il était affilié à des concepts, agréable à lire et clairement formulé ? N’hésitez pas à le retravailler pour faciliter sa relecture et le rendre visible aux yeux de tous ! Sinon, n’hésitez pas à contacter un modérateur si vous pensez que votre problème a été oublié.",
+      dismiss: "J’ai compris"
+    },
     inProgressProblems: "Problèmes en cours",
     previousInProgress: "Problème en cours précédent",
     nextInProgress: "Problème en cours suivant",
