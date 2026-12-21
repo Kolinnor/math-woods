@@ -29,7 +29,6 @@ import {
   domainLabel,
   parseDomainCode,
   parentProblemDomainForCode,
-  PROBLEM_DOMAIN_FAMILIES,
   PROBLEM_DOMAINS,
   translatedDomainLabel as translatedDomainOptionLabel,
   translatedDomainOptions
@@ -615,9 +614,6 @@ export default async function ProblemsPage({
         parentProblemDomainForCode(problem.domains[0]?.mscCode ?? problem.domains[0]?.domain ?? problem.domain)?.value ?? "other"
     )
   );
-  const domainProblemCounts = Object.fromEntries(
-    Object.entries(domainProgress).map(([domain, entry]) => [domain, entry.total])
-  );
   const domainContentTypeCounts = Object.fromEntries(
     Object.entries(
       domainProgressProblemGroups.reduce<Record<string, { problems: number; exercises: number }>>((counts, problem) => {
@@ -1081,11 +1077,9 @@ export default async function ProblemsPage({
 
         <ProblemDomainStrip
           domains={translatedDomainOptions(PROBLEM_DOMAINS, t.home.domainLabels)}
-          families={PROBLEM_DOMAIN_FAMILIES}
           initiallyExpanded={domainView === "all"}
           labels={t.problems.domainBrowser}
           locale={interfaceLocale}
-          problemCounts={domainProblemCounts}
           contentTypeCounts={showsProblems && showsExercises ? domainContentTypeCounts : undefined}
           progress={domainProgress}
           selectedDomain={domainValue}

@@ -8,19 +8,16 @@ import { AutoClosingDetails } from "@/components/AutoClosingDetails";
 import { MatrixGlyph } from "@/components/MatrixGlyph";
 import { ProgressTicks } from "@/components/ProgressTicks";
 import { TopologyBlobGlyph } from "@/components/TopologyBlobGlyph";
-import type { ProblemDomainFamily, ProblemDomainOption } from "@/lib/domains";
+import type { ProblemDomainOption } from "@/lib/domains";
 import type { Dictionary, InterfaceLocale } from "@/lib/i18n/types";
+import { domainGlyphTransform } from "@/lib/domain-glyph-offsets";
 import { searchFilterHref } from "@/lib/search-filters";
-
-type SortKey = "count" | "family" | "name" | "diff" | "date";
 
 type ProblemDomainStripProps = {
   domains: ProblemDomainOption[];
-  families: Record<ProblemDomainFamily, { label: string; color: string; order: number }>;
   initiallyExpanded?: boolean;
   labels: Dictionary["problems"]["domainBrowser"];
   locale: InterfaceLocale;
-  problemCounts?: Record<string, number>;
   contentTypeCounts?: Record<string, { problems: number; exercises: number }>;
   progress?: Record<string, { done: number; total: number }>;
   selectedDomain?: string;
@@ -40,45 +37,22 @@ function template(value: string, key: string, replacement: string) {
 
 export function ProblemDomainStrip({
   domains,
-  families,
   initiallyExpanded = false,
   labels,
   locale,
-  problemCounts,
   contentTypeCounts,
   progress,
   selectedDomain
 }: ProblemDomainStripProps) {
-  const [sort, setSort] = useState<SortKey>("name");
-  const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(initiallyExpanded);
   const searchParams = useSearchParams();
   const activeDomain = normalized(selectedDomain);
   const domainHref = (domain?: string) => searchFilterHref("/problems", searchParams.toString(), "domain", domain);
-  const sortedDomains = useMemo(() => {
-    return [...domains].sort((a, b) => {
-      // The catch-all "other" domain always stays last.
-      if ((a.value === "other") !== (b.value === "other")) return a.value === "other" ? 1 : -1;
-      const byName = a.label.localeCompare(b.label, locale, { sensitivity: "base" });
-      if (sort === "count") {
-        return (problemCounts?.[b.value] ?? 0) - (problemCounts?.[a.value] ?? 0) || byName;
-      }
-      if (sort === "name") return byName;
-      if (sort === "diff") return a.diff - b.diff || byName;
-      if (sort === "date") return a.year - b.year || byName;
-      return families[a.family].order - families[b.family].order || byName;
-    });
-  }, [domains, families, locale, problemCounts, sort]);
-  const activeSortLabel =
-    sort === "count"
-      ? labels.sortLabels.problemCount
-      : sort === "family"
-      ? labels.sortLabels.family
-      : sort === "name"
-        ? labels.sortLabels.name
-        : sort === "diff"
-          ? labels.sortLabels.difficulty
-          : labels.sortLabels.date;
+  // Alphabetical order; the catch-all "other" domain always stays last.
+  const sortedDomains = useMemo(() => [...domains].sort((a, b) => {
+    if ((a.value === "other") !== (b.value === "other")) return a.value === "other" ? 1 : -1;
+    return a.label.localeCompare(b.label, locale, { sensitivity: "base" });
+  }), [domains, locale]);
   const visibleDomains = useMemo(() => {
     if (expanded || sortedDomains.length <= 8) return sortedDomains;
 
@@ -94,19 +68,11 @@ export function ProblemDomainStrip({
     return [...firstDomains.slice(0, 7), activeTopLevelDomain];
   }, [activeDomain, expanded, sortedDomains]);
 
-  function choose(nextSort: SortKey) {
-    setSort(nextSort);
-    setOpen(false);
-  }
-
   return (
     <section id="browse-by-domain" className="problem-domain-strip" aria-labelledby="problem-domain-strip-title">
       <div className="problem-domain-strip-header">
         <div className="problem-domain-strip-title-row">
           <h2 id="problem-domain-strip-title">{labels.title}</h2>
-          <Link href={domainHref() as never} scroll={false}>
-            {labels.allDomains}
-          </Link>
           {domains.length > 8 && (
             <button
               type="button"
@@ -120,32 +86,6 @@ export function ProblemDomainStrip({
             </button>
           )}
         </div>
-        <div className="problem-domain-strip-actions">
-          <div className="problem-domain-sort">
-            <button type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open}>
-              {template(labels.sortBy, "label", activeSortLabel)} <span aria-hidden="true">▾</span>
-            </button>
-            {open && (
-              <div className="problem-domain-sort-menu">
-                <button type="button" onClick={() => choose("count")}>
-                  {labels.sortOptions.problemCount}
-                </button>
-                <button type="button" onClick={() => choose("family")}>
-                  {labels.sortOptions.family}
-                </button>
-                <button type="button" onClick={() => choose("name")}>
-                  {labels.sortOptions.name}
-                </button>
-                <button type="button" onClick={() => choose("diff")}>
-                  {labels.sortOptions.difficulty}
-                </button>
-                <button type="button" onClick={() => choose("date")}>
-                  {labels.sortOptions.date}
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
       </div>
       <div className="problem-domain-tile-grid">
         {visibleDomains.map((domain) => {
@@ -158,20 +98,20 @@ export function ProblemDomainStrip({
           return (
             <div key={domain.value} className="problem-domain-tile-shell">
               <Link
-                href={domainHref(domain.value) as never}
+                href={domainHref(active ? undefined : domain.value) as never}
                 className={active ? "problem-domain-tile active" : "problem-domain-tile"}
                 scroll={false}
               >
                 <span className="problem-domain-glyph" style={{ backgroundColor: domain.color }}>
-                  {domain.value === "general-topology" ? (
-                    <TopologyBlobGlyph fill={domain.color} />
-                  ) : domain.value === "linear-algebra" ? (
-                    <MatrixGlyph />
-                  ) : domain.value === "computation" ? (
-                    <span style={{ display: "inline-block", transform: "translate(-1.5px, 1.5px)" }}>{domain.glyph}</span>
-                  ) : (
-                    domain.glyph
-                  )}
+                  <span style={{ display: "inline-flex", transform: domainGlyphTransform(domain.value) }}>
+                    {domain.value === "general-topology" ? (
+                      <TopologyBlobGlyph fill={domain.color} />
+                    ) : domain.value === "linear-algebra" ? (
+                      <MatrixGlyph />
+                    ) : (
+                      domain.glyph
+                    )}
+                  </span>
                 </span>
                 <span>{domain.label}</span>
                 {progress?.[domain.value] && (
@@ -211,7 +151,7 @@ export function ProblemDomainStrip({
                     {subdomains.map((subdomain) => (
                       <Link
                         key={subdomain.value}
-                        href={domainHref(subdomain.value) as never}
+                        href={domainHref(activeSubdomain?.value === subdomain.value ? undefined : subdomain.value) as never}
                         className={activeSubdomain?.value === subdomain.value ? "active" : undefined}
                         scroll={false}
                       >

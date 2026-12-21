@@ -140,10 +140,6 @@ try {
         const end = await l(".problem-domain-visibility-toggle").boundingBox();
         assert.ok(end.x + end.width <= 390);
         await page.screenshot({path: dir + "/" + locale + "-domains-390.jpg"});
-        await l(".problem-domain-sort > button").click();
-        const menu = await l(".problem-domain-sort-menu").boundingBox();
-        assert.ok(menu.x >= 0 && menu.x + menu.width <= 390, "domain menu clipped");
-        await l(".problem-domain-sort > button").click();
         await l(".browse-tools button[aria-controls]").last().click();
         await expect(l("#browse-by-domain")).not.toBeVisible();
         await expect(l("input[name=author]")).toBeVisible();

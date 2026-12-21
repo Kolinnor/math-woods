@@ -208,14 +208,17 @@ function withSubdomains(
 
 export const PROBLEM_DOMAINS: ProblemDomainOption[] = [
   withSubdomains(
-    problemDomain("logic", "Logic and foundations", MathDomain.LOGIC, "⊢", "found", 2, 1847, [
-      MathDomain.LOGIC, "03", "03-XX", "Mathematical formalism", "Formalisme mathématique"
+    problemDomain("logic", "Logic and foundations", MathDomain.LOGIC, "ℵ", "found", 2, 1847, [
+      MathDomain.LOGIC, "03", "03-XX", "Mathematical formalism", "Formalisme mathématique",
+      // Retired subdomains: content already filed under them now belongs to the domain itself.
+      "logic-computability", "03D", "03Dxx", "Computability", "Calculabilité",
+      "logic-mathematical-logic", "03B", "03Bxx", "General logic", "Logique générale",
+      "Mathematical logic", "Logique mathématique"
     ]),
     [
-      ["logic-computability", "Computability", ["03D", "03Dxx"]],
       ["logic-descriptive-set-theory", "Descriptive set theory", ["03E15"]],
-      ["logic-mathematical-logic", "General logic", ["03B", "03Bxx", "Mathematical logic", "Logique mathématique"]],
       ["logic-model-theory", "Model theory", ["03C", "03Cxx"]],
+      ["logic-ordinals-cardinals", "Ordinals and cardinals", ["03E10"]],
       ["logic-proof-theory", "Proof theory", ["03F", "03Fxx", "03F03"]],
       ["logic-set-theory", "Set theory", ["03E", "03Exx"]]
     ]
@@ -478,7 +481,9 @@ export function domainCodeAliases(value: string | MathDomain | null | undefined)
         option.value,
         ...(option.aliases ?? []),
         // The picker has two levels. Broaden the filter without merging the stored codes.
-        ...(option.value === "logic-set-theory" ? domainCodeAliases("logic-descriptive-set-theory") : []),
+        ...(option.value === "logic-set-theory"
+          ? [...domainCodeAliases("logic-descriptive-set-theory"), ...domainCodeAliases("logic-ordinals-cardinals")]
+          : []),
         ...(option.children?.flatMap((child) => [child.value, ...(child.aliases ?? [])]) ?? [])
       ]
     : [String(value ?? "")].filter(Boolean);

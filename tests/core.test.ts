@@ -1702,13 +1702,11 @@ assert.equal(domainCodeAliases("number-theory").includes("arithmetic"), false);
 assert.equal(translatedDomainLabel("logic", fr.home.domainLabels), "Logique et fondements");
 assert.equal(translatedDomainLabel("logic", en.home.domainLabels), "Logic and foundations");
 const logicDomain = PROBLEM_DOMAINS.find(option => option.value === "logic");
-assert.equal(logicDomain?.glyph, "⊢");
-assert.equal(logicDomain?.children?.length, 6);
+assert.equal(logicDomain?.glyph, "ℵ");
+assert.equal(logicDomain?.children?.length, 5);
 for (const [code, msc, labelFr, labelEn] of [
-  ["logic-computability", "03D", "Calculabilité", "Computability"],
   ["logic-proof-theory", "03F", "Théorie de la démonstration", "Proof theory"],
   ["logic-model-theory", "03C", "Théorie des modèles", "Model theory"],
-  ["logic-mathematical-logic", "03B", "Logique générale", "General logic"],
   ["logic-set-theory", "03E", "Théorie des ensembles", "Set theory"]
 ]) {
   assert.equal(translatedDomainLabel(code, fr.home.domainLabels), labelFr);
@@ -1725,14 +1723,22 @@ assert.equal(parseDomainCode("03F03"), "logic-proof-theory");
 for (const separate of ["category-theory", "enigma", "computation"]) {
   assert.equal(parentProblemDomainForCode(separate)?.value, separate);
   assert.equal(domainCodeAliases("logic").includes(separate), false);
-  assert.equal(domainCodeAliases(separate).includes("logic-computability"), false);
 }
 for (const legacy of ["Mathematical formalism", "Formalisme mathématique"]) {
   assert.equal(parseDomainCode(legacy), "logic");
 }
-for (const legacy of ["Mathematical logic", "Logique mathématique"]) {
-  assert.equal(parseDomainCode(legacy), "logic-mathematical-logic");
+// Retired subdomains: their stored codes still resolve, now to the domain itself.
+for (const legacy of ["Mathematical logic", "Logique mathématique", "logic-computability", "03D", "logic-mathematical-logic", "03B"]) {
+  assert.equal(parseDomainCode(legacy), "logic");
+  assert.ok(domainCodeAliases("logic").includes(legacy));
 }
+const ordinalsCardinals = "logic-ordinals-cardinals";
+assert.equal(translatedDomainLabel(ordinalsCardinals, fr.home.domainLabels), "Ordinaux et cardinaux");
+assert.equal(translatedDomainLabel(ordinalsCardinals, en.home.domainLabels), "Ordinals and cardinals");
+assert.equal(parentProblemDomainForCode(ordinalsCardinals)?.value, "logic");
+assert.equal(parseDomainCode("03E10"), ordinalsCardinals);
+assert.ok(domainCodeAliases("logic-set-theory").includes(ordinalsCardinals));
+assert.equal(domainCodeAliases(ordinalsCardinals).includes("logic-set-theory"), false);
 const descriptiveSetTheory = "logic-descriptive-set-theory";
 assert.equal(translatedDomainLabel(descriptiveSetTheory, fr.home.domainLabels), "Théorie descriptive des ensembles");
 assert.equal(translatedDomainLabel(descriptiveSetTheory, en.home.domainLabels), "Descriptive set theory");

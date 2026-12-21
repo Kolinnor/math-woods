@@ -2356,11 +2356,6 @@ body:has(.problem-detail-shell) .site-header {
     flex-direction: column;
   }
 
-  .problems-page-shell .problem-domain-strip-actions {
-    justify-content: space-between;
-    width: 100%;
-  }
-
   .problems-page-shell .problem-domain-tile-grid {
     grid-auto-rows: minmax(92px, auto);
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2533,68 +2528,6 @@ body:has(.problem-detail-shell) .site-header {
 }
 .problem-domain-visibility-toggle[aria-expanded="true"] svg {
   transform: rotate(180deg);
-}
-.problem-domain-strip-actions {
-  align-items: baseline;
-  color: #5a665c;
-  display: flex;
-  font-size: 0.82rem;
-  gap: 0.9rem;
-  position: relative;
-}
-.problem-domain-strip-actions a {
-  color: #5a665c;
-  text-decoration: none;
-}
-.problem-domain-sort {
-  position: relative;
-}
-.problem-domain-sort > button {
-  align-items: center;
-  appearance: none;
-  background: none;
-  border: 0;
-  color: #5a665c;
-  cursor: pointer;
-  display: inline-flex;
-  font: inherit;
-  gap: 4px;
-  padding: 0;
-}
-.problem-domain-sort > button span {
-  font-size: 0.7em;
-  opacity: 0.7;
-}
-.problem-domain-sort-menu {
-  background: #fff;
-  border: 1px solid #d8d0bd;
-  border-radius: 9px;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.16);
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 148px;
-  padding: 4px;
-  position: absolute;
-  right: 0;
-  top: 130%;
-  z-index: 20;
-}
-.problem-domain-sort-menu button {
-  appearance: none;
-  background: none;
-  border: 0;
-  border-radius: 6px;
-  color: #1c211b;
-  cursor: pointer;
-  font: inherit;
-  font-size: 0.82rem;
-  padding: 0.4rem 0.65rem;
-  text-align: left;
-  white-space: nowrap;
-}
-.problem-domain-sort-menu button:hover {
-  background: #f1ebdc;
 }
 .problem-domain-tile-grid {
   display: grid;
@@ -3570,11 +3503,6 @@ button.problem-favorite-count {
 .problems-ledger {
     padding-left: 1rem;
     padding-right: 1rem;
-  }
-
-  .problem-domain-strip-actions {
-    justify-content: space-between;
-    width: 100%;
   }
 
   .problem-domain-tile-grid {

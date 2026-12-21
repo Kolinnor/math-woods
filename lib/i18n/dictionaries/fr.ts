@@ -678,10 +678,9 @@ export const fr = {
       other: "Autre",
       misc: "Autre",
       enigma: "Énigmes",
-      "logic-computability": "Calculabilité",
       "logic-descriptive-set-theory": "Théorie descriptive des ensembles",
-      "logic-mathematical-logic": "Logique générale",
       "logic-model-theory": "Théorie des modèles",
+      "logic-ordinals-cardinals": "Ordinaux et cardinaux",
       "logic-proof-theory": "Théorie de la démonstration",
       "logic-set-theory": "Théorie des ensembles",
       "algebraic-topology-fundamental-group": "Groupes fondamentaux",
@@ -940,24 +939,8 @@ export const fr = {
     sortAriaLabel: "Trier les problèmes",
     domainBrowser: {
       title: "Parcourir par domaine",
-      allDomains: "tous les domaines",
       showAllDomains: "Afficher tous les domaines",
       collapseDomains: "Afficher moins de domaines",
-      sortBy: "par {label}",
-      sortLabels: {
-        problemCount: "nombre de problèmes",
-        family: "thème",
-        name: "A-Z",
-        difficulty: "difficulté",
-        date: "date"
-      },
-      sortOptions: {
-        problemCount: "Nombre de problèmes",
-        family: "Thème",
-        name: "Ordre alphabétique",
-        difficulty: "Difficulté",
-        date: "Date historique"
-      },
       showSubdomains: "Afficher les sous-domaines de {domain}",
       solvedCount: "{done} sur {total} résolus",
       contentTypeCount: "{problems} problèmes · {exercises} exercices"
