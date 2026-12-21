@@ -353,7 +353,15 @@ export const fr = {
     clear: "Effacer",
     noUnread: "Aucune notification non lue.",
     noNotifications: "Aucune notification pour le moment.",
-    description: "Mises à jour récentes liées aux problèmes, concepts, discussions et activités du site.",
+    description: "Ce qui attend une réponse ou une action de votre part.",
+    categoriesLabel: "Catégories de notifications",
+    community: {
+      title: "Communauté",
+      openMenu: "Ouvrir l’activité de la communauté",
+      closeMenu: "Fermer l’activité de la communauté",
+      noUnread: "Aucune nouvelle activité dans la communauté.",
+      description: "Ce qui se passe autour de vos problèmes, de vos concepts et du reste de Math Woods."
+    },
     shown: (count: number) => `${count} affichée${count > 1 ? "s" : ""}`,
     unread: (count: number) => `${count} non lue${count > 1 ? "s" : ""}`,
     trustedUserReview: {

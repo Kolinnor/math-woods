@@ -351,7 +351,15 @@ export const en = {
     clear: "Clear notifications",
     noUnread: "No unread notifications.",
     noNotifications: "No notifications yet.",
-    description: "Recent updates from problems, concepts, discussions, and site activity.",
+    description: "Things that are waiting for a reply or a follow-up from you.",
+    categoriesLabel: "Notification categories",
+    community: {
+      title: "Community",
+      openMenu: "Open community activity",
+      closeMenu: "Close community activity",
+      noUnread: "No new community activity.",
+      description: "What is happening around your problems, concepts and the rest of Math Woods."
+    },
     shown: (count: number) => `${count} shown`,
     unread: (count: number) => `${count} unread`,
     trustedUserReview: {
