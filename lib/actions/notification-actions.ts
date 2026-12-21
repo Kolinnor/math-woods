@@ -12,6 +12,7 @@ import { prisma } from "@/lib/db";
 import { EXPLORATIONS_ENABLED } from "@/lib/feature-flags";
 import { assertRateLimit } from "@/lib/rate-limit";
 import { canAccessForum } from "@/lib/forum-policy";
+import { notificationCategoryWhere, parseNotificationCategory } from "@/lib/notification-categories";
 
 const configurableNotificationTypes = [
   NotificationType.PROBLEM_LIKED,
@@ -20,6 +21,7 @@ const configurableNotificationTypes = [
   NotificationType.PROBLEM_ATTEMPTED,
   NotificationType.PROBLEM_SOLVED,
   NotificationType.PROBLEM_EDITED,
+  NotificationType.CONTENT_REVIEWED,
   NotificationType.PROOF_ADDED,
   NotificationType.SOLUTION_EDITED,
   NotificationType.LIBRARY_ENTRY_EDITED,
@@ -68,14 +70,16 @@ export async function markNotificationReadAction(notificationId: number) {
   revalidatePath("/", "layout");
 }
 
-export async function clearNotificationsAction() {
+export async function clearNotificationsAction(formData: FormData) {
   const user = await requireUser();
+  const category = parseNotificationCategory(formData.get("category"));
   await assertRateLimit(`notifications-clear-all:${user.id}`, 20, 60_000);
 
   await prisma.notification.deleteMany({
     where: {
       userId: user.id,
       type: { not: NotificationType.CHAT_MESSAGE },
+      AND: [notificationCategoryWhere(category)],
       NOT: [
         { trustedUserReview: { is: { status: TrustedUserRecommendationStatus.PENDING } } },
         { siteImprovementReview: { is: { status: SiteImprovementCompletionReviewStatus.PENDING } } }
@@ -87,8 +91,9 @@ export async function clearNotificationsAction() {
   revalidatePath("/notifications");
 }
 
-export async function clearNotificationMenuAction() {
+export async function clearNotificationMenuAction(formData: FormData) {
   const user = await requireUser();
+  const category = parseNotificationCategory(formData.get("category"));
   await assertRateLimit(`notifications-clear-menu:${user.id}`, 30, 60_000);
   const hiddenTypes = EXPLORATIONS_ENABLED
     ? [NotificationType.CHAT_MESSAGE]
@@ -99,7 +104,8 @@ export async function clearNotificationMenuAction() {
       userId: user.id,
       readAt: null,
       dismissedFromMenuAt: null,
-      type: { notIn: hiddenTypes }
+      type: { notIn: hiddenTypes },
+      ...notificationCategoryWhere(category)
     },
     data: { dismissedFromMenuAt: new Date() }
   });

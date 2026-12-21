@@ -344,6 +344,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <ImageViewer fr={initialLanguage === "fr"} />
         {user && (
           <div className="floating-friends-menu">
+            <NotificationsMenu userId={user.id} category="community" />
             <NotificationsMenu userId={user.id} />
             <FriendsMenu user={user} />
           </div>

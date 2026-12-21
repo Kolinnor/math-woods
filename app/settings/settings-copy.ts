@@ -238,6 +238,9 @@ const frenchSettingsText: Record<string, string> = {
     "Lorsqu'un autre utilisateur marque l'un de vos problèmes comme résolu.",
   "Someone edited your problem": "Quelqu'un a modifié votre problème",
   "When another user edits a problem you created.": "Lorsqu'un autre utilisateur modifie un problème que vous avez créé.",
+  "Your problems and concepts were reviewed": "Relecture de vos problèmes et concepts",
+  "When a reviewer marks one of your problems or concepts as reviewed, with the reviewer's name.":
+    "Lorsqu'un relecteur marque l'un de vos problèmes ou concepts comme relu, avec le nom du relecteur.",
   "Someone added a solution": "Quelqu'un a ajouté une solution",
   "When another user adds a solution to one of your problems.":
     "Lorsqu'un autre utilisateur ajoute une solution à l'un de vos problèmes.",

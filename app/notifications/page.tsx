@@ -17,6 +17,11 @@ import { prisma } from "@/lib/db";
 import { EXPLORATIONS_ENABLED } from "@/lib/feature-flags";
 import { getInterfaceLocale, getTranslations } from "@/lib/i18n/server";
 import { localizeNotification } from "@/lib/notification-copy";
+import {
+  NOTIFICATION_CATEGORIES,
+  notificationCategoryWhere,
+  parseNotificationCategory
+} from "@/lib/notification-categories";
 import { RETIRED_LIBRARY_NOTIFICATION_TYPES, restrictedForumNotificationTypes } from "@/lib/notification-policy";
 import { cleanupNotificationsForUser, notificationOpenHref } from "@/lib/notification-lifecycle";
 import { getRequestTimeZone } from "@/lib/server-time-zone";
@@ -27,8 +32,14 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export default async function NotificationsPage() {
+export default async function NotificationsPage({
+  searchParams
+}: {
+  searchParams: Promise<{ category?: string }>;
+}) {
   const user = await requireUser();
+  const category = parseNotificationCategory((await searchParams).category);
+  const categoryWhere = notificationCategoryWhere(category);
   const [t, interfaceLocale, timeZone] = await Promise.all([
     getTranslations(),
     getInterfaceLocale(),
@@ -41,7 +52,7 @@ export default async function NotificationsPage() {
   hiddenNotificationTypes.push(...restrictedForumNotificationTypes(user));
   const [unreadNotifications, readNotifications] = await Promise.all([
     prisma.notification.findMany({
-      where: { userId: user.id, readAt: null, type: { notIn: hiddenNotificationTypes } },
+      where: { userId: user.id, readAt: null, type: { notIn: hiddenNotificationTypes }, ...categoryWhere },
       orderBy: { createdAt: "desc" },
       take: 100,
       include: {
@@ -55,7 +66,7 @@ export default async function NotificationsPage() {
       }
     }),
     prisma.notification.findMany({
-      where: { userId: user.id, readAt: { not: null }, type: { notIn: hiddenNotificationTypes } },
+      where: { userId: user.id, readAt: { not: null }, type: { notIn: hiddenNotificationTypes }, ...categoryWhere },
       orderBy: { createdAt: "desc" },
       take: 100,
       include: {
@@ -84,11 +95,11 @@ export default async function NotificationsPage() {
 
   return (
     <ForestPageLayout
-      title={t.notifications.title}
+      title={category === "community" ? t.notifications.community.title : t.notifications.title}
       eyebrow={t.notifications.inbox}
       heroImage="/art/forest-road.jpg"
       heroAlt="Ivan Shishkin, Road in a Forest"
-      description={t.notifications.description}
+      description={category === "community" ? t.notifications.community.description : t.notifications.description}
       meta={
         <>
           <p>{t.notifications.shown(notifications.length)}</p>
@@ -98,6 +109,7 @@ export default async function NotificationsPage() {
       actions={
         notifications.length > 0 && (
           <form action={clearNotificationsAction}>
+            <input type="hidden" name="category" value={category} />
             <button type="submit" className="danger">
               <Trash2 size={16} />
               {t.notifications.clear}
@@ -106,6 +118,17 @@ export default async function NotificationsPage() {
         )
       }
     >
+      <nav className="notification-category-tabs" aria-label={t.notifications.categoriesLabel}>
+        {NOTIFICATION_CATEGORIES.map((tab) => (
+          <Link
+            key={tab}
+            href={(tab === "community" ? "/notifications?category=community" : "/notifications") as never}
+            aria-current={category === tab ? "page" : undefined}
+          >
+            {tab === "community" ? t.notifications.community.title : t.notifications.title}
+          </Link>
+        ))}
+      </nav>
       <div className="list-surface notification-page-list">
         {notifications.map((notification) => {
           const localizedNotification = localizeNotification(notification, interfaceLocale, {

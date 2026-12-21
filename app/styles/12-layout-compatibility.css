@@ -2587,3 +2587,22 @@ textarea {
   transform: translateY(0);
   visibility: visible;
 }
+
+.notification-category-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 1rem;
+}
+
+.notification-category-tabs a {
+  border-radius: 0.4rem;
+  color: var(--muted);
+  padding: 0.5rem 0.85rem;
+}
+
+.notification-category-tabs a[aria-current="page"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}

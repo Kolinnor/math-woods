@@ -3252,6 +3252,24 @@ const problemEditedNotification = localizeNotification({
 assert.equal(problemEditedNotification.title, "Problème modifié");
 assert.match(problemEditedNotification.body, /Champs modifiés : énoncé, difficulté\./);
 assert.match(problemEditedNotification.body, /Résumé : Clarified the bound\./);
+assert.deepEqual(localizeNotification({
+  type: NotificationType.CONTENT_REVIEWED,
+  title: "Your problem was reviewed",
+  body: 'Alouette reviewed your problem "Une intégrale $I$".',
+  actor: notificationActor
+}, "fr"), {
+  title: "Votre problème a été relu",
+  body: "Alouette a relu votre problème « Une intégrale $I$ »."
+});
+assert.deepEqual(localizeNotification({
+  type: NotificationType.CONTENT_REVIEWED,
+  title: "Your concept was reviewed",
+  body: 'Alouette reviewed your concept "Groupe".',
+  actor: notificationActor
+}, "fr"), {
+  title: "Votre concept a été relu",
+  body: "Alouette a relu votre concept « Groupe »."
+});
 const problemDeletedNotification = localizeNotification({
   type: NotificationType.PROBLEM_DELETED,
   title: "Problem deleted",
