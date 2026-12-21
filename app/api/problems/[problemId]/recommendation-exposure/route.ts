@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 const EXPOSURE_COOLDOWN_MS = 12 * 60 * 60 * 1000;
 
 export async function POST(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ problemId: string }> }
 ) {
   const user = await getCurrentUser();
@@ -29,7 +29,7 @@ export async function POST(
   }
 
   const problem = await prisma.problem.findUnique({
-    where: { id: problemId },
+    where: { id: problemId, status: "PUBLISHED", listed: true },
     select: { id: true, authorId: true, translationGroupId: true }
   });
   if (!problem) return NextResponse.json({ error: "Problem not found." }, { status: 404 });
@@ -51,12 +51,15 @@ export async function POST(
   }
 
   const now = new Date();
-  await recordRecommendationEvent({
-    userId: user.id,
-    eventType: RecommendationEventType.OPENED,
-    problem,
-    now
-  });
+  // Only a recommendation link can start a recommendation outcome window.
+  if (new URL(request.url).searchParams.get("recommended") === "1") {
+    await recordRecommendationEvent({
+      userId: user.id,
+      eventType: RecommendationEventType.OPENED,
+      problem,
+      now
+    });
+  }
   const cutoff = new Date(now.getTime() - EXPOSURE_COOLDOWN_MS);
   const updated = await prisma.problemRecommendationExposure.updateMany({
     where: {

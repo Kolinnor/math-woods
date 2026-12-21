@@ -3168,7 +3168,8 @@ assert.match(problemBrowserSource, /data-tour-target="problem-browser"/);
 assert.match(problemBrowserSource, /data-tour-target=\{problemIndex === 0 \? "open-problem"/);
 assert.match(problemDetailSource, /data-tour-target="statement"/);
 assert.match(problemDetailSource, /data-tour-target="help"/);
-assert.match(problemDetailSource, /user && queryParams\.recommended === "1" && !tourMode && !isOwnProblem/);
+assert.match(problemDetailSource, /user && !tourMode && !isOwnProblem && attempt\?\.status !== "SOLVED"/);
+assert.match(problemDetailSource, /recommended=\{queryParams\.recommended === "1"\}/);
 assert.match(guestProgressPromptSource, /searchParams\.get\("tour"\) !== "1"/);
 assert.match(guestContentGateSource, /searchParams\.get\("tour"\) === "1"/);
 assert.match(usersPageSource, /const USERS_PER_PAGE = 25/);
@@ -3252,6 +3253,25 @@ const problemEditedNotification = localizeNotification({
 assert.equal(problemEditedNotification.title, "Problème modifié");
 assert.match(problemEditedNotification.body, /Champs modifiés : énoncé, difficulté\./);
 assert.match(problemEditedNotification.body, /Résumé : Clarified the bound\./);
+const reviewedTitle = 'Une "projection" de $\\mathbb{R}^2$';
+assert.deepEqual(localizeNotification({
+  type: NotificationType.PROBLEM_REVIEWED,
+  title: "Your problem has been reviewed",
+  body: reviewedTitle,
+  actor: notificationActor
+}, "fr"), {
+  title: "Votre problème a été relu",
+  body: `Alouette a relu « ${reviewedTitle} ».`
+});
+assert.deepEqual(localizeNotification({
+  type: NotificationType.CONCEPT_REVIEWED,
+  title: "Your concept has been reviewed",
+  body: "Groupe",
+  actor: notificationActor
+}, "fr"), {
+  title: "Votre concept a été relu",
+  body: "Alouette a relu votre concept « Groupe »."
+});
 const problemDeletedNotification = localizeNotification({
   type: NotificationType.PROBLEM_DELETED,
   title: "Problem deleted",
@@ -4383,7 +4403,7 @@ const uninterestedDomainProfile = buildRecommendationProfile(
 );
 assert.equal(knownProblemDismissalProfile.domains.ALGEBRA.affinity, 0.35);
 assert.ok(uninterestedDomainProfile.domains.ALGEBRA.affinity < knownProblemDismissalProfile.domains.ALGEBRA.affinity);
-assert.equal(uninterestedDomainProfile.modelVersion, 8);
+assert.equal(uninterestedDomainProfile.modelVersion, 9);
 
 const fittingRecommendation = scoreProblemRecommendation(
   recommendationProfile,

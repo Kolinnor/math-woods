@@ -465,8 +465,10 @@ export default async function ProblemsPage({
         ? { authorId: { not: user.id } }
         : null;
   const normalizedSort = sort === "attempted" ? "solved" : sort;
-  const defaultSortValue = inProgressView ? "recentActivity" : "newest";
-  const sortValue = ["newest", "oldest", "solved", "favorited", "difficulty", "easiest", ...(inProgressView ? ["recentActivity"] : [])].includes(normalizedSort)
+  const isTrustedViewer = user ? hasTrustedPrivileges(user.role) : false;
+  // Reviewers still need to see new submissions before they have a review date.
+  const defaultSortValue = inProgressView ? "recentActivity" : isTrustedViewer ? "newest" : "reviewed";
+  const sortValue = ["reviewed", "newest", "oldest", "solved", "favorited", "difficulty", "easiest", ...(inProgressView ? ["recentActivity"] : [])].includes(normalizedSort)
     ? normalizedSort
     : defaultSortValue;
   const advancedLogic = filterLogic === "OR" ? "OR" : "AND";
@@ -486,7 +488,6 @@ export default async function ProblemsPage({
     .map((filter, index) => advancedFilterWhere(filter, showSpoilerTags, advancedReferenceMatches[index].map(row => row.id)))
     .filter((filter): filter is Prisma.ProblemWhereInput => Boolean(filter));
   const queryReferenceLabelById = new Map(queryReferenceMatches.map(row => [row.id, row.label]));
-  const isTrustedViewer = user ? hasTrustedPrivileges(user.role) : false;
   const hasExplicitStatusFilter = Boolean(qualityValue) || advancedFilters.some((filter) => filter.field === "status");
   const qualityWhereClause: Prisma.ProblemWhereInput | undefined = qualityValue
     ? { qualityStatus: qualityValue }
@@ -496,16 +497,18 @@ export default async function ProblemsPage({
         ? { OR: [{ qualityStatus: QualityStatus.REVIEWED }, { authorId: user.id }] }
         : { qualityStatus: QualityStatus.REVIEWED };
   const requestedPage = Math.max(1, Number.parseInt(page, 10) || 1);
-  const orderBy: Prisma.ProblemOrderByWithRelationInput =
-    sortValue === "solved"
-      ? { attempts: { _count: "desc" } }
-      : sortValue === "favorited"
-        ? { favorites: { _count: "desc" } }
-        : sortValue === "difficulty"
-          ? { difficulty: "desc" }
-          : sortValue === "easiest"
-            ? { difficulty: "asc" }
-            : { createdAt: sortValue === "oldest" ? "asc" : "desc" };
+  const orderBy: Prisma.ProblemOrderByWithRelationInput | Prisma.ProblemOrderByWithRelationInput[] =
+    sortValue === "reviewed"
+      ? [{ reviewedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }, { id: "desc" }]
+      : sortValue === "solved"
+        ? { attempts: { _count: "desc" } }
+        : sortValue === "favorited"
+          ? { favorites: { _count: "desc" } }
+          : sortValue === "difficulty"
+            ? { difficulty: "desc" }
+            : sortValue === "easiest"
+              ? { difficulty: "asc" }
+              : { createdAt: sortValue === "oldest" ? "asc" : "desc" };
   const queryClauses: Prisma.ProblemWhereInput[] = [];
   if (query) {
     queryClauses.push({ id: { in: await matchingSearchTextIds("problem", databaseSearchVariants) } });

@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { parseContentLanguage } from "@/lib/languages";
 import { RECOMMENDABLE_PROBLEM_WHERE } from "@/lib/problem-recommendation-eligibility";
-import { selectExactContentTranslation } from "@/lib/translation-routing";
+import { recommendationCommunityCounts } from "@/lib/recommendation-community";
 import {
   RECOMMENDATION_MODEL_VERSION,
   type RecommendationSelectionReason,
@@ -18,8 +19,22 @@ import {
   type RecommendationFavorite,
   type RecommendationMathLevel
 } from "@/lib/recommendations";
-import { isArchiveRecommendation, pausedRecommendationGroups, RECOMMENDATION_BATCH_SIZE } from "@/lib/recommendation-rotation";
+import {
+  activeRecommendationBatchFilter, isArchiveRecommendation, pausedRecommendationGroups,
+  recommendationBatchExpiry, RECOMMENDATION_BATCH_SIZE
+} from "@/lib/recommendation-rotation";
 import { dailyProblemDateKey } from "@/lib/daily-problem-schedule";
+
+const rankingFields = {
+  id: true, translationGroupId: true, difficulty: true, isConjecture: true,
+  domain: true, qualityStatus: true, isExercise: true, createdAt: true,
+  domains: { orderBy: { position: "asc" }, select: { domain: true, mscCode: true, spoiler: true } }
+} satisfies Prisma.ProblemSelect;
+
+const displayFields = {
+  id: true, title: true, slug: true, language: true, bodyHtml: true, bodyMarkdown: true,
+  author: { select: { username: true, displayName: true, avatarUrl: true, avatarBackground: true } }
+} satisfies Prisma.ProblemSelect;
 
 const STATUS_PRIORITY: Record<RecommendationAttemptStatus, number> = {
   STARTED: 1,
@@ -207,21 +222,24 @@ export async function recommendationsForUser(userId: number, requestedLimit = 5,
   );
   const dateKey = dailyProblemDateKey(now);
   const scope = {
-    userId, language: recommendationLanguage, dateKey, modelVersion: RECOMMENDATION_MODEL_VERSION,
+    userId, language: recommendationLanguage, modelVersion: RECOMMENDATION_MODEL_VERSION,
     preferenceVersion: user.recommendationPreferenceVersion
   };
   const recent = options.preview ? [] : await prisma.recommendationBatch.findMany({
     where: { userId, language: recommendationLanguage }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 3
   });
   const requestedBatchId = typeof options.batchId === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(options.batchId) ? options.batchId : undefined;
-  const requested = !options.preview && requestedBatchId ? await prisma.recommendationBatch.findFirst({
-    where: { ...scope, id: requestedBatchId }
-  }) : null;
-  let batch = requested ?? recent.find(item => item.dateKey === dateKey && item.modelVersion === scope.modelVersion
-    && item.preferenceVersion === scope.preferenceVersion) ?? null;
+  const active = recent.filter(item => item.modelVersion === scope.modelVersion
+    && item.preferenceVersion === scope.preferenceVersion && recommendationBatchExpiry(item.createdAt) > now.getTime());
+  const requested = !options.preview && requestedBatchId
+    ? active.find(item => item.id === requestedBatchId) ?? await prisma.recommendationBatch.findFirst({
+        where: { ...scope, id: requestedBatchId, ...activeRecommendationBatchFilter(now) }
+      })
+    : null;
+  let batch = requested ?? active[0] ?? null;
   // A stale tab or retried action cannot apply the same preference step twice.
   const change = requested && options.refreshKey ? options.change : undefined;
-  const refresh = Boolean(options.refreshKey && (!options.change || change));
+  const refresh = Boolean(options.refreshKey && (!requestedBatchId || requested) && (!options.change || change));
   const preference = change
     ? changeRecommendationDifficulty(user.recommendationDifficultyOffset, change)
     : { offset: user.recommendationDifficultyOffset, boost: refresh ? 0 : batch?.difficultyBoost ?? 0 };
@@ -234,72 +252,27 @@ export async function recommendationsForUser(userId: number, requestedLimit = 5,
     targetDifficulty: adaptation.adjustedTargetDifficulty
   };
 
-  const problems = await prisma.problem.findMany({
-    where: {
-      status: "PUBLISHED",
-      listed: true,
-      language: recommendationLanguage,
-      authorId: { not: user.id },
-      translationGroupId: { notIn: excludedGroups },
-      ...RECOMMENDABLE_PROBLEM_WHERE
-    },
-    select: {
-      id: true,
-      slug: true,
-      title: true,
-      bodyHtml: true,
-      bodyMarkdown: true,
-      language: true,
-      translationGroupId: true,
-      translatedFromProblemId: true,
-      difficulty: true,
-      isConjecture: true,
-      domain: true,
-      domains: { orderBy: { position: "asc" }, select: { domain: true, mscCode: true, spoiler: true } },
-      qualityStatus: true,
-      isExercise: true,
-      createdAt: true,
-      author: {
-        select: {
-          username: true,
-          displayName: true,
-          avatarUrl: true,
-          avatarBackground: true
-        }
-      }
-    }
-  });
-
-  const archiveGroups = problems.filter(problem => problem.qualityStatus === "REVIEWED"
-    && problem.createdAt.getTime() <= now.getTime() - 60 * 86400000).map(problem => problem.translationGroupId);
-  const likes = archiveGroups.length ? await prisma.problemFavorite.findMany({
-    where: { problem: { translationGroupId: { in: archiveGroups } }, user: { deletedAt: null } },
-    select: { userId: true, problem: { select: { translationGroupId: true, authorId: true } } }
-  }) : [];
-  const likesByGroup = new Map<string, Set<number>>();
-  for (const like of likes) {
-    if (like.userId === like.problem.authorId) continue;
-    const users = likesByGroup.get(like.problem.translationGroupId) ?? new Set<number>();
-    users.add(like.userId); likesByGroup.set(like.problem.translationGroupId, users);
-  }
-  const candidatesByGroup = new Map<string, typeof problems>();
-  for (const problem of problems) {
-    candidatesByGroup.set(problem.translationGroupId, [
-      ...(candidatesByGroup.get(problem.translationGroupId) ?? []),
-      problem
-    ]);
-  }
-
-  const scoredCandidates = [...candidatesByGroup.values()]
-    .map((translations) => {
-      const problem = selectExactContentTranslation(
-        translations.map((item) => ({
-          ...item,
-          isSource: item.translatedFromProblemId === null
-        })),
-        recommendationLanguage
-      );
-      if (!problem) return null;
+  // The unique (translationGroupId, language) constraint gives one row per problem.
+  const eligible = {
+    status: "PUBLISHED", listed: true, language: recommendationLanguage,
+    authorId: { not: user.id }, translationGroupId: { notIn: excludedGroups },
+    ...RECOMMENDABLE_PROBLEM_WHERE
+  } satisfies Prisma.ProblemWhereInput;
+  // Recheck the five slots first. A valid selection needs neither a catalogue scan
+  // nor community statistics. A gap still goes through the usual refill logic.
+  const savedRows = !refresh && batch?.problemIds.length === RECOMMENDATION_BATCH_SIZE
+    ? await prisma.problem.findMany({
+        where: { ...eligible, id: { in: batch.problemIds } }, select: { ...rankingFields, ...displayFields }
+      })
+    : [];
+  const complete = savedRows.length === RECOMMENDATION_BATCH_SIZE;
+  const [problems, community] = complete ? [savedRows, null] as const : await Promise.all([
+    prisma.problem.findMany({ where: eligible, select: rankingFields }),
+    recommendationCommunityCounts()
+  ]);
+  const scoredCandidates = problems
+    .map((problem) => {
+      const counts = community?.get(problem.translationGroupId);
       const attempt = attemptByGroup.get(problem.translationGroupId);
       const exposure = exposureByGroup.get(problem.translationGroupId);
       const score = scoreProblemRecommendation(
@@ -317,12 +290,14 @@ export async function recommendationsForUser(userId: number, requestedLimit = 5,
           attemptUpdatedAt: attempt?.updatedAt,
           favorite: favoriteGroups.has(problem.translationGroupId),
           exposureCount: exposure?.exposureCount,
-          lastOpenedAt: exposure?.lastOpenedAt
+          lastOpenedAt: exposure?.lastOpenedAt,
+          communityLikeCount: counts?.likes ?? 0,
+          communityViewCount: counts?.viewers ?? 0
         },
         { mathLevel: user.mathLevel as RecommendationMathLevel | null, now }
       );
       return score ? {
-        archiveEligible: isArchiveRecommendation({ ...problem, likeCount: likesByGroup.get(problem.translationGroupId)?.size ?? 0 }, adaptation.adjustedTargetDifficulty, now),
+        archiveEligible: isArchiveRecommendation({ ...problem, likeCount: counts?.likes ?? 0 }, adaptation.adjustedTargetDifficulty, now),
         problem: {
           ...problem,
           domains: problemDomains(problem),
@@ -339,7 +314,9 @@ export async function recommendationsForUser(userId: number, requestedLimit = 5,
   const paused = pausedRecommendationGroups(user.recommendationEvents, dateKey);
   const freshCandidates = scoredCandidates.filter(candidate => !paused.has(candidate.problem.translationGroupId));
   const batchSize = options.preview ? limit : RECOMMENDATION_BATCH_SIZE;
-  const requestKey = `${userId}:${recommendationLanguage}:${dateKey}:v${RECOMMENDATION_MODEL_VERSION}:p${scope.preferenceVersion}:${options.refreshKey ?? "daily"}`;
+  // Two tabs renewing the same expired batch must agree, even across midnight.
+  const renewal = refresh && batch ? `manual:${options.refreshKey}` : `after:${recent[0]?.id ?? "first"}`;
+  const requestKey = `${userId}:${recommendationLanguage}:v${scope.modelVersion}:p${scope.preferenceVersion}:${renewal}`;
   const avoidIds = new Set([...recent.flatMap(item => item.problemIds), ...(batch?.problemIds ?? [])]);
   const composed = () => composeProblemRecommendations(freshCandidates, batchSize,
     adaptation.adjustedTargetDifficulty, profile.domains, { seed: requestKey, avoidIds, targets: adaptation.targets });
@@ -351,7 +328,7 @@ export async function recommendationsForUser(userId: number, requestedLimit = 5,
       const next = composed();
       const hasNew = !batch || next.some(item => !batch!.problemIds.includes(item.problem.id));
       const data = {
-        id: randomUUID(), ...scope, requestKey, difficultyBoost: preference.boost,
+        id: randomUUID(), ...scope, dateKey, requestKey, difficultyBoost: preference.boost,
         problemIds: next.map(item => item.problem.id), selectionReasons: next.map(item => item.selectionReason)
       };
       if (change) {
@@ -381,7 +358,7 @@ export async function recommendationsForUser(userId: number, requestedLimit = 5,
       const candidate = byId.get(id);
       if (!candidate) return null;
       const reason = saved.selectionReasons[index] as RecommendationSelectionReason;
-      const selectionReason = reason === "archive" && !candidate.archiveEligible ? "ranked" : reason;
+      const selectionReason = !complete && reason === "archive" && !candidate.archiveEligible ? "ranked" : reason;
       return { ...candidate, selectionReason };
     });
     const saved = batch!;
@@ -408,28 +385,38 @@ export async function recommendationsForUser(userId: number, requestedLimit = 5,
       }
     }
   }
-  const recommendations = selected.slice(0, limit).map(({ problem, attemptStatus: _attemptStatus, archiveEligible: _archiveEligible, ...score }) => ({
+  const chosen = selected.slice(0, limit);
+  const details = complete ? savedRows : await prisma.problem.findMany({
+    where: { ...eligible, id: { in: chosen.map(item => item.problem.id) } }, select: displayFields
+  });
+  const byId = new Map(details.map(row => [row.id, row]));
+  const recommendations = chosen.flatMap(({ problem, attemptStatus: _attemptStatus, archiveEligible: _archiveEligible, ...score }) => {
+    const detail = byId.get(problem.id);
+    if (!detail) return [];
+    return [{
       problem: {
-        id: problem.id,
-        slug: problem.slug,
-        title: problem.title,
-        bodyHtml: problem.bodyHtml,
-        bodyMarkdown: problem.bodyMarkdown,
-        language: problem.language,
+        id: detail.id,
+        slug: detail.slug,
+        title: detail.title,
+        bodyHtml: detail.bodyHtml,
+        bodyMarkdown: detail.bodyMarkdown,
+        language: detail.language,
+        author: detail.author,
         translationGroupId: problem.translationGroupId,
         difficulty: problem.difficulty,
         domains: problem.domains,
         visibleDomains: problem.visibleDomains,
         qualityStatus: problem.qualityStatus,
-        isExercise: problem.isExercise,
-        author: problem.author
+        isExercise: problem.isExercise
       },
       ...score
-    }));
+    }];
+  });
 
   return {
     generatedAt: now.toISOString(),
     batchId: batch?.id ?? null,
+    expiresAt: batch ? recommendationBatchExpiry(batch.createdAt) : null,
     dateKey,
     language: recommendationLanguage,
     user: { id: user.id, username: user.username, displayName: user.displayName },

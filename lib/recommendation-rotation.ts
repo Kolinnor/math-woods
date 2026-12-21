@@ -1,6 +1,16 @@
 import { addDaysToDateKey } from "./daily-problem-schedule.ts";
 
 export const RECOMMENDATION_BATCH_SIZE = 5;
+const BATCH_LIFETIME_MS = 6 * 60 * 60 * 1000;
+
+export function recommendationBatchExpiry(createdAt: Date) {
+  return createdAt.getTime() + BATCH_LIFETIME_MS;
+}
+
+export function activeRecommendationBatchFilter(now: Date) {
+  return { createdAt: { gt: new Date(now.getTime() - BATCH_LIFETIME_MS) } };
+}
+
 export const RECOMMENDATION_ARCHIVE_AGE_DAYS = 60;
 export const RECOMMENDATION_SHOWN_DAYS_BEFORE_PAUSE = 3;
 export const RECOMMENDATION_PAUSE_DAYS = 7;
@@ -14,7 +24,7 @@ export function recommendationVariation(seed: string, id: number) {
 export function isArchiveRecommendation(problem: {
   createdAt: Date; qualityStatus: string; difficulty: number | null; likeCount: number;
 }, target: number, now: Date) {
-  return problem.qualityStatus === "REVIEWED" && problem.likeCount >= 2
+  return problem.qualityStatus === "REVIEWED" && problem.likeCount >= 1
     && problem.createdAt.getTime() <= now.getTime() - RECOMMENDATION_ARCHIVE_AGE_DAYS * 86400000
     && problem.difficulty !== null && Math.abs(problem.difficulty - target) <= 15;
 }

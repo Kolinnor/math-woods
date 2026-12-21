@@ -101,6 +101,11 @@ const notificationOptions = [
     description: "When another user marks one of your problems as solved."
   },
   {
+    type: NotificationType.PROBLEM_REVIEWED,
+    title: "Reviews of your problems",
+    description: "When someone marks one of your problems as reviewed."
+  },
+  {
     type: NotificationType.PROBLEM_EDITED,
     title: "Someone edited your problem",
     description: "When another user edits a problem you created."
@@ -179,6 +184,11 @@ const notificationOptions = [
     type: NotificationType.CONCEPT_CREATED,
     title: "A concept was created",
     description: "For the owner: when a user creates a concept."
+  },
+  {
+    type: NotificationType.CONCEPT_REVIEWED,
+    title: "Reviews of your concepts",
+    description: "When someone marks one of your concepts as reviewed."
   },
   {
     type: NotificationType.CONCEPT_EDITED,

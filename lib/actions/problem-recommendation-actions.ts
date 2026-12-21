@@ -4,7 +4,7 @@ import { ProblemRecommendationDismissalReason } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { requireVerifiedUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { dailyProblemDateKey } from "@/lib/daily-problem-schedule";
+import { activeRecommendationBatchFilter } from "@/lib/recommendation-rotation";
 import { RECOMMENDATION_MODEL_VERSION } from "@/lib/recommendations";
 import { assertRateLimit } from "@/lib/rate-limit";
 
@@ -63,12 +63,12 @@ export async function undoProblemRecommendationDismissalAction(
       where: { userId: user.id, translationGroupId: problem.translationGroupId, dismissedAt: { not: null } },
       data: { dismissedAt: null, dismissalReason: null }
     });
-    // Undo only the replacement still visible in this user's current-day batch.
+    // The same selection can span midnight.
     if (!count || !slot || typeof slot.batchId !== "string" || !Number.isSafeInteger(slot.index)
       || !Number.isSafeInteger(slot.replacementId)) return;
     const where = {
       id: slot.batchId, userId: user.id, language: problem.language,
-      modelVersion: RECOMMENDATION_MODEL_VERSION, dateKey: dailyProblemDateKey()
+      modelVersion: RECOMMENDATION_MODEL_VERSION, ...activeRecommendationBatchFilter(new Date())
     };
     const batch = await tx.recommendationBatch.findFirst({ where });
     if (!batch || batch.problemIds.includes(problemId) || batch.problemIds[slot.index] !== slot.replacementId) return;

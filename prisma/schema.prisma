@@ -343,6 +343,7 @@ enum NotificationType {
   FORUM_TOPIC_CREATED
   PROBLEM_ATTEMPTED
   PROBLEM_SOLVED
+  PROBLEM_REVIEWED
   PROBLEM_EDITED
   PROBLEM_EDIT_PROPOSED
   PROBLEM_EDIT_APPROVED
@@ -368,6 +369,7 @@ enum NotificationType {
   PROBLEM_ATTRIBUTION_TRANSFERRED
   CONCEPT_CREATED
   CONCEPT_EDITED
+  CONCEPT_REVIEWED
   CONTRIBUTION_REQUEST_CLAIMED
   CONTRIBUTION_REQUEST_REMINDER
   FRIEND_REQUEST
@@ -932,6 +934,7 @@ model Problem {
   qualityStatus            QualityStatus                   @default(UNREVIEWED)
   needsReviewAfterEdit     Boolean                         @default(false)
   reviewedById             Int?
+  reviewedAt               DateTime?
   verificationMode         ProblemVerificationMode         @default(NONE)
   verificationPrompt       String?
   verificationAnswer       String?
@@ -976,6 +979,7 @@ model Problem {
 
   @@unique([translationGroupId, language])
   @@index([status, createdAt])
+  @@index([status, reviewedAt])
   @@index([isExercise, status, createdAt])
   @@index([language, status, createdAt])
   @@index([translationGroupId])

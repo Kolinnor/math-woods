@@ -1009,6 +1009,7 @@ export const en = {
       { value: "90-100", label: "Research-level (90-100)", min: 90, max: 100 }
     ],
     sortOptions: [
+      { value: "reviewed", label: "Recently reviewed" },
       { value: "newest", label: "Newest" },
       { value: "oldest", label: "Oldest" },
       { value: "solved", label: "Most solved" },

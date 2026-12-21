@@ -102,12 +102,15 @@ try {
       const toggle=reader.locator('.recommendation-difficulty summary');
       const adjust=async(label,offset,boost)=>{
         const id=new URL(page.url()).searchParams.get('recommendationSet');
+        const previous=await db.user.findUniqueOrThrow({where:{id:user.id},select:{recommendationPreferenceVersion:true}});
         await toggle.click();
         await reader.getByRole('button',{name:label,exact:true}).click();
-        await expect.poll(()=>new URL(page.url()).searchParams.get('recommendationSet'),{timeout:20000}).not.toBe(id);
-        const changedId=new URL(page.url()).searchParams.get('recommendationSet');
-        const changed=await db.recommendationBatch.findUniqueOrThrow({where:{id:changedId}});
-        assert.equal(changed.difficultyBoost,boost);
+        // Next can briefly restore an older URL during revalidation. Wait for this change's batch.
+        await expect.poll(async()=>{
+          const changedId=new URL(page.url()).searchParams.get('recommendationSet');
+          if(!changedId || changedId===id)return null;
+          return db.recommendationBatch.findUnique({where:{id:changedId},select:{userId:true,preferenceVersion:true,difficultyBoost:true}});
+        },{timeout:20000}).toEqual({userId:user.id,preferenceVersion:previous.recommendationPreferenceVersion+1,difficultyBoost:boost});
         assert.equal((await db.user.findUniqueOrThrow({where:{id:user.id}})).recommendationDifficultyOffset,offset);
         await expect(reader.locator('.recommendation-reader-list button').nth(2)).toHaveClass('selected');
       };
@@ -127,6 +130,22 @@ try {
       await adjust('Plus difficiles',0,10);
       await adjust('Revenir au réglage automatique',0,0);
       await expect(toggle).toHaveAttribute('data-custom','false');
+      const expiredId=new URL(page.url()).searchParams.get('recommendationSet');
+      await db.recommendationBatch.updateMany({where:{userId:user.id},data:{createdAt:new Date(Date.now()-6*3600000)}});
+      await page.waitForLoadState('networkidle');
+      await page.reload({timeout:120000});
+      await expect.poll(()=>new URL(page.url()).searchParams.get('recommendationSet')).not.toBe(expiredId);
+      await expect(reader.locator('.recommendation-reader-list button')).toHaveCount(5);
+      const rotatedId=new URL(page.url()).searchParams.get('recommendationSet');
+      await page.waitForLoadState('networkidle');
+      await page.reload({timeout:120000});
+      await page.waitForLoadState('networkidle');
+      assert.equal(new URL(page.url()).searchParams.get('recommendationSet'),rotatedId);
+      const direct=problems.find(p=>!firstTitles.includes(p.title)&&!nextTitles.includes(p.title));
+      await page.goto(base+'/problems/'+direct.slug+'?viewLanguage=fr',{timeout:120000});
+      const directWhere={userId:user.id,translationGroupId:direct.translationGroupId};
+      await expect.poll(()=>db.problemRecommendationExposure.count({where:directWhere})).toBe(1);
+      assert.equal(await db.recommendationEvent.count({where:{...directWhere,eventType:'OPENED'}}),0);
       assert.deepEqual(errors,[]);
       console.log(`${engine.name()}: five slots, archive, renewal, native back, selected item, hidden impressions, home cards and mobile layout passed`);
     } finally {await browser.close()}

@@ -9,7 +9,9 @@ next-problem card shown after a solve. Admins can inspect its full scoring break
 
 `GET /api/recommendations/shadow?username=USERNAME&limit=20&language=fr`
 
-Scores and profiles are computed on demand. Model 8 stores small, user-owned daily batches of problem IDs and selection reasons. It persists the member’s preference separately from the computed estimate. Shadow inspection is read-only and never creates batches or impressions.
+Scores and profiles are computed on demand. Model 9 stores small, user-owned selections of problem IDs and selection reasons for six hours. It persists the member’s preference separately from the computed estimate. Shadow inspection is read-only and never creates batches or impressions.
+
+This version adapts [Thomas Lejeune’s PR #44](https://github.com/Kolinnor/math-woods/pull/44). A duration measured from creation gives readers a predictable amount of time with their selection, even across midnight.
 
 ## Inputs
 
@@ -19,11 +21,12 @@ Scores and profiles are computed on demand. Model 8 stores small, user-owned dai
 - solved, blocked, started and review-later states;
 - favorites and explicit reactions;
 - problem difficulty, domain, quality, type and creation date;
-- distinct likes across translations for the archival slot (self-likes and deleted accounts do not qualify).
+- distinct likes and readers across translations, excluding authors and deleted accounts.
 
-The model does not use login frequency, general page views, dwell time, cursor activity or inferred abandonment. An open
-is counted only when a signed-in user follows a link produced by the recommendation system. Opening the same recommended
-translation group repeatedly on one day creates a single daily `OPENED` event.
+A signed-in reader opening an unsolved, listed, published problem updates a private aggregate shared across translations.
+This includes visits from search and direct links. Guests, the author and the guided tour are excluded. The counter
+increments at most once in twelve hours. Only a recommendation link records a daily `OPENED` event and starts the
+window for attributing subsequent attempts to a recommendation. Reading alone never affects estimated difficulty.
 
 ## Long-term profile and score
 
@@ -38,7 +41,7 @@ Solved, started, blocked and saved-for-later translation groups, and problems au
 
 ## Centre and difficulty range
 
-Model 8 estimates a centre from the declared level and up to eight distinct successes, ordered by
+Model 9 estimates a centre from the declared level and up to eight distinct successes, ordered by
 difficulty plus two, weighted by recency (180-day half-life). Each contributes one eighth of its
 weighted difference from the starting point. The highest observation can exceed the higher of the
 starting point and second observation by at most 12 points. Easy practice can lower an explicit
@@ -65,7 +68,7 @@ Only the two outer targets on the relevant side widen with recent evidence.
 The arrow beside “Other problems” in the Problems tab offers easier, harder and automatic.
 Each direction adds two points in that direction to a signed account preference (maximum ten
 either way) and a further ten to **this batch only**. A first click therefore requests a shift
-of twelve. A plain renewal or a new day keeps only the account preference. Automatic clears both.
+of twelve. A plain renewal or an expired selection keeps only the account preference. Automatic clears both.
 The declared mathematics level never changes. There is no rating in the client response.
 
 The preference applies across languages. Each batch stores its own temporary boost and the account
@@ -83,25 +86,33 @@ selection at each target. Prefer a new candidate at comparable difficulty. The o
 25 points from the adjusted centre. Small catalogues may yield fewer than five candidates.
 
 Reserve a suitable place for an archive if available (published, reviewed, at least 60 days old, liked
-by two distinct eligible members across translations, within 15 points of the centre), then one for
+by at least one eligible member across translations, within 15 points of the centre), then one for
 domain discovery if available. Neither category needs the last place. Missing categories use ordinary
 candidates. Refills target the vacant positions, preferring difficulties between their surviving neighbours.
 
-A bounded, seeded variation diversifies similarly ranked candidates; the previous three batches and the current batch are avoided when alternatives exist. The seed includes the user, language, Paris calendar day, model version and renewal request key. A daily batch is shared across the home and browser panels. Concurrent requests use an atomic, duplicate-safe insert, and manual renewals are idempotent.
+A bounded, seeded variation diversifies similarly ranked candidates. The previous three batches and the current batch are avoided when alternatives exist. The seed includes the user, language, model and preference versions. Automatic renewals use the preceding batch ID so concurrent requests agree. Manual renewals use a unique request key for safe retries.
 
-“Other problems” is available only in the Problems tab. It generates a new batch without changing chronological search results. The home keeps its recommendation cards and automatic daily renewal without showing a manual renewal button. If the pool has no new suitable candidates, the current batch remains and the UI explains that no other suggestions are available. An open, visible page checks for the next Paris day every minute and on returning to the tab.
+“Other problems” is available only in the Problems tab. It generates a new batch without changing chronological search results. If the pool has no new suitable candidates, the current batch remains and the UI explains that no other suggestions are available. The home and browser share the batch. Expiry is checked on a new visit or when returning to the tab. An open statement stays in place during reading.
 
-The current batch ID is kept in the browser URL without adding a history entry. Back navigation can retrieve that exact owned batch during the same day. The reader also remembers its selected problem in session storage. Browsing another user's batch ID never grants access to it.
+The current batch ID is kept in the browser URL without adding a history entry. Back navigation can retrieve that exact owned batch within six hours of creation. Refills and reloads leave the deadline unchanged. Expired links resolve to the current selection. The reader also remembers its selected problem in session storage. Browsing another user's batch ID never grants access to it.
 
 Every server load checks eligibility again. Solving, starting or dismissing a problem, or removing it from the catalogue, frees its slot. The server fills only the gaps with suitable candidates, respecting temporary pauses and retaining archive and discovery representation where possible. The batch keeps its ID and the other suggestions keep their positions when enough replacements exist. Both panels use the same stored replacements, including on reload. Undoing a dismissal restores the original suggestion if the replacement still occupies that slot. A small pool may leave fewer than five suggestions until more problems qualify.
 
-The home shows all five suggestions, including the archive. The next-problem card uses the same eligible daily selection. Anonymous visitors retain their curated home suggestions.
+The home shows all five suggestions, including the archive. The next-problem card uses the same selection. Anonymous visitors retain their curated home suggestions.
+
+## Community counts and past daily problems
+
+Reviewed problems at least 30 days old gain visibility when liked but seldom opened or attempted. Already opened or liked problems receive a personal penalty. PostgreSQL counts distinct readers per translation group across opens and attempts. A dismissal with zero opens contributes no view. Only totals are cached for one hour per server process, with one shared query during concurrent refreshes. User eligibility, dismissals and preferences are checked live.
+
+A full saved batch rechecks only its five problems. Generating or repairing a batch fetches lightweight ranking fields for the pool, then text and author details for just the selected items.
+
+After solving today's problem, a member may see a past daily problem in the same slot. A stable per-member, per-day ordering favours unattempted problems. Only reviewed, published, listed problems in the requested language qualify. Authored, solved, liked and dismissed groups are excluded across translations. PostgreSQL returns a single candidate. Today's original card remains accessible.
 
 ## Visible impressions and repetition
 
 `SHOWN` is recorded only after a recommendation has been at least half visible for one second in a visible tab. The reader counts its selected heading; the home counts visible cards. Hidden tabs, prefetched data and offscreen suggestions do not count. The server verifies ownership of the batch and membership of the problem.
 
-Impressions are deduplicated by user, translation group and Paris calendar date. Three separate display days without an open pause that group for seven days in newly generated batches. Opens reset the streak; the same day's open wins over an impression. Displays during the pause do not extend it indefinitely. Existing batches remain stable until renewed or the next day.
+Impressions are deduplicated by user, translation group and Paris calendar date. Three separate display days without a recommendation open pause that group for seven days in newly generated batches. A recommendation open resets the streak and takes priority over an impression on the same day. Displays during the pause do not extend it indefinitely. Existing batches remain stable until renewed or expired.
 
 Impressions are completely excluded from difficulty adaptation, including its inactivity clock. They cannot count as failed attempts or delay recovery. No tracking of dwell time, pointer activity or general page visits is added.
 
@@ -111,8 +122,7 @@ Impressions are completely excluded from difficulty adaptation, including its in
 store the translation group so opening one language and solving another remains one learning sequence. Events older than
 90 days are not loaded by the online ranker.
 
-The legacy `ProblemRecommendationExposure` aggregate remains responsible for candidate fatigue. It is now updated only
-for genuine recommendation opens and is removed when the translation group is solved.
+The `ProblemRecommendationExposure` aggregate tracks repeated problem visits and dismissals. It is removed when the translation group is solved.
 
 ## Guardrails
 
@@ -133,7 +143,7 @@ candidate eligibility guardrails.
 
 ## Verification
 
-Apply `20261219180000_recommendation_difficulty` before starting model 8. Existing accounts default to automatic. Model 7 batches are not reused.
+Model 9 uses the existing `20261219180000_recommendation_difficulty` schema. Earlier batches expire on upgrade. Account preferences are preserved.
 
 - `node --experimental-strip-types --test tests/recommendation-rotation.test.mjs`
 - `RUN_RECOMMENDATION_DB_TESTS=1 node --experimental-strip-types --test tests/recommendation-batches.integration.test.mjs` (local PostgreSQL only)

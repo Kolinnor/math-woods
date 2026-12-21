@@ -3,7 +3,7 @@ export type RecommendedProblemItem = {
   domain: string; difficulty: number | null; isExercise: boolean;
 };
 export type RecommendationBatchView = {
-  id: string; dateKey: string; language: string; items: RecommendedProblemItem[];
+  id: string; expiresAt: number; language: string; items: RecommendedProblemItem[];
   customDifficulty: boolean;
 };
 export type RecommendationViewMode = "cards" | "reader";

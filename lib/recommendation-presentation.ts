@@ -7,9 +7,9 @@ import type { RecommendationBatchView, RecommendationViewMode } from "@/lib/reco
 
 export async function recommendationBatchView(data: Awaited<ReturnType<typeof recommendationsForUser>>,
   locale: string, mode: RecommendationViewMode = "reader"): Promise<RecommendationBatchView | null> {
-  if (!data?.batchId) return null;
+  if (!data?.batchId || !data.expiresAt) return null;
   const t = dictionaryForContentLanguage(locale);
-  return { id: data.batchId, dateKey: data.dateKey, language: data.language,
+  return { id: data.batchId, expiresAt: data.expiresAt, language: data.language,
     customDifficulty: Boolean(data.adaptation.offset || data.adaptation.boost),
     items: await Promise.all(data.recommendations.map(async ({problem}) => ({
       id: problem.id, slug: problem.slug, title: problem.title,

@@ -2,7 +2,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadRecommendationBatchAction } from "@/lib/actions/recommendation-batch-actions";
 import type { RecommendationDifficultyChange } from "@/lib/recommendations";
-import { dailyProblemDateKey } from "@/lib/daily-problem-schedule";
 import { recommendationRotationCopy, type RecommendationBatchView, type RecommendationViewMode } from "@/lib/recommendation-view-types";
 
 const PARAM = "recommendationSet";
@@ -40,13 +39,19 @@ export function useRecommendationBatch(initial: RecommendationBatchView, mode: R
     } else {
       current.current = initial; setBatch(initial); setPending(false); setMessage(""); rememberBatch(initial.id);
     }
-    const daily = () => {
-      if (document.visibilityState === "visible" && current.current.dateKey !== dailyProblemDateKey()) void load(false);
+    // Expiration alone should never replace a statement someone is reading.
+    const renewIfExpired = () => {
+      if (document.visibilityState === "visible" && Date.now() >= current.current.expiresAt) void load(false);
     };
-    const timer = setInterval(daily, 60_000);
-    document.addEventListener("visibilitychange", daily);
-    daily();
-    return () => { mounted.current = false; ++request.current; clearInterval(timer); document.removeEventListener("visibilitychange", daily); };
+    document.addEventListener("visibilitychange", renewIfExpired);
+    window.addEventListener("pageshow", renewIfExpired);
+    renewIfExpired();
+    return () => {
+      mounted.current = false;
+      ++request.current;
+      document.removeEventListener("visibilitychange", renewIfExpired);
+      window.removeEventListener("pageshow", renewIfExpired);
+    };
   }, [initial, load]);
   return { batch, pending, message, refresh: (change?: RecommendationDifficultyChange) => load(true, current.current.id, change), copy };
 }

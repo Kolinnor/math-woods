@@ -1,4 +1,4 @@
-import { NotificationType, Role } from "@prisma/client";
+import { NotificationType, type Prisma, Role } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { problemEditNotificationRecipientIds } from "@/lib/problem-edit-notifications";
@@ -31,10 +31,17 @@ type OwnerActivityNotificationInput = {
 };
 
 export async function createNotification(input: NotificationInput) {
+  const notification = await insertNotification(prisma, input);
+  if (notification) revalidatePath("/", "layout");
+  return notification;
+}
+
+// Transactional callers revalidate the layout only after the transaction commits.
+export async function insertNotification(db: Prisma.TransactionClient, input: NotificationInput) {
   if (isRetiredLibraryNotification(input.type)) return null;
   if (input.actorId && input.actorId === input.userId) return null;
 
-  const preference = await prisma.notificationPreference.findUnique({
+  const preference = await db.notificationPreference.findUnique({
     where: {
       userId_type: {
         userId: input.userId,
@@ -46,7 +53,7 @@ export async function createNotification(input: NotificationInput) {
 
   if (preference?.enabled === false) return null;
 
-  const notification = await prisma.notification.create({
+  return db.notification.create({
     data: {
       userId: input.userId,
       actorId: input.actorId ?? null,
@@ -56,9 +63,6 @@ export async function createNotification(input: NotificationInput) {
       href: input.href
     }
   });
-
-  revalidatePath("/", "layout");
-  return notification;
 }
 
 export async function notifyProblemAuthor({

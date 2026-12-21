@@ -41,6 +41,7 @@ import { canPublishConceptEditForConcept } from "@/lib/concept-edit-access";
 import { completeDailyConceptReviewForUser } from "@/lib/daily-concept-reviews";
 import {
   createNotification,
+  insertNotification,
   notifyAdminsOfConceptEditProposal,
   notifyConceptAuthor,
   notifyOwnerOfSiteActivity
@@ -941,7 +942,7 @@ export async function markConceptReviewedAction(conceptId: number) {
   const user = await requireVerifiedUser();
   await assertRateLimit(`concept:review:${user.id}`, 30, 60_000);
 
-  const concept = await prisma.$transaction(async (tx) => {
+  const { slug, notification } = await prisma.$transaction(async (tx) => {
     await lockConceptFamilyForMutation(tx, conceptId);
     const current = await tx.concept.findUnique({
       where: { id: conceptId },
@@ -962,7 +963,7 @@ export async function markConceptReviewedAction(conceptId: number) {
       (current.status === ConceptStatus.REVIEWED || current.status === ConceptStatus.EXCELLENT) &&
       !current.needsReviewAfterEdit
     ) {
-      return current;
+      return { slug: current.slug, notification: null };
     }
     if (!conceptStatusAllowsReview(current.status)) {
       throw new ContentValidationError("concept-not-usable");
@@ -995,13 +996,22 @@ export async function markConceptReviewedAction(conceptId: number) {
     });
     await completeDailyConceptReviewForUser(tx, user.id, current.id);
 
-    return updated;
+    const notification = updated.createdById === null ? null : await insertNotification(tx, {
+      userId: updated.createdById,
+      actorId: user.id,
+      type: NotificationType.CONCEPT_REVIEWED,
+      title: "Your concept has been reviewed",
+      body: updated.title,
+      href: contentLanguageViewHref("/concepts", updated.slug, updated.language)
+    });
+    return { slug: updated.slug, notification };
   });
 
+  if (notification) revalidatePath("/", "layout");
   revalidatePath("/concepts");
-  revalidatePath(`/concepts/${concept.slug}`);
-  revalidatePath(`/concepts/${concept.slug}/edit`);
-  revalidatePath(`/concepts/${concept.slug}/history`);
+  revalidatePath(`/concepts/${slug}`);
+  revalidatePath(`/concepts/${slug}/edit`);
+  revalidatePath(`/concepts/${slug}/history`);
 }
 
 export async function markConceptReviewedFormAction(

@@ -236,6 +236,8 @@ const frenchSettingsText: Record<string, string> = {
   "Someone solved your problem": "Quelqu'un a résolu votre problème",
   "When another user marks one of your problems as solved.":
     "Lorsqu'un autre utilisateur marque l'un de vos problèmes comme résolu.",
+  "Reviews of your problems": "Relecture de vos problèmes",
+  "When someone marks one of your problems as reviewed.": "Lorsqu’un membre marque l’un de vos problèmes comme relu.",
   "Someone edited your problem": "Quelqu'un a modifié votre problème",
   "When another user edits a problem you created.": "Lorsqu'un autre utilisateur modifie un problème que vous avez créé.",
   "Someone added a solution": "Quelqu'un a ajouté une solution",
@@ -284,6 +286,8 @@ const frenchSettingsText: Record<string, string> = {
   "For admins: when a user deletes a problem.": "Pour les administrateurs : lorsqu'un utilisateur supprime un problème.",
   "A concept was created": "Un concept a été créé",
   "For the owner: when a user creates a concept.": "Pour le propriétaire : lorsqu'un utilisateur crée un concept.",
+  "Reviews of your concepts": "Relecture de vos concepts",
+  "When someone marks one of your concepts as reviewed.": "Lorsqu’un membre marque l’un de vos concepts comme relu.",
   "A concept was edited": "Un concept a été modifié",
   "For the owner: when a user edits or rolls back a concept.":
     "Pour le propriétaire : lorsqu'un utilisateur modifie un concept ou restaure une version antérieure.",

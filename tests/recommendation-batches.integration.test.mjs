@@ -7,14 +7,23 @@ import {PrismaClient} from '@prisma/client';
 import {dailyProblemDateKey,addDaysToDateKey} from '../lib/daily-problem-schedule.ts';
 const require=createRequire(import.meta.url);
 
-test('PostgreSQL: daily batches, manual renewal, back, ownership, likes across translations and eligibility', {skip:process.env.RUN_RECOMMENDATION_DB_TESTS!=='1'},async()=>{
+test('PostgreSQL: rolling batches, manual renewal, back, ownership, community counts and eligibility', {skip:process.env.RUN_RECOMMENDATION_DB_TESTS!=='1'},async()=>{
   nextEnv.loadEnvConfig(process.cwd(),true);
   assert.ok(['localhost','127.0.0.1','[::1]'].includes(new URL(process.env.DATABASE_URL).hostname),'Local database only');
   const db=new PrismaClient(),prefix=`reco-${Date.now()}`,users=[];
-  globalThis.__recommendationTestDb=db.$extends({query:{problem:{findMany({args,query}){args.where={AND:[args.where??{},{slug:{startsWith:prefix}}]};return query(args)}}}});
-  const built=await build({entryPoints:['lib/recommendation-engine.ts'],bundle:true,platform:'node',format:'cjs',packages:'external',write:false,plugins:[{name:'fixture-db',setup(b){b.onResolve({filter:/^@\/lib\/db$/},()=>({path:'db',namespace:'fixture'}));b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export const prisma=globalThis.__recommendationTestDb;',loader:'js'}))}}]});
+  const reads=[];
+  let aggregates=0;
+  globalThis.__recommendationTestDb=db.$extends({query:{
+    $queryRaw({args,query}){aggregates++;return query(args)},
+    problem:{findMany({args,query}){
+      reads.push({ids:args.where.id?.in,fullText:!!args.select?.bodyMarkdown});
+      args.where={AND:[args.where??{},{slug:{startsWith:prefix}}]};
+      return query(args);
+    }}
+  }});
+  const built=await build({stdin:{contents:'export * from "./lib/recommendation-engine.ts"; export * from "./lib/recommendation-community.ts"; export * from "./lib/daily-problem-flashback.ts"',resolveDir:process.cwd()},bundle:true,platform:'node',format:'cjs',packages:'external',write:false,plugins:[{name:'fixture-db',setup(b){b.onResolve({filter:/^@\/lib\/db$/},()=>({path:'db',namespace:'fixture'}));b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export const prisma=globalThis.__recommendationTestDb;',loader:'js'}))}}]});
   const mod={exports:{}};new Function('module','exports','require',built.outputFiles[0].text)(mod,mod.exports,require);
-  const {recommendationsForUser,recommendationShadowForUser}=mod.exports;
+  const {recommendationsForUser,recommendationShadowForUser,recommendationCommunityCounts,loadDailyProblemFlashback}=mod.exports;
   const old=new Date(Date.now()-100*86400000);
   try {
     for(let i=0;i<5;i++)users.push(await db.user.create({data:{username:`${prefix}-${i}`,profileSlug:`${prefix}-${i}`,displayName:`Recommendation fixture ${i}`,mathLevel:'UNDERGRAD',mathematicalDomains:['ALGEBRA'],emailVerifiedAt:new Date()}}));
@@ -26,12 +35,37 @@ test('PostgreSQL: daily batches, manual renewal, back, ownership, likes across t
     const archive=await make('archive',{createdAt:old});
     const translation=await make('archive-en',{language:'en',createdAt:old,translationGroupId:archive.translationGroupId,translatedFromProblemId:archive.id});
     await db.problemFavorite.createMany({data:[{problemId:archive.id,userId:liker1.id},{problemId:translation.id,userId:liker1.id},{problemId:archive.id,userId:author.id}]});
-    let shadow=await recommendationShadowForUser(reader.id,5,'fr');
-    assert.ok(!shadow.recommendations.some(x=>x.selectionReason==='archive'),'two translations liked by one person count once');
+    await db.problemRecommendationExposure.createMany({data:[
+      {userId:liker1.id,problemId:archive.id,translationGroupId:archive.translationGroupId},
+      {userId:other.id,problemId:archive.id,translationGroupId:archive.translationGroupId,exposureCount:0}
+    ]});
+    await db.problemAttempt.create({data:{userId:liker1.id,problemId:translation.id,status:'STARTED',discussionUnlockAt:new Date()}});
+    const [stats,concurrentStats]=await Promise.all([recommendationCommunityCounts(),recommendationCommunityCounts()]);
+    assert.equal(stats,concurrentStats);
+    assert.deepEqual(stats.get(archive.translationGroupId),{likes:1,viewers:1},'deduplicate translations and visits, ignore author and zero opens');
+    await db.problemAttempt.deleteMany({where:{userId:liker1.id}});
+    const shadow=await recommendationShadowForUser(reader.id,5,'fr');
+    assert.equal(shadow.recommendations.find(x=>x.selectionReason==='archive')?.problem.id,archive.id);
     assert.equal(await db.recommendationBatch.count({where:{userId:reader.id}}),0,'shadow inspection is read only');
     await db.problemFavorite.create({data:{problemId:translation.id,userId:liker2.id}});
     const [first,concurrent]=await Promise.all([recommendationsForUser(reader.id,5,'fr'),recommendationsForUser(reader.id,5,'fr')]);
-    assert.equal(first.batchId,concurrent.batchId,'concurrent daily requests share a batch');
+    assert.equal(first.batchId,concurrent.batchId,'concurrent requests share a batch');
+    assert.equal(aggregates,1,'community counts shared across concurrent and sequential requests');
+    const realNow=Date.now;
+    try {
+      const start=realNow();
+      Date.now=()=>start+59*60000;
+      assert.equal(await recommendationCommunityCounts(),stats);
+      Date.now=()=>start+60*60000;
+      const [updated,concurrentUpdate]=await Promise.all([recommendationCommunityCounts(),recommendationCommunityCounts()]);
+      assert.equal(updated,concurrentUpdate);
+      assert.equal(updated.get(archive.translationGroupId).likes,2);
+      assert.equal(aggregates,2,'a single refresh picks up new likes after one hour');
+    } finally { Date.now=realNow; }
+    assert.ok(reads.every(r=>!r.fullText || r.ids?.length<=5),'never load the text for every candidate');
+    reads.length=0;
+    await recommendationsForUser(reader.id,5,'fr',{batchId:first.batchId});
+    assert.deepEqual(reads,[{ids:first.recommendations.map(x=>x.problem.id),fullText:true}],'a complete batch rechecks only its five problems');
     assert.deepEqual(first.recommendations.map(x=>x.problem.id),concurrent.recommendations.map(x=>x.problem.id));
     assert.equal(first.recommendations.find(item=>item.selectionReason==='archive')?.problem.id,archive.id);
     const refreshed=await recommendationsForUser(reader.id,5,'fr',{batchId:first.batchId,refreshKey:'manual-fixture-0001'});
@@ -100,10 +134,21 @@ test('PostgreSQL: daily batches, manual renewal, back, ownership, likes across t
     assert.deepEqual(ids(await recommendationsForUser(reader.id,5,'fr')),ids(refreshed),'repairing history does not change the latest batch');
     assert.ok(safeBack.recommendations.every(x=>![started.id,solved.id,hidden.id].includes(x.problem.id)));
     const archived=await db.recommendationBatch.findUnique({where:{id:refreshed.batchId}});
-    await db.recommendationBatch.updateMany({where:{userId:reader.id},data:{dateKey:'2000-01-01',modelVersion:0}});
-    // Free the current daily idempotency key to simulate the next day's first request.
-    await db.recommendationBatch.update({where:{id:first.batchId},data:{requestKey:`old:${first.batchId}`}});
-    const nextDay=await recommendationsForUser(reader.id,5,'fr');assert.notEqual(nextDay.batchId,archived.id);assert.notEqual(nextDay.batchId,first.batchId);
+    await db.recommendationBatch.updateMany({where:{userId:reader.id},data:{dateKey:addDaysToDateKey(dailyProblemDateKey(),-1)}});
+    const acrossMidnight=await recommendationsForUser(reader.id,5,'fr');
+    assert.equal(acrossMidnight.batchId,archived.id,'calendar dates do not interrupt a session');
+    assert.equal(acrossMidnight.expiresAt,archived.createdAt.getTime()+6*3600000);
+    await db.recommendationBatch.updateMany({where:{userId:reader.id},data:{createdAt:new Date(Date.now()-6*3600000)}});
+    const [rotated,viaOldLink]=await Promise.all([
+      recommendationsForUser(reader.id,5,'fr'),
+      recommendationsForUser(reader.id,5,'fr',{batchId:first.batchId})
+    ]);
+    assert.notEqual(rotated.batchId,archived.id);
+    assert.notEqual(rotated.batchId,first.batchId);
+    assert.equal(rotated.batchId,viaOldLink.batchId);
+    assert.equal((await recommendationsForUser(reader.id,5,'fr',{batchId:archived.id})).batchId,rotated.batchId);
+    const staleRetry=await recommendationsForUser(reader.id,5,'fr',{batchId:first.batchId,refreshKey:'manual-fixture-0001'});
+    assert.equal(staleRetry.batchId,rotated.batchId,'an old manual request must not revive an expired selection');
     const today=dailyProblemDateKey();
     await db.recommendationEvent.createMany({data:[-2,-1,0].map(day=>({userId:reader.id,problemId:archive.id,translationGroupId:archive.translationGroupId,scopeKey:`problem:${archive.translationGroupId}`,eventType:'SHOWN',dateKey:addDaysToDateKey(today,day)}))});
     const paused=await recommendationsForUser(reader.id,5,'fr',{refreshKey:'manual-fixture-0002'});
@@ -138,9 +183,24 @@ test('PostgreSQL: daily batches, manual renewal, back, ownership, likes across t
     const complete=await recommendationsForUser(liker1.id,5,'fr');
     assert.deepEqual(ids(complete),[fresh.id,...ids(fewer)],'a new suitable problem fills the vacant archive slot');
     assert.equal(complete.batchId,short.batchId);
+    // Historical dates keep the fixture independent of real daily selections.
+    const flashback=()=>loadDailyProblemFlashback(reader.id,'1900-01-05','fr');
+    await db.dailyProblemSchedule.createMany({data:[
+      {dateKey:'1900-01-01',problemId:started.id},
+      {dateKey:'1900-01-02',problemId:solved.id},
+      {dateKey:'1900-01-03',problemId:translation.id},
+      {dateKey:'1900-01-05',problemId:fresh.id}
+    ]});
+    await db.problem.updateMany({where:{id:{in:[started.id,solved.id]}},data:{listed:true}});
+    assert.equal((await flashback()).problem.slug,archive.slug,'prefer an untouched problem in the correct language');
+    await db.problemFavorite.create({data:{userId:reader.id,problemId:translation.id}});
+    assert.equal((await flashback()).problem.slug,started.slug,'skip likes in any language, past solves and today');
+    await db.problemRecommendationExposure.create({data:{userId:reader.id,problemId:started.id,translationGroupId:started.translationGroupId,dismissedAt:new Date()}});
+    assert.equal(await flashback(),null);
+    assert.equal(await loadDailyProblemFlashback(author.id,'1900-01-05','fr'),null);
   } finally {
     await db.problem.deleteMany({where:{slug:{startsWith:prefix}}});
     await db.user.deleteMany({where:{id:{in:users.map(x=>x.id)}}});
-    await db.$disconnect();delete globalThis.__recommendationTestDb;
+    await db.$disconnect();delete globalThis.__recommendationTestDb;delete globalThis.recommendationCounts;
   }
 });

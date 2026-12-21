@@ -66,6 +66,7 @@ import {
 import { canEditExploration } from "@/lib/explorations";
 import {
   createNotification,
+  insertNotification,
   notifyAdminsOfProblemDeletion,
   notifyAdminsOfProblemEditProposal,
   notifyConceptAuthor,
@@ -1484,17 +1485,17 @@ export async function updateProblemAction(
 
       const bodyHtml = await renderMarkdownContent(resolvedSnapshot.bodyMarkdown);
       const difficultyChanged = changedSnapshotFields.includes("difficulty");
-      const reviewedByUpdate: { reviewedById?: number | null } =
+      const reviewUpdate =
         resolvedSnapshot.qualityStatus !== QualityStatus.REVIEWED
-          ? { reviewedById: null }
+          ? { reviewedById: null, reviewedAt: null }
           : current.qualityStatus !== QualityStatus.REVIEWED
-            ? { reviewedById: user.id }
+            ? { reviewedById: user.id, reviewedAt: new Date() }
             : {};
       const slug = await renamedContentSlug(tx, "problem", current, resolvedSnapshot.title, approvedProposal?.proposerId ?? user.id);
       const updateResult = await tx.problem.updateMany({
         where: { id: problemId, version: current.version },
         data: {
-          ...reviewedByUpdate,
+          ...reviewUpdate,
           slug,
           title: resolvedSnapshot.title,
           language: resolvedSnapshot.language,
@@ -2065,7 +2066,7 @@ export async function deleteProblemAction(problemId: number) {
 export async function markProblemReviewedAction(problemId: number, problemSlug: string) {
   const user = await requireVerifiedUser();
   await assertRateLimit(`problem:review:${user.id}`, 30, 60_000);
-  await prisma.$transaction(async (tx) => {
+  const notification = await prisma.$transaction(async (tx) => {
     const problem = await problemSnapshotSource(tx, problemId);
     if (!canReviewProblem(user, problem)) {
       throw new Error("You cannot review this problem.");
@@ -2075,6 +2076,8 @@ export async function markProblemReviewedAction(problemId: number, problemSlug: 
     if (!canReviewProblem(user, current)) {
       throw new Error("You cannot review this problem.");
     }
+    // A concurrent reviewer may have already validated this version while we waited.
+    if (current.qualityStatus === QualityStatus.REVIEWED && !current.needsReviewAfterEdit) return null;
     await ensureProblemSnapshotRevision(tx, current);
     const reviewed = await tx.problem.update({
       where: { id: problemId },
@@ -2082,6 +2085,8 @@ export async function markProblemReviewedAction(problemId: number, problemSlug: 
         qualityStatus: QualityStatus.REVIEWED,
         needsReviewAfterEdit: false,
         reviewedById: user.id,
+        // Confirming an edit does not move a reviewed problem up the list.
+        ...(current.qualityStatus !== QualityStatus.REVIEWED ? { reviewedAt: new Date() } : {}),
         version: { increment: 1 }
       }
     });
@@ -2097,8 +2102,17 @@ export async function markProblemReviewedAction(problemId: number, problemSlug: 
         editSummary: "Problem reviewed"
       }
     });
+    return insertNotification(tx, {
+      userId: reviewed.authorId,
+      actorId: user.id,
+      type: NotificationType.PROBLEM_REVIEWED,
+      title: "Your problem has been reviewed",
+      body: reviewed.title,
+      href: contentLanguageViewHref("/problems", reviewed.slug, reviewed.language)
+    });
   });
 
+  if (notification) revalidatePath("/", "layout");
   revalidatePath("/problems");
   revalidatePath(`/problems/${problemSlug}`);
   revalidatePath(`/problems/${problemSlug}/edit`);
@@ -2137,6 +2151,7 @@ export async function downgradeProblemQualityStatusAction(
         qualityStatus: nextStatus,
         needsReviewAfterEdit: false,
         reviewedById: null,
+        reviewedAt: null,
         version: { increment: 1 }
       }
     });

@@ -1,10 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {composeProblemRecommendations, buildRecommendationProfile, changeRecommendationDifficulty, recommendationDifficultyAdjustment} from '../lib/recommendations.ts';
-import {isArchiveRecommendation, pausedRecommendationGroups} from '../lib/recommendation-rotation.ts';
+import {composeProblemRecommendations, buildRecommendationProfile, changeRecommendationDifficulty, recommendationDifficultyAdjustment, scoreProblemRecommendation} from '../lib/recommendations.ts';
+import {isArchiveRecommendation, pausedRecommendationGroups, recommendationBatchExpiry, activeRecommendationBatchFilter} from '../lib/recommendation-rotation.ts';
 const now=new Date('2026-12-09T12:00:00Z');
 const domains={ALGEBRA:{affinity:0.8,confidence:1,evidence:10,selectedByUser:true}};
 const candidate=(id,difficulty=40,domain='ALGEBRA',extra={})=>({problem:{id,difficulty,domains:[domain]},score:80-id,confidence:0.8,...extra});
+
+function score(extra) {
+  const profile = buildRecommendationProfile({ mathLevel: 'UNDERGRAD', mathematicalDomains: ['ALGEBRA'], attempts: [], favorites: [] }, now);
+  return scoreProblemRecommendation(profile, {
+    id: 1, translationGroupId: 'g', difficulty: 38, isConjecture: false, domains: ['ALGEBRA'],
+    qualityStatus: 'REVIEWED', isExercise: false, createdAt: new Date('2026-06-01T12:00:00Z'), ...extra
+  }, { mathLevel: 'UNDERGRAD', now }).score;
+}
+
+test('problems the reader already liked or opened lose weight', () => {
+  assert.ok(score({ favorite: true }) < score({}) - 15);
+  assert.equal(score({ exposureCount: 0, lastOpenedAt: now }), score({}));
+  assert.ok(score({ exposureCount: 1, lastOpenedAt: now }) < score({}));
+  assert.ok(score({ exposureCount: 1, lastOpenedAt: new Date('2026-01-01') }) < score({}));
+});
+
+test('old reviewed problems liked at least once but rarely seen gain weight', () => {
+  const hidden = score({ communityLikeCount: 1, communityViewCount: 0 });
+  const popular = score({ communityLikeCount: 1, communityViewCount: 30 });
+  const unliked = score({ communityLikeCount: 0, communityViewCount: 0 });
+  assert.ok(hidden > popular + 10);
+  assert.ok(hidden > unliked + 15);
+  assert.equal(score({ createdAt: now, communityLikeCount: 3 }), score({ createdAt: now }));
+  assert.ok(score({ communityLikeCount: 0, communityViewCount: 40 }) < unliked);
+  assert.equal(score({ qualityStatus: 'NEEDS_WORK', communityLikeCount: 1 }), score({ qualityStatus: 'NEEDS_WORK' }));
+});
 
 test('five ordered positions reserve a reviewed archive and another domain without pinning their difficulty',()=>{
   const rows=[candidate(1),candidate(2,42),candidate(3,22),candidate(4,39,'TOPOLOGY'),candidate(5,41,'ALGEBRA',{archiveEligible:true}),candidate(6,40,'ALGEBRA',{attemptStatus:'STARTED',score:200})];
@@ -63,10 +89,10 @@ test('one click shifts the batch by twelve and retains two, preferences are boun
   }
 });
 
-test('archive requires age, review, two people and a reasonable difficulty',()=>{
-  const row={createdAt:new Date('2026-08-01'),qualityStatus:'REVIEWED',likeCount:2,difficulty:40};
+test('archive requires age, review, at least one like and a reasonable difficulty',()=>{
+  const row={createdAt:new Date('2026-08-01'),qualityStatus:'REVIEWED',likeCount:1,difficulty:40};
   assert.equal(isArchiveRecommendation(row,40,now),true);
-  for(const change of [{createdAt:new Date('2026-12-01')},{qualityStatus:'UNREVIEWED'},{likeCount:1},{difficulty:70},{difficulty:null}])assert.equal(isArchiveRecommendation({...row,...change},40,now),false);
+  for(const change of [{createdAt:new Date('2026-12-01')},{qualityStatus:'UNREVIEWED'},{likeCount:0},{difficulty:70},{difficulty:null}])assert.equal(isArchiveRecommendation({...row,...change},40,now),false);
 });
 test('rotation is repeatable within a batch and avoids the preceding candidates when alternatives exist',()=>{
   const rows=Array.from({length:20},(_,i)=>candidate(i+1,40));
@@ -90,4 +116,14 @@ test('display-only days do not alter difficulty or delay recovery after inactivi
   const displays=Array.from({length:8},(_,i)=>({dateKey:`2026-12-0${i+1}`,eventType:'SHOWN'}));
   assert.deepEqual(recommendationDifficultyAdjustment(40,displays,'2026-12-09'),recommendationDifficultyAdjustment(40,[],'2026-12-09'));
   assert.deepEqual(recommendationDifficultyAdjustment(40,[...opened,...displays],'2026-12-09'),recommendationDifficultyAdjustment(40,opened,'2026-12-09'));
+});
+
+test('a selection lasts six elapsed hours, including across midnight and daylight saving changes',()=>{
+  for (const date of ['2026-12-21T11:59:59Z','2026-12-21T22:30:00Z','2026-03-29T00:45:00Z','2026-10-25T00:45:00Z']) {
+    const created = new Date(date);
+    const end = created.getTime() + 6 * 3600000;
+    assert.equal(recommendationBatchExpiry(created), end);
+    assert.ok(created > activeRecommendationBatchFilter(new Date(end - 1)).createdAt.gt);
+    assert.equal(created > activeRecommendationBatchFilter(new Date(end)).createdAt.gt, false);
+  }
 });

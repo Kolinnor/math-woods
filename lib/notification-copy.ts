@@ -300,6 +300,16 @@ function localizeFrenchNotification(notification: LocalizableNotification): Loca
         body: problemTitle ? `${actor} a résolu « ${problemTitle} ».` : `${actor} a résolu votre problème.`
       };
     }
+    case NotificationType.PROBLEM_REVIEWED:
+      return {
+        title: "Votre problème a été relu",
+        body: `${actorName(notification) ?? "Un membre"} a relu « ${notification.body} ».`
+      };
+    case NotificationType.CONCEPT_REVIEWED:
+      return {
+        title: "Votre concept a été relu",
+        body: `${actorName(notification) ?? "Un membre"} a relu votre concept « ${notification.body} ».`
+      };
     case NotificationType.PROBLEM_EDITED:
       return localizedProblemEdit(notification);
     case NotificationType.PROBLEM_EDIT_PROPOSED: {
@@ -687,6 +697,13 @@ export function localizeNotification(
   }
   if (notification.type === NotificationType.PROBLEM_LIKED) {
     return problemLikeNotificationCopy(Number(notification.title), notification.body, actorName(notification), locale);
+  }
+  if (locale === "en" && (notification.type === NotificationType.PROBLEM_REVIEWED || notification.type === NotificationType.CONCEPT_REVIEWED)) {
+    const prefix = notification.type === NotificationType.CONCEPT_REVIEWED ? "your concept " : "";
+    return {
+      title: notification.title,
+      body: `${actorName(notification) ?? "Someone"} reviewed ${prefix}“${notification.body}”.`
+    };
   }
   if (notification.type === NotificationType.FORUM_TOPIC_CREATED) {
     return { title: locale === "fr" ? "Nouveau sujet sur le forum" : "New forum topic", body: notification.body };

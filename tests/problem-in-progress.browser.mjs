@@ -47,6 +47,7 @@ try {
     slug: `${prefix}-activity-${index}`, isExercise: index === 0,
     qualityStatus: index === 1 ? 'UNREVIEWED' : 'REVIEWED',
     createdAt: new Date(now - (25 - index) * 86400000),
+    reviewedAt: index === 1 ? null : new Date(now - (index === 3 ? 0 : 1) * 86400000),
     ...(index === 1 ? { domain: 'TOPOLOGY', domains: { create: { domain: 'TOPOLOGY', mscCode: 'TOPOLOGY', spoiler: true } } } : {})
   }));
   const translation = await createProblem('translation', {
@@ -154,6 +155,8 @@ try {
       await expect(rows).toHaveCount(1);
       await expect(rows.first()).toContainText(entries[0].title);
       await openPage(page, `${base}/problems?author=${encodeURIComponent(author.username)}`);
+      await expect(page.locator('.problems-ledger-sort select')).toHaveValue('reviewed');
+      await expect(rows.first()).toContainText(entries[3].title);
       await expect(page.locator('input[name="contentType"][value="exercise"]')).not.toBeChecked();
       await expect(rows.locator(`a[href="/problems/${entries[1].slug}"], a[href^="/problems/${entries[1].slug}?"]`)).toHaveCount(0); // normal quality default stays intact
       await openPage(page, `${base}/problems?progress=inProgress`);
@@ -177,6 +180,7 @@ try {
       await expect(empty.locator('.empty-state')).toContainText("Vous n'avez pas encore");
       const guest = await browser.newPage({ ignoreHTTPSErrors: true });
       await guest.goto(`${base}/problems?progress=inProgress`);
+      await expect(guest.locator('.problems-ledger-sort select')).toHaveValue('reviewed');
       await expect(guest.locator('select[name="progress"]')).toHaveCount(0);
       await expect(guest.locator('.problems-hero h1')).not.toHaveText('Ma liste de problèmes en cours');
       await guest.close();

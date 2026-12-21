@@ -976,8 +976,8 @@ export default async function ProblemPage({
         redirectingLabel={t.guestContentGate.redirecting}
         signedIn={Boolean(user)}
       />
-      {user && queryParams.recommended === "1" && !tourMode && !isOwnProblem && attempt?.status !== "SOLVED" && (
-        <ProblemRecommendationExposure problemId={problem.id} />
+      {user && !tourMode && !isOwnProblem && attempt?.status !== "SOLVED" && problem.listed && problem.status === "PUBLISHED" && (
+        <ProblemRecommendationExposure problemId={problem.id} recommended={queryParams.recommended === "1"} />
       )}
       <section className="problem-hero">
         <img src="/art/hero-rye.jpg" alt="Ivan Shishkin, Rye (1878)" />
