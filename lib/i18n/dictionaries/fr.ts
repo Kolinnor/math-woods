@@ -1014,6 +1014,7 @@ export const fr = {
       { value: "90-100", label: "Niveau recherche (90-100)", min: 90, max: 100 }
     ],
     sortOptions: [
+      { value: "reviewed", label: "Par date de relecture" },
       { value: "newest", label: "Plus récents" },
       { value: "oldest", label: "Les plus anciens" },
       { value: "solved", label: "Les plus résolus" },

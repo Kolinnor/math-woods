@@ -61,6 +61,31 @@ export async function createNotification(input: NotificationInput) {
   return notification;
 }
 
+export async function notifyContentReviewed({
+  kind,
+  authorId,
+  reviewer,
+  contentTitle,
+  href
+}: {
+  kind: "problem" | "concept";
+  authorId: number | null;
+  reviewer: { id: number; name: string };
+  contentTitle: string;
+  href: string;
+}) {
+  if (!authorId) return null;
+  // The stored English title is the marker used to localize the notification.
+  return createNotification({
+    userId: authorId,
+    actorId: reviewer.id,
+    type: NotificationType.CONTENT_REVIEWED,
+    title: kind === "problem" ? "Your problem was reviewed" : "Your concept was reviewed",
+    body: `${reviewer.name} reviewed your ${kind} "${contentTitle}".`,
+    href
+  });
+}
+
 export async function notifyProblemAuthor({
   problemId,
   actorId,

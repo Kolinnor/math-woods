@@ -43,6 +43,7 @@ import {
   createNotification,
   notifyAdminsOfConceptEditProposal,
   notifyConceptAuthor,
+  notifyContentReviewed,
   notifyOwnerOfSiteActivity
 } from "@/lib/notifications";
 import { parseAliases, parseReferences, syncConceptAliases, syncConceptReferences } from "@/lib/concept-metadata";
@@ -941,7 +942,7 @@ export async function markConceptReviewedAction(conceptId: number) {
   const user = await requireVerifiedUser();
   await assertRateLimit(`concept:review:${user.id}`, 30, 60_000);
 
-  const concept = await prisma.$transaction(async (tx) => {
+  const { concept, reviewed } = await prisma.$transaction(async (tx) => {
     await lockConceptFamilyForMutation(tx, conceptId);
     const current = await tx.concept.findUnique({
       where: { id: conceptId },
@@ -962,7 +963,7 @@ export async function markConceptReviewedAction(conceptId: number) {
       (current.status === ConceptStatus.REVIEWED || current.status === ConceptStatus.EXCELLENT) &&
       !current.needsReviewAfterEdit
     ) {
-      return current;
+      return { concept: current, reviewed: false };
     }
     if (!conceptStatusAllowsReview(current.status)) {
       throw new ContentValidationError("concept-not-usable");
@@ -995,8 +996,18 @@ export async function markConceptReviewedAction(conceptId: number) {
     });
     await completeDailyConceptReviewForUser(tx, user.id, current.id);
 
-    return updated;
+    return { concept: updated, reviewed: true };
   });
+
+  if (reviewed) {
+    await notifyContentReviewed({
+      kind: "concept",
+      authorId: concept.createdById,
+      reviewer: { id: user.id, name: displayNameForUser(user) },
+      contentTitle: concept.title,
+      href: contentLanguageViewHref("/concepts", concept.slug, concept.language)
+    });
+  }
 
   revalidatePath("/concepts");
   revalidatePath(`/concepts/${concept.slug}`);

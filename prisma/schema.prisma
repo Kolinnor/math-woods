@@ -387,6 +387,7 @@ enum NotificationType {
   LIBRARY_ENTRY_SUBMITTED
   LIBRARY_ENTRY_PUBLISHED
   LIBRARY_ENTRY_CHANGES_REQUESTED
+  CONTENT_REVIEWED
 }
 
 enum TrustedUserRecommendationStatus {
@@ -932,6 +933,7 @@ model Problem {
   qualityStatus            QualityStatus                   @default(UNREVIEWED)
   needsReviewAfterEdit     Boolean                         @default(false)
   reviewedById             Int?
+  reviewedAt               DateTime?
   verificationMode         ProblemVerificationMode         @default(NONE)
   verificationPrompt       String?
   verificationAnswer       String?
@@ -976,6 +978,7 @@ model Problem {
 
   @@unique([translationGroupId, language])
   @@index([status, createdAt])
+  @@index([status, reviewedAt])
   @@index([isExercise, status, createdAt])
   @@index([language, status, createdAt])
   @@index([translationGroupId])

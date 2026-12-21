@@ -69,6 +69,7 @@ import {
   notifyAdminsOfProblemDeletion,
   notifyAdminsOfProblemEditProposal,
   notifyConceptAuthor,
+  notifyContentReviewed,
   notifyOwnerOfSiteActivity,
   notifyProblemAuthor,
   notifyProblemEditSubscribers
@@ -1484,11 +1485,11 @@ export async function updateProblemAction(
 
       const bodyHtml = await renderMarkdownContent(resolvedSnapshot.bodyMarkdown);
       const difficultyChanged = changedSnapshotFields.includes("difficulty");
-      const reviewedByUpdate: { reviewedById?: number | null } =
+      const reviewedByUpdate: { reviewedById?: number | null; reviewedAt?: Date | null } =
         resolvedSnapshot.qualityStatus !== QualityStatus.REVIEWED
-          ? { reviewedById: null }
+          ? { reviewedById: null, reviewedAt: null }
           : current.qualityStatus !== QualityStatus.REVIEWED
-            ? { reviewedById: user.id }
+            ? { reviewedById: user.id, reviewedAt: new Date() }
             : {};
       const slug = await renamedContentSlug(tx, "problem", current, resolvedSnapshot.title, approvedProposal?.proposerId ?? user.id);
       const updateResult = await tx.problem.updateMany({
@@ -2065,7 +2066,7 @@ export async function deleteProblemAction(problemId: number) {
 export async function markProblemReviewedAction(problemId: number, problemSlug: string) {
   const user = await requireVerifiedUser();
   await assertRateLimit(`problem:review:${user.id}`, 30, 60_000);
-  await prisma.$transaction(async (tx) => {
+  const reviewedProblem = await prisma.$transaction(async (tx) => {
     const problem = await problemSnapshotSource(tx, problemId);
     if (!canReviewProblem(user, problem)) {
       throw new Error("You cannot review this problem.");
@@ -2082,6 +2083,9 @@ export async function markProblemReviewedAction(problemId: number, problemSlug: 
         qualityStatus: QualityStatus.REVIEWED,
         needsReviewAfterEdit: false,
         reviewedById: user.id,
+        // Only a first review (or a review after a downgrade) moves the problem
+        // to the top of the "by review date" order; re-reviews after edits do not.
+        ...(current.qualityStatus !== QualityStatus.REVIEWED ? { reviewedAt: new Date() } : {}),
         version: { increment: 1 }
       }
     });
@@ -2097,7 +2101,19 @@ export async function markProblemReviewedAction(problemId: number, problemSlug: 
         editSummary: "Problem reviewed"
       }
     });
+    const wasPendingReview = current.qualityStatus !== QualityStatus.REVIEWED || current.needsReviewAfterEdit;
+    return { reviewed, wasPendingReview };
   });
+
+  if (reviewedProblem.wasPendingReview) {
+    await notifyContentReviewed({
+      kind: "problem",
+      authorId: reviewedProblem.reviewed.authorId,
+      reviewer: { id: user.id, name: displayNameForUser(user) },
+      contentTitle: reviewedProblem.reviewed.title,
+      href: `/problems/${reviewedProblem.reviewed.slug}`
+    });
+  }
 
   revalidatePath("/problems");
   revalidatePath(`/problems/${problemSlug}`);
@@ -2137,6 +2153,7 @@ export async function downgradeProblemQualityStatusAction(
         qualityStatus: nextStatus,
         needsReviewAfterEdit: false,
         reviewedById: null,
+        reviewedAt: null,
         version: { increment: 1 }
       }
     });

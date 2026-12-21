@@ -664,6 +664,17 @@ function localizeFrenchNotification(notification: LocalizableNotification): Loca
           : notification.body
       };
     }
+    case NotificationType.CONTENT_REVIEWED: {
+      const actor = notificationActor(notification, " reviewed your ");
+      const isConcept = notification.title === "Your concept was reviewed";
+      const noun = isConcept ? "concept" : "problème";
+      return {
+        title: isConcept ? "Votre concept a été relu" : "Votre problème a été relu",
+        body: problemTitle
+          ? `${actor} a relu votre ${noun} « ${problemTitle} ».`
+          : `${actor} a relu votre ${noun}.`
+      };
+    }
     case NotificationType.ANNOUNCEMENT_COMMENTED: {
       const actor = notificationActor(notification, " commented on ");
       return {

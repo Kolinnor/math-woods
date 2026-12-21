@@ -20,6 +20,7 @@ const configurableNotificationTypes = [
   NotificationType.PROBLEM_ATTEMPTED,
   NotificationType.PROBLEM_SOLVED,
   NotificationType.PROBLEM_EDITED,
+  NotificationType.CONTENT_REVIEWED,
   NotificationType.PROOF_ADDED,
   NotificationType.SOLUTION_EDITED,
   NotificationType.LIBRARY_ENTRY_EDITED,

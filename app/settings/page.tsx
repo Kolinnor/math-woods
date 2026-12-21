@@ -106,6 +106,11 @@ const notificationOptions = [
     description: "When another user edits a problem you created."
   },
   {
+    type: NotificationType.CONTENT_REVIEWED,
+    title: "Your problems and concepts were reviewed",
+    description: "When a reviewer marks one of your problems or concepts as reviewed, with the reviewer's name."
+  },
+  {
     type: NotificationType.PROOF_ADDED,
     title: "Someone added a solution",
     description: "When another user adds a solution to one of your problems."
