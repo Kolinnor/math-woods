@@ -66,7 +66,7 @@ export async function ArticleEditor({ slug, query }: { slug?: string; query: Rec
       </div>
       <ProblemDomainPicker domains={translatedDomainOptions(PROBLEM_DOMAINS, t.home.domainLabels)}
         initialValues={text.domainCodes} inputName="domains" label={t.problems.domainPicker.domains}
-        labels={t.problems.domainPicker} locale={locale} maxDomains={3} showSubdomains allowEmpty helpText={null} showSpoilerToggle={false} />
+        labels={t.problems.domainPicker} locale={locale} maxDomains={3} showSubdomains allowEmpty helpText={null} showSpoilerToggle={false} confirmOther={false} />
       <details open={Boolean(text.prerequisites)}><summary>{fr ? "Prérequis" : "Prerequisites"}</summary>
         <textarea name="prerequisites" aria-label={fr ? "Prérequis" : "Prerequisites"} defaultValue={text.prerequisites} maxLength={CONTENT_LIMITS.longNote} rows={3} />
       </details>

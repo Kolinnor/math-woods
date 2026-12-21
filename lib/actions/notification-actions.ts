@@ -10,6 +10,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { EXPLORATIONS_ENABLED } from "@/lib/feature-flags";
+import { ALL_DAY_NOTIFICATION_TYPES } from "@/lib/notification-policy";
 import { assertRateLimit } from "@/lib/rate-limit";
 import { canAccessForum } from "@/lib/forum-policy";
 
@@ -49,6 +50,8 @@ const configurableNotificationTypes = [
   NotificationType.PROBLEM_OF_THE_DAY,
   ...(EXPLORATIONS_ENABLED ? [NotificationType.EXPLORATION_PUBLISHED] : []),
   NotificationType.DAILY_CONCEPT_REVIEW,
+  NotificationType.OTHER_DOMAIN_REMINDER,
+  NotificationType.DAILY_CONTENT_TASK,
   NotificationType.CONTEST_UPDATE
 ] as const;
 
@@ -60,7 +63,8 @@ export async function markNotificationReadAction(notificationId: number) {
     where: {
       id: notificationId,
       userId: user.id,
-      readAt: null
+      readAt: null,
+      type: { notIn: ALL_DAY_NOTIFICATION_TYPES }
     },
     data: { readAt: new Date() }
   });
@@ -75,7 +79,7 @@ export async function clearNotificationsAction() {
   await prisma.notification.deleteMany({
     where: {
       userId: user.id,
-      type: { not: NotificationType.CHAT_MESSAGE },
+      type: { notIn: [NotificationType.CHAT_MESSAGE, ...ALL_DAY_NOTIFICATION_TYPES] },
       NOT: [
         { trustedUserReview: { is: { status: TrustedUserRecommendationStatus.PENDING } } },
         { siteImprovementReview: { is: { status: SiteImprovementCompletionReviewStatus.PENDING } } }
@@ -99,7 +103,7 @@ export async function clearNotificationMenuAction() {
       userId: user.id,
       readAt: null,
       dismissedFromMenuAt: null,
-      type: { notIn: hiddenTypes }
+      type: { notIn: [...hiddenTypes, ...ALL_DAY_NOTIFICATION_TYPES] }
     },
     data: { dismissedFromMenuAt: new Date() }
   });

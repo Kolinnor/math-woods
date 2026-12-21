@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { sendContributionRequestReminders } from "@/lib/contribution-request-reminders";
 import { sendDailyConceptReviews } from "@/lib/daily-concept-reviews";
+import { sendDailyContentReminders } from "@/lib/other-domain-reminders";
 import { assertRateLimit } from "@/lib/rate-limit";
 import { clientAddressFromHeaders, secretsMatch } from "@/lib/request-security";
 import { scanTrustedUserCandidates } from "@/lib/trusted-user-recommendations";
@@ -27,12 +28,13 @@ export async function GET(request: Request) {
     return NextResponse.json({ ok: false }, { status: 401 });
   }
 
-  const [contributionRequests, dailyConceptReviews, trustedUserCandidates] = await Promise.all([
+  const [contributionRequests, dailyConceptReviews, trustedUserCandidates, contentReminders] = await Promise.all([
     sendContributionRequestReminders(),
     sendDailyConceptReviews(),
-    scanTrustedUserCandidates()
+    scanTrustedUserCandidates(),
+    sendDailyContentReminders()
   ]);
-  return NextResponse.json({ ok: true, contributionRequests, dailyConceptReviews, trustedUserCandidates });
+  return NextResponse.json({ ok: true, contributionRequests, dailyConceptReviews, trustedUserCandidates, contentReminders });
 }
 
 export async function POST(request: Request) {

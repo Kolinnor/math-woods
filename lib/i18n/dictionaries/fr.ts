@@ -966,7 +966,9 @@ export const fr = {
       subdomains: "Sous-domaines de {domain}",
       hiddenUntilSolved: "{domain} masqué jusqu'à la résolution",
       chooseUpTo: "Choisissez jusqu'à {count} domaines.",
-      chooseOne: "Choisissez un domaine Math Woods."
+      chooseOne: "Choisissez un domaine Math Woods.",
+      otherConfirm:
+        "Êtes-vous sûr que « Autre » est le bon domaine ? Aucun problème ne devrait appartenir à ce domaine.\n\nSi vous ne savez pas quel domaine choisir, vous pouvez garder « Autre » : les utilisateurs de confiance s’en occuperont à votre place."
     },
     advancedFilters: {
       title: "Filtres avancés",
@@ -1310,6 +1312,9 @@ export const fr = {
     problems: "Problèmes",
     translations: "Traductions",
     openRandom: "Ouvrir une page au hasard",
+    viewList: "Voir la liste",
+    listBack: "Toutes les tâches",
+    listEmpty: "Plus rien à faire ici. Merci !",
     complete: "Terminé",
     examplesNote: "La présence d'exemples est détectée grâce aux titres Markdown Example, Examples, Exemple ou Exemples.",
     tasks: {
@@ -1319,8 +1324,10 @@ export const fr = {
       conceptsWithoutExamples: { title: "Concepts sans exemples", description: "Ajoutez une section avec un exemple ou un contre-exemple concret." },
       conceptsWithoutExercises: { title: "Concepts sans exercices", description: "Associez un exercice permettant de pratiquer le concept." },
       conceptsWithoutReferences: { title: "Concepts sans références", description: "Ajoutez une source fiable pour la définition ou le résultat." },
+      conceptsOtherDomain: { title: "Concepts classés « Autre »", description: "Choisissez un ou plusieurs vrais domaines pour un concept resté dans « Autre »." },
       unreviewedProblems: { title: "Problèmes non relus", description: "Lisez attentivement l'énoncé et marquez-le comme relu lorsqu'il est prêt." },
       needsWorkProblems: { title: "Problèmes à retravailler", description: "Clarifiez ou corrigez un problème qui a été signalé." },
+      problemsOtherDomain: { title: "Problèmes classés « Autre »", description: "Choisissez un ou plusieurs vrais domaines pour un problème resté dans « Autre »." },
       exercisesWithoutConcepts: { title: "Exercices sans concept", description: "Rattachez chaque exercice à au moins un concept afin qu'il apparaisse au bon endroit.", help: "Chaque traduction est vérifiée séparément. Un exercice peut donc être signalé ici alors qu'une autre version est déjà rattachée à un concept. À l'ouverture, le site affiche la version dans votre langue si elle existe : vérifiez les autres traductions avant d'ajouter un rattachement." },
       problemsMissingFr: { title: "Problèmes sans version « Français »", description: "Traduisez un problème qui n'a pas encore de version « Français »." },
       problemsMissingEn: { title: "Problèmes sans version « English »", description: "Traduisez un problème qui n'a pas encore de version « English »." },

@@ -24,6 +24,8 @@ type ProblemDomainPickerProps = {
   helpText?: string | null;
   /** When true, the picker may start and stay empty instead of preselecting the first domain. */
   allowEmpty?: boolean;
+  /** Ask for confirmation before adding the catch-all "Other" domain. */
+  confirmOther?: boolean;
 };
 
 function isProblemDomainOption(domain: DomainOption): domain is ProblemDomainOption {
@@ -54,7 +56,8 @@ export function ProblemDomainPicker({
   showPrimaryDomain = false,
   showSpoilerToggle = true,
   helpText,
-  allowEmpty = false
+  allowEmpty = false,
+  confirmOther = true
 }: ProblemDomainPickerProps) {
   const pickerRef = useRef<HTMLDivElement | null>(null);
   const subdomainMenuRef = useRef<HTMLDivElement | null>(null);
@@ -123,6 +126,8 @@ export function ProblemDomainPicker({
   }
 
   function selectDomain(value: string) {
+    // "Other" is a last resort: nothing should stay there, so its choice is confirmed.
+    if (confirmOther && value === "other" && !values.includes(value) && !window.confirm(labels.otherConfirm)) return;
     setValues((current) => {
       let next: string[];
       if (maxDomains === 1) {

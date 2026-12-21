@@ -2768,7 +2768,7 @@ const araucariaProfileSlugMigrationSource = readFileSync(
 );
 const languageSelectorSource = readFileSync(join("components", "LanguageSelector.tsx"), "utf-8");
 const contributionTasksSource = readFileSync(join("app", "contributing", "tasks", "page.tsx"), "utf-8");
-const contributionTaskRandomSource = readFileSync(join("app", "contributing", "tasks", "random", "route.ts"), "utf-8");
+const contributionTaskRandomSource = readFileSync(join("lib", "contribution-task-items.ts"), "utf-8");
 const siteImprovementsBoardSource = readFileSync(join("app", "contributing", "tasks", "site-improvements", "page.tsx"), "utf-8");
 const siteImprovementDetailSource = readFileSync(join("app", "contributing", "tasks", "site-improvements", "[id]", "page.tsx"), "utf-8");
 const siteImprovementActionsSource = readFileSync(join("lib", "actions", "site-improvement-actions.ts"), "utf-8");

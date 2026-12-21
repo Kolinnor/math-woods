@@ -961,7 +961,9 @@ export const en = {
       subdomains: "{domain} subdomains",
       hiddenUntilSolved: "{domain} hidden until solved",
       chooseUpTo: "Choose up to {count} domains.",
-      chooseOne: "Choose one Math Woods domain."
+      chooseOne: "Choose one Math Woods domain.",
+      otherConfirm:
+        "Are you sure “Other” is the right domain? No problem should belong to this domain.\n\nIf you do not know which domain to choose, you can keep “Other”: trusted users will take care of it for you."
     },
     advancedFilters: {
       title: "Advanced filters",
@@ -1305,6 +1307,9 @@ export const en = {
     problems: "Problems",
     translations: "Translations",
     openRandom: "Open a random page",
+    viewList: "View the list",
+    listBack: "All tasks",
+    listEmpty: "Nothing left to do here. Thank you!",
     complete: "Complete",
     examplesNote: "Example coverage is detected from Markdown headings named Example, Examples, Exemple, or Exemples.",
     tasks: {
@@ -1314,8 +1319,10 @@ export const en = {
       conceptsWithoutExamples: { title: "Concepts without examples", description: "Add a concrete example or counterexample section." },
       conceptsWithoutExercises: { title: "Concepts without exercises", description: "Attach an exercise that lets readers practise the concept." },
       conceptsWithoutReferences: { title: "Concepts without references", description: "Add a reliable source for the definition or result." },
+      conceptsOtherDomain: { title: "Concepts classified as “Other”", description: "Choose one or more real domains for a concept left in “Other”." },
       unreviewedProblems: { title: "Unreviewed problems", description: "Read the statement carefully and mark it as reviewed when it is ready." },
       needsWorkProblems: { title: "Problems needing work", description: "Clarify or correct a problem that has been flagged." },
+      problemsOtherDomain: { title: "Problems classified as “Other”", description: "Choose one or more real domains for a problem left in “Other”." },
       exercisesWithoutConcepts: { title: "Exercises without a concept", description: "Link each exercise to at least one concept so that it appears in the right place.", help: "Each translation is checked separately. An exercise may appear here even though another version is already linked to a concept. When you open it, the site displays the version in your language if available: check the other translations before adding a link." },
       problemsMissingFr: { title: "Problems without a Français version", description: "Translate a problem that has no Français version yet." },
       problemsMissingEn: { title: "Problems without an English version", description: "Translate a problem that has no English version yet." },

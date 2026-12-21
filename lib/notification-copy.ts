@@ -3,6 +3,7 @@ import { problemLikeNotificationCopy } from "./problem-like-notification-copy.ts
 import { NotificationType } from "@prisma/client";
 import { forumNotificationCopy } from "./forum-policy.ts";
 import { siteImprovementReminderCopy } from "./site-improvement-reminder-copy.ts";
+import { localizeDailyContentTask } from "./daily-content-task-copy.ts";
 import { localizeAchievementNotification } from "./achievement-copy.ts";
 import type { InterfaceLocale } from "./i18n/types.ts";
 import {
@@ -610,6 +611,21 @@ function localizeFrenchNotification(notification: LocalizableNotification): Loca
         body: "L’exploration est prête à être lue."
       };
     }
+    case NotificationType.OTHER_DOMAIN_REMINDER: {
+      const problems = Number(notification.body.match(/(\d+) problems?\b/)?.[1] ?? 0);
+      const concepts = Number(notification.body.match(/(\d+) concepts?\b/)?.[1] ?? 0);
+      const total = problems + concepts;
+      const counts = [
+        problems ? `${problems} problème${problems > 1 ? "s" : ""}` : "",
+        concepts ? `${concepts} concept${concepts > 1 ? "s" : ""}` : ""
+      ].filter(Boolean).join(" et ");
+      return {
+        title: `${total} contribution${total > 1 ? "s" : ""} classée${total > 1 ? "s" : ""} « Autre »`,
+        body: `Vous avez ${counts} classé${total > 1 ? "s" : ""} « Autre ». Choisissez-leur un domaine.`
+      };
+    }
+    case NotificationType.DAILY_CONTENT_TASK:
+      return localizeDailyContentTask(notification) ?? { title: "Tâche de contenu du jour", body: "Ouvrez la liste pour aider." };
     case NotificationType.DAILY_CONCEPT_REVIEW:
       return {
         title: "Révision quotidienne d’un concept",

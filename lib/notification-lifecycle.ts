@@ -6,7 +6,7 @@ import {
 } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { RETIRED_LIBRARY_NOTIFICATION_TYPES } from "@/lib/notification-policy";
+import { ALL_DAY_NOTIFICATION_TYPES, RETIRED_LIBRARY_NOTIFICATION_TYPES } from "@/lib/notification-policy";
 
 const READ_NOTIFICATION_RETENTION_DAYS = 14;
 const ANY_NOTIFICATION_RETENTION_DAYS = 120;
@@ -25,7 +25,8 @@ export async function markNotificationRead(userId: number, notificationId: numbe
     where: {
       id: notificationId,
       userId,
-      readAt: null
+      readAt: null,
+      type: { notIn: ALL_DAY_NOTIFICATION_TYPES }
     },
     data: { readAt: new Date() }
   });
@@ -51,7 +52,7 @@ export async function markNotificationsReadForHref(
       userId,
       href,
       readAt: null,
-      ...(typeFilter ? { type: typeFilter } : {})
+      AND: [{ type: { notIn: ALL_DAY_NOTIFICATION_TYPES } }, ...(typeFilter ? [{ type: typeFilter }] : [])]
     },
     data: { readAt: new Date() }
   });

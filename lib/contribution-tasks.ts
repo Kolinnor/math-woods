@@ -5,9 +5,11 @@ export const CONTRIBUTION_TASK_KEYS = [
   "concepts-without-examples",
   "concepts-without-exercises",
   "concepts-without-references",
+  "concepts-other-domain",
   "unreviewed-problems",
   "needs-work-problems",
   "exercises-without-concepts",
+  "problems-other-domain",
   "problems-missing-fr",
   "problems-missing-en",
   "concepts-missing-fr",
@@ -29,6 +31,17 @@ export function parseContributionTaskKey(value: unknown): ContributionTaskKey | 
   const normalized = String(value ?? "").trim();
   return contributionTaskKeySet.has(normalized) ? (normalized as ContributionTaskKey) : null;
 }
+
+/** Key of a task in the dictionaries' contributionTasks.tasks ("stub-concepts" → "stubConcepts"). */
+export function contributionTaskCopyKey(task: ContributionTaskKey) {
+  return task.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase()) as ContributionTaskCopyKey;
+}
+
+export type ContributionTaskCopyKey =
+  | "stubConcepts" | "usableConcepts" | "editedConcepts" | "conceptsWithoutExamples" | "conceptsWithoutExercises"
+  | "conceptsWithoutReferences" | "conceptsOtherDomain" | "unreviewedProblems" | "needsWorkProblems"
+  | "exercisesWithoutConcepts" | "problemsOtherDomain" | "problemsMissingFr" | "problemsMissingEn"
+  | "conceptsMissingFr" | "conceptsMissingEn";
 
 export function parseProblemTranslationTaskKey(value: unknown): ProblemTranslationTaskKey | null {
   const task = parseContributionTaskKey(value);

@@ -238,6 +238,16 @@ const notificationOptions = [
     description: "For trusted users and admins: one older concept to improve, with no new suggestion until it is handled."
   },
   {
+    type: NotificationType.OTHER_DOMAIN_REMINDER,
+    title: "Contributions classified as “Other”",
+    description: "A daily reminder while some of your problems or concepts are classified in the “Other” domain."
+  },
+  {
+    type: NotificationType.DAILY_CONTENT_TASK,
+    title: "Content task of the day",
+    description: "For trusted users and admins: each day, a different content task with the number of pages left and their list."
+  },
+  {
     type: NotificationType.CONTEST_UPDATE,
     title: "Weekly contest updates",
     description: "When a contest begins, approaches its deadline, or announces its results."

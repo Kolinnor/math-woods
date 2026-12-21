@@ -13,6 +13,7 @@ import {
   type ContributionTaskKey
 } from "@/lib/contribution-tasks";
 import { prisma } from "@/lib/db";
+import { otherDomainConceptWhere, otherDomainProblemWhere } from "@/lib/other-domain";
 import { getInterfaceLocale, getTranslations } from "@/lib/i18n/server";
 import { canUseAdminTools, canUseModerationTools } from "@/lib/permissions";
 import { siteImprovementCopy } from "@/lib/site-improvements";
@@ -28,7 +29,7 @@ type Task = {
   total: number;
 };
 
-function TaskCard({ task, buttonLabel, completeLabel }: { task: Task; buttonLabel: string; completeLabel: string }) {
+function TaskCard({ task, buttonLabel, listLabel, completeLabel }: { task: Task; buttonLabel: string; listLabel: string; completeLabel: string }) {
   const completed = Math.max(0, task.total - task.remaining);
   const progress = task.total > 0 ? Math.round((completed / task.total) * 100) : 100;
 
@@ -51,9 +52,14 @@ function TaskCard({ task, buttonLabel, completeLabel }: { task: Task; buttonLabe
       <footer>
         <span>{task.remaining === 0 ? completeLabel : `${progress}%`}</span>
         {task.remaining > 0 && (
-          <a href={`/contributing/tasks/random?task=${task.key}`} className="button secondary">
-            {buttonLabel}
-          </a>
+          <span className="contribution-task-actions">
+            <Link href={`/contributing/tasks/list?task=${task.key}` as Route} className="button secondary">
+              {listLabel}
+            </Link>
+            <a href={`/contributing/tasks/random?task=${task.key}`} className="button secondary">
+              {buttonLabel}
+            </a>
+          </span>
         )}
       </footer>
     </article>
@@ -68,7 +74,7 @@ export default async function ContributionTasksPage() {
   ]);
   const copy = t.contributionTasks;
   const improvementCopy = siteImprovementCopy(interfaceLocale);
-  const [concepts, problems] = await Promise.all([
+  const [concepts, problems, otherDomainConcepts, otherDomainProblems] = await Promise.all([
     prisma.concept.findMany({
       where: { status: { not: ConceptStatus.MISSING } },
       select: {
@@ -91,7 +97,9 @@ export default async function ContributionTasksPage() {
         translationGroupId: true,
         _count: { select: { conceptExerciseLinks: true } }
       }
-    })
+    }),
+    prisma.concept.count({ where: otherDomainConceptWhere() }),
+    prisma.problem.count({ where: otherDomainProblemWhere() })
   ]);
 
   const conceptTotal = concepts.length;
@@ -110,12 +118,14 @@ export default async function ContributionTasksPage() {
     { key: "edited-concepts", title: copy.tasks.editedConcepts.title, description: copy.tasks.editedConcepts.description, remaining: concepts.filter((concept) => concept.needsReviewAfterEdit).length, total: conceptTotal },
     { key: "concepts-without-examples", title: copy.tasks.conceptsWithoutExamples.title, description: copy.tasks.conceptsWithoutExamples.description, remaining: concepts.filter((concept) => !hasExamplesSection(concept.bodyMarkdown)).length, total: conceptTotal },
     { key: "concepts-without-exercises", title: copy.tasks.conceptsWithoutExercises.title, description: copy.tasks.conceptsWithoutExercises.description, remaining: concepts.filter((concept) => concept._count.practiceExercises === 0).length, total: conceptTotal },
-    { key: "concepts-without-references", title: copy.tasks.conceptsWithoutReferences.title, description: copy.tasks.conceptsWithoutReferences.description, remaining: concepts.filter((concept) => concept._count.references === 0).length, total: conceptTotal }
+    { key: "concepts-without-references", title: copy.tasks.conceptsWithoutReferences.title, description: copy.tasks.conceptsWithoutReferences.description, remaining: concepts.filter((concept) => concept._count.references === 0).length, total: conceptTotal },
+    { key: "concepts-other-domain", title: copy.tasks.conceptsOtherDomain.title, description: copy.tasks.conceptsOtherDomain.description, remaining: otherDomainConcepts, total: conceptTotal }
   ];
   const problemTasks: Task[] = [
     { key: "unreviewed-problems", title: copy.tasks.unreviewedProblems.title, description: copy.tasks.unreviewedProblems.description, remaining: problems.filter((problem) => problem.qualityStatus === QualityStatus.UNREVIEWED).length, total: problemTotal },
     { key: "needs-work-problems", title: copy.tasks.needsWorkProblems.title, description: copy.tasks.needsWorkProblems.description, remaining: problems.filter((problem) => problem.qualityStatus === QualityStatus.NEEDS_WORK).length, total: problemTotal },
-    { key: "exercises-without-concepts", title: copy.tasks.exercisesWithoutConcepts.title, description: copy.tasks.exercisesWithoutConcepts.description, help: copy.tasks.exercisesWithoutConcepts.help, remaining: problems.filter((problem) => problem.isExercise && problem._count.conceptExerciseLinks === 0).length, total: exerciseTotal }
+    { key: "exercises-without-concepts", title: copy.tasks.exercisesWithoutConcepts.title, description: copy.tasks.exercisesWithoutConcepts.description, help: copy.tasks.exercisesWithoutConcepts.help, remaining: problems.filter((problem) => problem.isExercise && problem._count.conceptExerciseLinks === 0).length, total: exerciseTotal },
+    { key: "problems-other-domain", title: copy.tasks.problemsOtherDomain.title, description: copy.tasks.problemsOtherDomain.description, remaining: otherDomainProblems, total: problemTotal }
   ];
   const translationTasks: Task[] = [
     { key: "problems-missing-fr", title: copy.tasks.problemsMissingFr.title, description: copy.tasks.problemsMissingFr.description, remaining: problemsMissingFr.length, total: problemGroupTotal },
@@ -168,7 +178,7 @@ export default async function ContributionTasksPage() {
                 )}
               </header>
               <div className="contribution-task-grid">
-                {section.tasks.map((task) => <TaskCard key={task.key} task={task} buttonLabel={copy.openRandom} completeLabel={copy.complete} />)}
+                {section.tasks.map((task) => <TaskCard key={task.key} task={task} buttonLabel={copy.openRandom} listLabel={copy.viewList} completeLabel={copy.complete} />)}
               </div>
             </section>
           );

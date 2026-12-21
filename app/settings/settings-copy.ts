@@ -311,6 +311,12 @@ const frenchSettingsText: Record<string, string> = {
   "Daily concept review": "Révision quotidienne d'un concept",
   "For trusted users and admins: one older concept to improve, with no new suggestion until it is handled.":
     "Pour les utilisateurs de confiance et les administrateurs : un ancien concept à améliorer, sans nouvelle suggestion avant son traitement.",
+  "Contributions classified as “Other”": "Contributions classées « Autre »",
+  "A daily reminder while some of your problems or concepts are classified in the “Other” domain.":
+    "Un rappel quotidien tant que certains de vos problèmes ou concepts sont classés dans le domaine « Autre ».",
+  "Content task of the day": "Tâche de contenu du jour",
+  "For trusted users and admins: each day, a different content task with the number of pages left and their list.":
+    "Pour les utilisateurs de confiance et les administrateurs : chaque jour, une tâche de contenu différente, avec le nombre de pages restantes et leur liste.",
   "Weekly contest updates": "Actualités du concours hebdomadaire",
   "When a contest begins, approaches its deadline, or announces its results.":
     "Lorsqu'un concours commence, approche de sa date limite ou annonce ses résultats.",
