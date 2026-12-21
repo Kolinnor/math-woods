@@ -24,6 +24,7 @@ import {
   dailyProblemDateKey
 } from "@/lib/daily-problem-schedule";
 import { getOrCreateDailyProblemSchedule } from "@/lib/automatic-daily-problem";
+import { loadDailyProblemFlashback } from "@/lib/daily-problem-flashback-db";
 import { loadDailyTip } from "@/lib/daily-tip";
 import { prisma } from "@/lib/db";
 import { EXPLORATIONS_ENABLED } from "@/lib/feature-flags";
@@ -71,6 +72,8 @@ const dashboardCopy = {
     contestAction: "Enter the contest",
     contestUpcoming: "See the upcoming contest",
     showSolvedProblemOfDay: "Show problem of the day (already solved)",
+    dailyFlashback: "Flashback to an earlier problem of the day",
+    dailyFlashbackAction: "Solve this problem",
     solveToday: "Solve today's problem",
     solveShort: "Solve the problem",
     dailySolved: (count: number) => `${count} solved it`,
@@ -104,6 +107,8 @@ const dashboardCopy = {
     contestAction: "Participer au concours",
     contestUpcoming: "Voir le prochain concours",
     showSolvedProblemOfDay: "Voir le problème du jour (déjà résolu)",
+    dailyFlashback: "Flash-back d’un ancien problème du jour",
+    dailyFlashbackAction: "Résoudre ce problème",
     solveToday: "Résoudre le problème du jour",
     solveShort: "Résoudre le problème",
     dailySolved: (count: number) => `${count} l'ont résolu`,
@@ -473,6 +478,9 @@ export default async function HomePage({
     dailyProblem && solvedSet.has(dailyProblem.translationGroupId)
   );
   const dailyProblemIsOwn = Boolean(user && dailyProblem?.authorId === user.id);
+  const dailyFlashback = user && dailyProblemIsSolved && !dailyProblemIsOwn
+    ? await loadDailyProblemFlashback(user.id, todayDateKey, preferredLanguage)
+    : null;
   const progressMap = buildProgressMap(allProblemGroups, solvedSet, (problem) =>
     parentProblemDomainForCode(problem.domains[0]?.mscCode ?? problem.domain)?.value ?? String(problem.domain)
   );
@@ -798,9 +806,28 @@ export default async function HomePage({
             {...editorialOptions}
             problem={dailyProblemCard && (
               dailyProblemIsSolved && !dailyProblemIsOwn ? (
-                <RevealSolvedDailyProblem label={copy.showSolvedProblemOfDay}>
-                  {dailyProblemCard}
-                </RevealSolvedDailyProblem>
+                <>
+                  {dailyFlashback && (
+                    <DailyProblemCard
+                      problem={dailyFlashback.problem}
+                      domainLabel={translatedDomainLabel(dailyFlashback.problem.domain, t.home.domainLabels)}
+                      imageUrl={dailyFlashback.imageUrl}
+                      imagePosition={dailyFlashback.imagePosition}
+                      expectedLanguage={preferredLanguage}
+                      labels={{
+                        heading: copy.dailyFlashback,
+                        by: copy.by,
+                        action: copy.dailyFlashbackAction,
+                        shortAction: copy.solveShort,
+                        solved: copy.dailySolved
+                      }}
+                      solvers={dailyFlashback.solvers}
+                    />
+                  )}
+                  <RevealSolvedDailyProblem label={copy.showSolvedProblemOfDay}>
+                    {dailyProblemCard}
+                  </RevealSolvedDailyProblem>
+                </>
               ) : dailyProblemCard
             )}
             contest={contestCard}

@@ -18,7 +18,12 @@ import {
   type RecommendationFavorite,
   type RecommendationMathLevel
 } from "@/lib/recommendations";
-import { isArchiveRecommendation, pausedRecommendationGroups, RECOMMENDATION_BATCH_SIZE } from "@/lib/recommendation-rotation";
+import {
+  isArchiveRecommendation,
+  pausedRecommendationGroups,
+  RECOMMENDATION_BATCH_SIZE,
+  recommendationRotationWindow
+} from "@/lib/recommendation-rotation";
 import { dailyProblemDateKey } from "@/lib/daily-problem-schedule";
 
 const STATUS_PRIORITY: Record<RecommendationAttemptStatus, number> = {
@@ -83,6 +88,37 @@ function dedupeFavorites(
     if (!existing || candidate.createdAt > existing.createdAt) byGroup.set(candidate.translationGroupId, candidate);
   }
   return [...byGroup.values()];
+}
+
+/** Who liked (other than the author) and who opened or worked on each problem, across translations. */
+async function communitySignals(groups: string[]) {
+  const likesByGroup = new Map<string, Set<number>>();
+  const viewersByGroup = new Map<string, Set<number>>();
+  if (!groups.length) return { likesByGroup, viewersByGroup };
+  const add = (map: Map<string, Set<number>>, group: string, userId: number) => {
+    const users = map.get(group) ?? new Set<number>();
+    users.add(userId); map.set(group, users);
+  };
+  const [likes, openings, attempts] = await Promise.all([
+    prisma.problemFavorite.findMany({
+      where: { problem: { translationGroupId: { in: groups } }, user: { deletedAt: null } },
+      select: { userId: true, problem: { select: { translationGroupId: true, authorId: true } } }
+    }),
+    prisma.problemRecommendationExposure.findMany({
+      where: { translationGroupId: { in: groups } },
+      select: { userId: true, translationGroupId: true }
+    }),
+    prisma.problemAttempt.findMany({
+      where: { problem: { translationGroupId: { in: groups } } },
+      select: { userId: true, problem: { select: { translationGroupId: true } } }
+    })
+  ]);
+  for (const like of likes) {
+    if (like.userId !== like.problem.authorId) add(likesByGroup, like.problem.translationGroupId, like.userId);
+  }
+  for (const opening of openings) add(viewersByGroup, opening.translationGroupId, opening.userId);
+  for (const attempt of attempts) add(viewersByGroup, attempt.problem.translationGroupId, attempt.userId);
+  return { likesByGroup, viewersByGroup };
 }
 
 export async function recommendationsForUser(userId: number, requestedLimit = 5, preferredLanguage = "en",
@@ -217,8 +253,9 @@ export async function recommendationsForUser(userId: number, requestedLimit = 5,
   const requested = !options.preview && requestedBatchId ? await prisma.recommendationBatch.findFirst({
     where: { ...scope, id: requestedBatchId }
   }) : null;
+  const rotation = recommendationRotationWindow(now);
   let batch = requested ?? recent.find(item => item.dateKey === dateKey && item.modelVersion === scope.modelVersion
-    && item.preferenceVersion === scope.preferenceVersion) ?? null;
+    && item.preferenceVersion === scope.preferenceVersion && item.createdAt >= rotation.start) ?? null;
   // A stale tab or retried action cannot apply the same preference step twice.
   const change = requested && options.refreshKey ? options.change : undefined;
   const refresh = Boolean(options.refreshKey && (!options.change || change));
@@ -270,18 +307,7 @@ export async function recommendationsForUser(userId: number, requestedLimit = 5,
     }
   });
 
-  const archiveGroups = problems.filter(problem => problem.qualityStatus === "REVIEWED"
-    && problem.createdAt.getTime() <= now.getTime() - 60 * 86400000).map(problem => problem.translationGroupId);
-  const likes = archiveGroups.length ? await prisma.problemFavorite.findMany({
-    where: { problem: { translationGroupId: { in: archiveGroups } }, user: { deletedAt: null } },
-    select: { userId: true, problem: { select: { translationGroupId: true, authorId: true } } }
-  }) : [];
-  const likesByGroup = new Map<string, Set<number>>();
-  for (const like of likes) {
-    if (like.userId === like.problem.authorId) continue;
-    const users = likesByGroup.get(like.problem.translationGroupId) ?? new Set<number>();
-    users.add(like.userId); likesByGroup.set(like.problem.translationGroupId, users);
-  }
+  const { likesByGroup, viewersByGroup } = await communitySignals([...new Set(problems.map(problem => problem.translationGroupId))]);
   const candidatesByGroup = new Map<string, typeof problems>();
   for (const problem of problems) {
     candidatesByGroup.set(problem.translationGroupId, [
@@ -317,7 +343,9 @@ export async function recommendationsForUser(userId: number, requestedLimit = 5,
           attemptUpdatedAt: attempt?.updatedAt,
           favorite: favoriteGroups.has(problem.translationGroupId),
           exposureCount: exposure?.exposureCount,
-          lastOpenedAt: exposure?.lastOpenedAt
+          lastOpenedAt: exposure?.lastOpenedAt,
+          communityLikeCount: likesByGroup.get(problem.translationGroupId)?.size ?? 0,
+          communityViewCount: viewersByGroup.get(problem.translationGroupId)?.size ?? 0
         },
         { mathLevel: user.mathLevel as RecommendationMathLevel | null, now }
       );
@@ -339,7 +367,7 @@ export async function recommendationsForUser(userId: number, requestedLimit = 5,
   const paused = pausedRecommendationGroups(user.recommendationEvents, dateKey);
   const freshCandidates = scoredCandidates.filter(candidate => !paused.has(candidate.problem.translationGroupId));
   const batchSize = options.preview ? limit : RECOMMENDATION_BATCH_SIZE;
-  const requestKey = `${userId}:${recommendationLanguage}:${dateKey}:v${RECOMMENDATION_MODEL_VERSION}:p${scope.preferenceVersion}:${options.refreshKey ?? "daily"}`;
+  const requestKey = `${userId}:${recommendationLanguage}:${dateKey}:v${RECOMMENDATION_MODEL_VERSION}:p${scope.preferenceVersion}:${options.refreshKey ?? `w${rotation.index}`}`;
   const avoidIds = new Set([...recent.flatMap(item => item.problemIds), ...(batch?.problemIds ?? [])]);
   const composed = () => composeProblemRecommendations(freshCandidates, batchSize,
     adaptation.adjustedTargetDifficulty, profile.domains, { seed: requestKey, avoidIds, targets: adaptation.targets });

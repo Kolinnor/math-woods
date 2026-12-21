@@ -2,7 +2,7 @@ import { isProblemRecommendationEligible } from "./problem-recommendation-eligib
 
 import { RECOMMENDATION_BATCH_SIZE, recommendationVariation } from "./recommendation-rotation.ts";
 
-export const RECOMMENDATION_MODEL_VERSION = 8;
+export const RECOMMENDATION_MODEL_VERSION = 9;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -99,6 +99,10 @@ export type RecommendationCandidate = {
   favorite?: boolean;
   exposureCount?: number;
   lastOpenedAt?: Date | null;
+  /** Distinct other members who liked the problem. */
+  communityLikeCount?: number;
+  /** Distinct members who opened or worked on the problem. */
+  communityViewCount?: number;
 };
 
 export type RecommendationScorePart = {
@@ -438,6 +442,26 @@ function scorePart(code: string, label: string, points: number): RecommendationS
   return { code, label, points: Math.round(points) };
 }
 
+export const NEGLECTED_PROBLEM_MIN_AGE_DAYS = 30;
+
+/** Older problems that someone liked but few people opened deserve a second chance. */
+export function neglectedProblemParts(
+  candidate: Pick<RecommendationCandidate, "createdAt" | "communityLikeCount" | "communityViewCount">,
+  now: Date
+): RecommendationScorePart[] {
+  const views = candidate.communityViewCount ?? 0;
+  const likes = candidate.communityLikeCount ?? 0;
+  const ageDays = Math.max(0, now.getTime() - candidate.createdAt.getTime()) / DAY_MS;
+  if (ageDays < NEGLECTED_PROBLEM_MIN_AGE_DAYS) return [];
+  if (likes >= 1) {
+    const rarity = 1 / (1 + views / 3);
+    const age = Math.min(1, (ageDays - NEGLECTED_PROBLEM_MIN_AGE_DAYS) / 150);
+    const points = Math.round(16 * rarity + 4 * age);
+    return points > 0 ? [scorePart("neglected_gem", "Liked but rarely seen", points)] : [];
+  }
+  return views >= 12 ? [scorePart("widely_seen", "Already seen by many members", -Math.min(6, Math.round(views / 6)))] : [];
+}
+
 function isPreUniversity(level: RecommendationMathLevel | null) {
   return level === "BEGINNER_PRE_UNIVERSITY" || level === "EARLY_UNDERGRAD";
 }
@@ -502,7 +526,13 @@ export function scoreProblemRecommendation(
     }
   }
 
-  if (candidate.favorite) parts.push(scorePart("favorite", "Previously liked", 7));
+  if (candidate.lastOpenedAt) {
+    // Any earlier visit, even a single one, makes room for problems the reader has never seen.
+    const daysSinceLastOpen = Math.max(0, now.getTime() - candidate.lastOpenedAt.getTime()) / DAY_MS;
+    parts.push(scorePart("already_seen", "Already opened", -Math.round(4 + 8 * 0.5 ** (daysSinceLastOpen / 45))));
+  }
+  if (candidate.favorite) parts.push(scorePart("favorite", "Already liked", -18));
+  parts.push(...neglectedProblemParts(candidate, now));
   if (candidate.isExercise && isPreUniversity(options.mathLevel)) {
     parts.push(scorePart("exercise_fit", "Practice exercise for the selected level", 5));
   }

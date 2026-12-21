@@ -4,6 +4,14 @@ export const RECOMMENDATION_BATCH_SIZE = 5;
 export const RECOMMENDATION_ARCHIVE_AGE_DAYS = 60;
 export const RECOMMENDATION_SHOWN_DAYS_BEFORE_PAUSE = 3;
 export const RECOMMENDATION_PAUSE_DAYS = 7;
+/** A saved selection is kept for this long, so reloading the page often shows something new. */
+export const RECOMMENDATION_ROTATION_HOURS = 2;
+
+export function recommendationRotationWindow(now: Date) {
+  const length = RECOMMENDATION_ROTATION_HOURS * 60 * 60 * 1000;
+  const index = Math.floor(now.getTime() / length);
+  return { index, start: new Date(index * length) };
+}
 
 export function recommendationVariation(seed: string, id: number) {
   let hash = 2166136261;
@@ -14,7 +22,7 @@ export function recommendationVariation(seed: string, id: number) {
 export function isArchiveRecommendation(problem: {
   createdAt: Date; qualityStatus: string; difficulty: number | null; likeCount: number;
 }, target: number, now: Date) {
-  return problem.qualityStatus === "REVIEWED" && problem.likeCount >= 2
+  return problem.qualityStatus === "REVIEWED" && problem.likeCount >= 1
     && problem.createdAt.getTime() <= now.getTime() - RECOMMENDATION_ARCHIVE_AGE_DAYS * 86400000
     && problem.difficulty !== null && Math.abs(problem.difficulty - target) <= 15;
 }

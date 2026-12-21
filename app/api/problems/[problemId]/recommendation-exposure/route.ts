@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 const EXPOSURE_COOLDOWN_MS = 12 * 60 * 60 * 1000;
 
 export async function POST(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ problemId: string }> }
 ) {
   const user = await getCurrentUser();
@@ -51,12 +51,15 @@ export async function POST(
   }
 
   const now = new Date();
-  await recordRecommendationEvent({
-    userId: user.id,
-    eventType: RecommendationEventType.OPENED,
-    problem,
-    now
-  });
+  // Ordinary visits only mark the problem as seen; the recommendation model learns from recommended opens.
+  if (/[?&]recommended=1(?:&|$)/.test(request?.url ?? "")) {
+    await recordRecommendationEvent({
+      userId: user.id,
+      eventType: RecommendationEventType.OPENED,
+      problem,
+      now
+    });
+  }
   const cutoff = new Date(now.getTime() - EXPOSURE_COOLDOWN_MS);
   const updated = await prisma.problemRecommendationExposure.updateMany({
     where: {

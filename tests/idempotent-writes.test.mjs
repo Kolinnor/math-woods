@@ -52,7 +52,7 @@ test('trusted-user suggestions remain unique and notify the owner once',async()=
   assert.equal(notifications.length,1);
 });
 test('repeated problem opens respect the twelve-hour window and share exposure across translations',async()=>{
-  const exposures=table(x=>`${x.userId}:${x.translationGroupId}`);let solved=false;
+  const exposures=table(x=>`${x.userId}:${x.translationGroupId}`);let solved=false;let openedEvents=0;
   const model={
     createMany:async({data,...options})=>({count:(await exposures.createManyAndReturn({data:{exposureCount:1,...data},...options})).length}),
     updateMany:async({where,data})=>{
@@ -63,7 +63,7 @@ test('repeated problem opens respect the twelve-hour window and share exposure a
     deleteMany:async()=>exposures.rows.clear()
   };
   const prisma={problemRecommendationExposure:model,problem:{findUnique:async({where})=>({id:where.id,authorId:1,translationGroupId:'shared'})},problemAttempt:{findFirst:async()=>solved?{id:1}:null}};
-  const route=load('../app/api/problems/[problemId]/recommendation-exposure/route.ts',{'next/server':{NextResponse:{json:(body,options)=>({body,status:options?.status??200})}},'@/lib/db':{prisma},'@/lib/auth':{getCurrentUser:async()=>({id:4})},'@/lib/rate-limit':{assertRateLimit:async()=>{}},'@/lib/recommendation-events':{recordRecommendationEvent:async()=>{}}});
+  const route=load('../app/api/problems/[problemId]/recommendation-exposure/route.ts',{'next/server':{NextResponse:{json:(body,options)=>({body,status:options?.status??200})}},'@/lib/db':{prisma},'@/lib/auth':{getCurrentUser:async()=>({id:4})},'@/lib/rate-limit':{assertRateLimit:async()=>{}},'@/lib/recommendation-events':{recordRecommendationEvent:async()=>{openedEvents++;}}});
   const open=id=>route.POST(null,{params:Promise.resolve({problemId:String(id)})});
   await Promise.all(Array.from({length:8},(_,i)=>open(i%2+10)));
   assert.equal(exposures.rows.size,1);const row=exposures.rows.values().next().value;
@@ -71,6 +71,10 @@ test('repeated problem opens respect the twelve-hour window and share exposure a
   row.lastOpenedAt=new Date(Date.now()-13*60*60*1000);
   await Promise.all(Array.from({length:8},()=>open(11)));
   assert.equal(row.exposureCount,2);assert.equal(row.problemId,11);
+  // Ordinary visits mark the problem as seen without teaching the recommendation model.
+  assert.equal(openedEvents,0);
+  await route.POST({url:'http://localhost/api/problems/11/recommendation-exposure?recommended=1'},{params:Promise.resolve({problemId:'11'})});
+  assert.equal(openedEvents,1);
   solved=true;await open(11);assert.equal(exposures.rows.size,0);
   solved=false;model.createMany=async()=>{throw Error('database unavailable')};
   await assert.rejects(open(11),/database unavailable/);

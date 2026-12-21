@@ -3168,7 +3168,8 @@ assert.match(problemBrowserSource, /data-tour-target="problem-browser"/);
 assert.match(problemBrowserSource, /data-tour-target=\{problemIndex === 0 \? "open-problem"/);
 assert.match(problemDetailSource, /data-tour-target="statement"/);
 assert.match(problemDetailSource, /data-tour-target="help"/);
-assert.match(problemDetailSource, /user && queryParams\.recommended === "1" && !tourMode && !isOwnProblem/);
+assert.match(problemDetailSource, /user && !tourMode && !isOwnProblem && attempt\?\.status !== "SOLVED"/);
+assert.match(problemDetailSource, /recommended=\{queryParams\.recommended === "1"\}/);
 assert.match(guestProgressPromptSource, /searchParams\.get\("tour"\) !== "1"/);
 assert.match(guestContentGateSource, /searchParams\.get\("tour"\) === "1"/);
 assert.match(usersPageSource, /const USERS_PER_PAGE = 25/);
@@ -4383,7 +4384,7 @@ const uninterestedDomainProfile = buildRecommendationProfile(
 );
 assert.equal(knownProblemDismissalProfile.domains.ALGEBRA.affinity, 0.35);
 assert.ok(uninterestedDomainProfile.domains.ALGEBRA.affinity < knownProblemDismissalProfile.domains.ALGEBRA.affinity);
-assert.equal(uninterestedDomainProfile.modelVersion, 8);
+assert.equal(uninterestedDomainProfile.modelVersion, 9);
 
 const fittingRecommendation = scoreProblemRecommendation(
   recommendationProfile,

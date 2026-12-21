@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {composeProblemRecommendations, buildRecommendationProfile, changeRecommendationDifficulty, recommendationDifficultyAdjustment} from '../lib/recommendations.ts';
-import {isArchiveRecommendation, pausedRecommendationGroups} from '../lib/recommendation-rotation.ts';
+import {isArchiveRecommendation, pausedRecommendationGroups, recommendationRotationWindow} from '../lib/recommendation-rotation.ts';
 const now=new Date('2026-12-09T12:00:00Z');
 const domains={ALGEBRA:{affinity:0.8,confidence:1,evidence:10,selectedByUser:true}};
 const candidate=(id,difficulty=40,domain='ALGEBRA',extra={})=>({problem:{id,difficulty,domains:[domain]},score:80-id,confidence:0.8,...extra});
@@ -63,10 +63,10 @@ test('one click shifts the batch by twelve and retains two, preferences are boun
   }
 });
 
-test('archive requires age, review, two people and a reasonable difficulty',()=>{
-  const row={createdAt:new Date('2026-08-01'),qualityStatus:'REVIEWED',likeCount:2,difficulty:40};
+test('archive requires age, review, at least one like and a reasonable difficulty',()=>{
+  const row={createdAt:new Date('2026-08-01'),qualityStatus:'REVIEWED',likeCount:1,difficulty:40};
   assert.equal(isArchiveRecommendation(row,40,now),true);
-  for(const change of [{createdAt:new Date('2026-12-01')},{qualityStatus:'UNREVIEWED'},{likeCount:1},{difficulty:70},{difficulty:null}])assert.equal(isArchiveRecommendation({...row,...change},40,now),false);
+  for(const change of [{createdAt:new Date('2026-12-01')},{qualityStatus:'UNREVIEWED'},{likeCount:0},{difficulty:70},{difficulty:null}])assert.equal(isArchiveRecommendation({...row,...change},40,now),false);
 });
 test('rotation is repeatable within a batch and avoids the preceding candidates when alternatives exist',()=>{
   const rows=Array.from({length:20},(_,i)=>candidate(i+1,40));
@@ -90,4 +90,11 @@ test('display-only days do not alter difficulty or delay recovery after inactivi
   const displays=Array.from({length:8},(_,i)=>({dateKey:`2026-12-0${i+1}`,eventType:'SHOWN'}));
   assert.deepEqual(recommendationDifficultyAdjustment(40,displays,'2026-12-09'),recommendationDifficultyAdjustment(40,[],'2026-12-09'));
   assert.deepEqual(recommendationDifficultyAdjustment(40,[...opened,...displays],'2026-12-09'),recommendationDifficultyAdjustment(40,opened,'2026-12-09'));
+});
+
+test('a saved selection rotates every two hours',()=>{
+  const at=(hour,minute=30)=>recommendationRotationWindow(new Date(Date.UTC(2026,11,21,hour,minute)));
+  assert.equal(at(10).index,at(11,59).index);
+  assert.equal(at(12,0).index,at(10).index+1);
+  assert.deepEqual(at(10).start,new Date(Date.UTC(2026,11,21,10,0)));
 });
