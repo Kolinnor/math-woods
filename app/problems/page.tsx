@@ -54,6 +54,8 @@ import { avatarAchievementFromStats, contestAchievementStatsByUser, publicContes
 import { buildProgressMap } from "@/lib/progress";
 import { recommendationBatchView } from "@/lib/recommendation-presentation";
 import { RecommendationBatchReader } from "@/components/RecommendationBatchReader";
+import { UnreviewedProblemReminder } from "@/components/UnreviewedProblemReminder";
+import { loadUnreviewedProblemReminder } from "@/lib/unreviewed-problem-reminder-db";
 import { recommendationsForUser } from "@/lib/recommendation-engine";
 import { inProgressTranslationGroups } from "@/lib/in-progress-problems";
 import { combineSearchFilters } from "@/lib/search-filters";
@@ -845,9 +847,13 @@ export default async function ProblemsPage({
     : showsExercises
       ? t.problems.showingProblemsAndExercises(totalProblems)
       : t.problems.showingResults(totalProblems);
-  const [recommendationData, shortcutGroups] = user && !inProgressView
-    ? await Promise.all([recommendationsForUser(user.id, 5, preferredLanguage, { batchId: recommendationSet }), inProgressTranslationGroups(user.id)])
-    : [null, []];
+  const [recommendationData, shortcutGroups, unreviewedReminder] = user && !inProgressView
+    ? await Promise.all([
+        recommendationsForUser(user.id, 5, preferredLanguage, { batchId: recommendationSet }),
+        inProgressTranslationGroups(user.id),
+        loadUnreviewedProblemReminder(user.id)
+      ])
+    : [null, [], null];
   const recommendationView = await recommendationBatchView(recommendationData, interfaceLocale);
 
   return (
@@ -882,7 +888,11 @@ export default async function ProblemsPage({
         </div>
       </section>
 
-      {user && !inProgressView && (shortcutGroups.length > 0 || Boolean(recommendationView?.items.length || recommendationView?.customDifficulty)) && (
+      {unreviewedReminder && (
+        <UnreviewedProblemReminder problem={unreviewedReminder} labels={t.problems.unreviewedReminder} />
+      )}
+
+      {user && !inProgressView && !unreviewedReminder && (shortcutGroups.length > 0 || Boolean(recommendationView?.items.length || recommendationView?.customDifficulty)) && (
         <ProblemShortcutPanels
           key={`${user.id}:${preferredLanguage}:${interfaceLocale}`}
           labels={{ recommended: t.problems.recommendedForYou, inProgress: t.problems.inProgressProblems, viewAll: t.problems.viewAllInProgress }}

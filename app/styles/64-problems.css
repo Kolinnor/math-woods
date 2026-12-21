@@ -3949,3 +3949,64 @@ body:has(.problem-detail-shell) {
 .recommendation-renew-status { color: var(--mw-secondary); font-size: .85rem; margin: .6rem 0; }
 .recommendation-reader-panel > footer { gap: .75rem; flex-wrap: wrap; }
 .home-recommendation-grid > a:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+/* Reminder to authors whose problem still waits for a review; replaces the shortcut panels. */
+.unreviewed-problem-reminder {
+  align-items: center;
+  background: #fff4e5;
+  border: 1px solid #f3cf9c;
+  border-radius: 10px;
+  color: #6b4513;
+  display: flex;
+  font-size: 1rem;
+  gap: 1.25rem;
+  line-height: 1.55;
+  padding: 1rem 1.25rem;
+}
+.unreviewed-problem-reminder p {
+  flex: 1 1 auto;
+  margin: 0;
+}
+.unreviewed-problem-reminder a {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+}
+.unreviewed-problem-reminder form {
+  flex: none;
+}
+.unreviewed-problem-reminder-dismiss {
+  /* A small warm pill: overrides the green shadow every site button inherits. */
+  background: rgb(255 255 255 / 0.65);
+  border: 1px solid #efc48a;
+  border-radius: 999px;
+  box-shadow: 0 1px 2px rgb(107 69 19 / 0.08);
+  color: #7a4d14;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  min-height: 0;
+  padding: 0.35rem 0.9rem;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+  white-space: nowrap;
+}
+.unreviewed-problem-reminder-dismiss:hover {
+  background: #fff;
+  border-color: #e4ad66;
+  box-shadow: 0 1px 2px rgb(107 69 19 / 0.1), 0 3px 8px rgb(107 69 19 / 0.12);
+  color: #5c3a0e;
+}
+.unreviewed-problem-reminder-dismiss:focus-visible {
+  box-shadow: 0 0 0 3px rgb(239 196 138 / 0.6);
+  outline: none;
+}
+@media (max-width: 640px) {
+  .unreviewed-problem-reminder {
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .unreviewed-problem-reminder form {
+    align-self: flex-end;
+  }
+}

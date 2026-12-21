@@ -899,6 +899,11 @@ export const en = {
     nextRecommendation: "Next recommendation",
     recommendationMenu: "Recommendation options",
     recommendedForYou: "Recommended for you",
+    unreviewedReminder: {
+      before: "Your problem ",
+      after: " has not been reviewed by the moderation team yet. Have you checked that it is linked to concepts, pleasant to read and clearly worded? Feel free to rework it so it is easier to review and becomes visible to everyone! Otherwise, don’t hesitate to contact a moderator if you think your problem was forgotten.",
+      dismiss: "Got it"
+    },
     inProgressProblems: "Problems in progress",
     previousInProgress: "Previous problem in progress",
     nextInProgress: "Next problem in progress",
