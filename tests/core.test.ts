@@ -1699,6 +1699,56 @@ for (const code of ["arithmetic", "number-theory", "ARITHMETIC", "11", "11-XX"])
 assert.equal(translatedDomainLabel("arithmetic", fr.home.domainLabels), "Arithmétique");
 assert.equal(translatedDomainLabel("number-theory", fr.home.domainLabels), "Théorie des nombres");
 assert.equal(domainCodeAliases("number-theory").includes("arithmetic"), false);
+assert.equal(translatedDomainLabel("logic", fr.home.domainLabels), "Logique et fondements");
+assert.equal(translatedDomainLabel("logic", en.home.domainLabels), "Logic and foundations");
+const logicDomain = PROBLEM_DOMAINS.find(option => option.value === "logic");
+assert.equal(logicDomain?.glyph, "⊢");
+assert.equal(logicDomain?.children?.length, 6);
+for (const [code, msc, labelFr, labelEn] of [
+  ["logic-computability", "03D", "Calculabilité", "Computability"],
+  ["logic-proof-theory", "03F", "Théorie de la démonstration", "Proof theory"],
+  ["logic-model-theory", "03C", "Théorie des modèles", "Model theory"],
+  ["logic-mathematical-logic", "03B", "Logique générale", "General logic"],
+  ["logic-set-theory", "03E", "Théorie des ensembles", "Set theory"]
+]) {
+  assert.equal(translatedDomainLabel(code, fr.home.domainLabels), labelFr);
+  assert.equal(translatedDomainLabel(code, en.home.domainLabels), labelEn);
+  assert.equal(parentProblemDomainForCode(code)?.value, "logic");
+  for (const raw of [code, msc, msc + "xx"]) {
+    assert.equal(parseDomainCode(raw), code);
+    assert.ok(domainCodeAliases("logic").includes(raw));
+    assert.ok(domainCodeAliases(code).includes(raw));
+    assert.deepEqual(parseProblemDomains([raw], null, [code]), [{ domain: "LOGIC", mscCode: code, spoiler: true }]);
+  }
+}
+assert.equal(parseDomainCode("03F03"), "logic-proof-theory");
+for (const separate of ["category-theory", "enigma", "computation"]) {
+  assert.equal(parentProblemDomainForCode(separate)?.value, separate);
+  assert.equal(domainCodeAliases("logic").includes(separate), false);
+  assert.equal(domainCodeAliases(separate).includes("logic-computability"), false);
+}
+for (const legacy of ["Mathematical formalism", "Formalisme mathématique"]) {
+  assert.equal(parseDomainCode(legacy), "logic");
+}
+for (const legacy of ["Mathematical logic", "Logique mathématique"]) {
+  assert.equal(parseDomainCode(legacy), "logic-mathematical-logic");
+}
+const descriptiveSetTheory = "logic-descriptive-set-theory";
+assert.equal(translatedDomainLabel(descriptiveSetTheory, fr.home.domainLabels), "Théorie descriptive des ensembles");
+assert.equal(translatedDomainLabel(descriptiveSetTheory, en.home.domainLabels), "Descriptive set theory");
+assert.equal(parentProblemDomainForCode(descriptiveSetTheory)?.value, "logic");
+assert.equal(parseDomainCode("logic-set-theory"), "logic-set-theory");
+for (const code of [descriptiveSetTheory, "03E15"]) {
+  assert.equal(parseDomainCode(code), descriptiveSetTheory);
+  assert.ok(domainCodeAliases("logic").includes(code));
+  assert.ok(domainCodeAliases("logic-set-theory").includes(code));
+  assert.equal(domainCodeAliases("general-topology").includes(code), false);
+}
+assert.equal(domainCodeAliases(descriptiveSetTheory).includes("logic-set-theory"), false);
+assert.deepEqual(parseProblemDomains(["03E15", "general-topology"], null, [descriptiveSetTheory]), [
+  { domain: "LOGIC", mscCode: descriptiveSetTheory, spoiler: true },
+  { domain: "TOPOLOGY", mscCode: "general-topology", spoiler: false }
+]);
 for (const option of FLAT_PROBLEM_DOMAIN_OPTIONS) {
   assert.ok(fr.home.domainLabels[option.value as keyof typeof fr.home.domainLabels], `Missing FR label: ${option.value}`);
   assert.ok(en.home.domainLabels[option.value as keyof typeof en.home.domainLabels], `Missing EN label: ${option.value}`);

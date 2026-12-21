@@ -208,11 +208,16 @@ function withSubdomains(
 
 export const PROBLEM_DOMAINS: ProblemDomainOption[] = [
   withSubdomains(
-    problemDomain("logic", "Mathematical formalism", MathDomain.LOGIC, "⊢", "found", 2, 1847, [MathDomain.LOGIC, "03", "03-XX"]),
+    problemDomain("logic", "Logic and foundations", MathDomain.LOGIC, "⊢", "found", 2, 1847, [
+      MathDomain.LOGIC, "03", "03-XX", "Mathematical formalism", "Formalisme mathématique"
+    ]),
     [
-      ["logic-mathematical-logic", "Mathematical logic"],
-      ["logic-model-theory", "Model theory"],
-      ["logic-set-theory", "Set theory"]
+      ["logic-computability", "Computability", ["03D", "03Dxx"]],
+      ["logic-descriptive-set-theory", "Descriptive set theory", ["03E15"]],
+      ["logic-mathematical-logic", "General logic", ["03B", "03Bxx", "Mathematical logic", "Logique mathématique"]],
+      ["logic-model-theory", "Model theory", ["03C", "03Cxx"]],
+      ["logic-proof-theory", "Proof theory", ["03F", "03Fxx", "03F03"]],
+      ["logic-set-theory", "Set theory", ["03E", "03Exx"]]
     ]
   ),
   problemDomain("category-theory", "Category theory", MathDomain.ALGEBRA, "→", "found", 4, 1945, ["18", "18-XX", "category-theory-categories"]),
@@ -466,12 +471,14 @@ export function parseDomainCode(value: FormDataEntryValue | string | null | unde
   return findDomainOption(raw)?.value ?? findDomainOption(MathDomain.OTHER)?.value ?? MathDomain.OTHER;
 }
 
-export function domainCodeAliases(value: string | MathDomain | null | undefined) {
+export function domainCodeAliases(value: string | MathDomain | null | undefined): string[] {
   const option = findDomainOption(value);
   return option
     ? [
         option.value,
         ...(option.aliases ?? []),
+        // The picker has two levels. Broaden the filter without merging the stored codes.
+        ...(option.value === "logic-set-theory" ? domainCodeAliases("logic-descriptive-set-theory") : []),
         ...(option.children?.flatMap((child) => [child.value, ...(child.aliases ?? [])]) ?? [])
       ]
     : [String(value ?? "")].filter(Boolean);
