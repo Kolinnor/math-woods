@@ -1,3 +1,4 @@
+import { classificationCopy } from "@/lib/concept-classification-copy";
 import { conceptDomainCodes, MAX_CONCEPT_DOMAINS } from "@/lib/concept-domains";
 import { ConceptNoteField } from "@/components/ConceptNoteField";
 import { splitConceptNote } from "@/lib/concept-note";
@@ -131,6 +132,7 @@ export default async function NewConceptPage({
       <div className="translation-compose-main">
         <ConceptCreateForm
           labels={{
+            missingDomain: sourceConcept ? undefined : classificationCopy(interfaceLocale).invalid,
             aliasConflictHeading: t.contentEditor.aliasConflictHeading,
             duplicateTitleHeading: t.contentEditor.duplicateConceptTitleHeading,
             duplicateTitleWarning: t.contentEditor.duplicateConceptTitleWarning,
@@ -194,13 +196,15 @@ export default async function NewConceptPage({
           <ProblemDomainPicker
             domains={translatedDomainOptions(PROBLEM_DOMAINS, t.home.domainLabels)}
             helpText={interfaceLocale === "fr" ? "Jusqu’à trois domaines, comme pour les problèmes. Le domaine principal détermine la couleur sur la carte." : "Up to three domains, as for problems. The primary domain determines the map color."}
-            initialValues={sourceConcept ? conceptDomainCodes(sourceConcept) : ["other"]}
+            allowEmpty={!sourceConcept}
+            initialValues={sourceConcept ? conceptDomainCodes(sourceConcept) : []}
             inputName="domains"
             label={t.problems.domainPicker.domains}
             labels={t.problems.domainPicker}
             locale={interfaceLocale}
             maxDomains={MAX_CONCEPT_DOMAINS}
             showPrimaryDomain
+            initiallyExpanded={!sourceConcept}
             showSubdomains
             showSpoilerToggle={false}
           />

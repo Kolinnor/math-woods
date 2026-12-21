@@ -36,7 +36,9 @@ function actionFixture(initialDomains = ["algebra"], withSibling = false) {
   const noop = async () => {};
   const db = {
     concept: {
-      findUnique: async ({where}) => structuredClone(where.id === 43 ? sibling : row), findMany: async () => withSibling ? [structuredClone(sibling)] : [], findFirst: async () => null,
+      findUnique: async ({where}) => structuredClone(where.id === 43 ? sibling : row),
+      findMany: async ({ where }) => structuredClone([...(where.id ? [] : [row]), ...(withSibling ? [sibling] : [])]),
+      findFirst: async () => null,
       update: async ({ where, data }) => { if(where.id === 43) { sibling = {...sibling,...data}; return structuredClone(sibling); } row = { ...row, ...data }; return structuredClone(row); }
     },
     pageRevision: {
@@ -57,14 +59,17 @@ function actionFixture(initialDomains = ["algebra"], withSibling = false) {
     '@prisma/client': require('@prisma/client'),
     'next/navigation': { redirect: href => { throw new Error(`REDIRECT:${href}`); } }, 'next/cache': { revalidatePath: () => {} },
     '@/lib/concept-domains': conceptDomains,
-    '@/lib/db': { prisma: db }, '@/lib/auth': { requireVerifiedUser: async () => actor },
+    '@/lib/db': { prisma: db }, '@/lib/auth': {
+      requireVerifiedUser: async () => actor,
+      requireModerator: async () => { if (!publish) throw new Error("REDIRECT:/"); return actor; }
+    },
     '@/lib/concept-proofs': proofs, '@/lib/concept-revisions': snapshots, '@/lib/content-history': history,
     '@/lib/content-limits': limits, '@/lib/additional-concept-links': additionalLinks,
     '@/lib/form-feedback': feedback, '@/lib/i18n/server': { getInterfaceLocale: async () => 'fr' },
     '@/lib/concept-edit-access': { canPublishConceptEditForConcept: async () => publish },
     '@/lib/rate-limit': { assertRateLimit: noop }, '@/lib/transaction-lock': { acquireTransactionLock: noop },
     '@/lib/permissions': { canProposeConceptEdit: () => true, canUseAdminTools: () => true, canRollbackConcept: () => true },
-    '@/lib/languages': { editableContentLanguage: value => value },
+    '@/lib/languages': { editableContentLanguage: value => value, isActiveContentLanguage: value => ["fr", "en"].includes(value) },
     '@/lib/domains': { parseDomainCode: value => value, coarseDomainForCode: () => 'ALGEBRA' },
     '@/lib/concept-kinds': { parseConceptKind: value => value },
     '@/lib/concept-exercises': { parseConceptExerciseIds: () => [] },
@@ -99,6 +104,50 @@ function actionFixture(initialDomains = ["algebra"], withSibling = false) {
 
 
 function domainsForm(f, codes) { const form=f.form(); form.delete('domain'); codes.forEach(code=>form.append('domains',code)); return form; }
+
+test("creation requires an explicit domain, with Other available on its own", () => {
+  const submitted = (...codes) => {
+    const form = new FormData();
+    for (const code of codes) form.append("domains", code);
+    return conceptDomains.requiredConceptDomains(form);
+  };
+  for (const codes of [[], [""], ["unknown-domain"], ["other", "logic"], ["algebra", "logic", "geometry", "arithmetic"]]) {
+    assert.throws(() => submitted(...codes), conceptDomains.ConceptDomainsValidationError);
+  }
+  assert.deepEqual(submitted("other"), ["other"]);
+  assert.deepEqual(submitted("logic-set-theory", "geometry"), ["logic-set-theory", "geometry"]);
+  assert.equal(conceptDomains.isUnclassifiedConcept({ domainCode: "enigma" }), false);
+  assert.equal(conceptDomains.isUnclassifiedConcept({ domainCode: "other", domainCodes: ["other", "logic"] }), false);
+});
+
+test("quick classification requires trust and preserves both translations, history and review status", async () => {
+  const f = actionFixture(["other"], true);
+  const version = f.row.updatedAt.getTime();
+  const classify = (...codes) => f.actions.classifyConceptAction(42, version, domainsForm(f, codes));
+  f.setPublish(false);
+  await assert.rejects(classify("logic"), /REDIRECT/);
+  f.setPublish(true);
+  for (const values of [[], ["other"], ["bad"]]) assert.equal(await classify(...values), "invalid");
+  assert.equal(await f.actions.classifyConceptAction(42, version - 1, domainsForm(f, ["logic"])), "stale");
+  f.sibling.domainCodes = ["logic"];
+  assert.equal(await classify("geometry"), "stale");
+  f.sibling.domainCodes = ["other"];
+  assert.equal(f.revisions.length, 1);
+  assert.equal(await classify("logic-set-theory", "algebra"), "saved");
+  assert.equal(await classify("geometry"), "stale");
+  assert.equal(f.revisions.length, 3);
+  assert.deepEqual(f.revisions[0].conceptSnapshot.domainCodes, ["other"]);
+  for (const page of [f.row, f.sibling]) {
+    assert.deepEqual(page.domainCodes, ["logic-set-theory", "algebra"]);
+    assert.equal(page.domainCode, "logic-set-theory");
+    assert.equal(page.status, "REVIEWED");
+    assert.equal(page.needsReviewAfterEdit, false);
+    assert.equal(page.bodyMarkdown, source.bodyMarkdown);
+    const revision = f.revisions.find(r => r.pageId === page.id);
+    assert.equal(revision.editedById, 2);
+    assert.deepEqual(revision.conceptSnapshot.domainCodes, page.domainCodes);
+  }
+});
 
 test('ordered domains normalize aliases, deduplicate and reject excessive or malformed submissions',()=>{
  assert.deepEqual(conceptDomains.parseConceptDomains(['ALGEBRA','algebra','general-topology']),['algebra','general-topology']);

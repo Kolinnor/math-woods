@@ -265,19 +265,55 @@ try {
         await expect(l(".cm-editor").first()).toBeVisible();
         await l(".cm-content").last().focus();
         await expect(l(".floating-friends-menu")).not.toBeVisible();
-        await expect(l(".domain-picker-grid")).not.toBeVisible();
-        await l(".domain-picker-toggle").click();
-        await l(".domain-picker-tile").first().click();
+        await expect(l(".domain-picker-grid")).toBeVisible();
+        await expect(l(".domain-picker input[name=domains]")).toHaveCount(0);
+        const title = l(".live-markdown-title-field .cm-content");
+        await title.fill("Test " + prefix);
+        await l(".content-editor-actions button[type=submit]").last().click();
+        await expect(l(".domain-picker [role=alert]")).toBeFocused();
+        await expect(l(".domain-picker [role=alert]")).toHaveText(
+          locale === "fr" ? "Choisissez au moins un domaine." : "Choose at least one domain."
+        );
+        await expect(title).toHaveText("Test " + prefix);
+        await expect(l(".domain-picker-toggle")).toBeHidden();
+        await expect(l(".domain-picker-primary-selection")).toBeHidden();
+        await l(".domain-picker").screenshot({ path: dir + "/" + locale + "-create-domains.png" });
+        await l(".domain-picker-expand").first().click();
+        await l(".domain-picker-subdomain-menu button").first().click();
+        await expect(l(".domain-picker [role=alert]")).toHaveCount(0);
+        await expect(l(".domain-picker-tile.has-selected-child")).toHaveCount(1);
         await l(".domain-picker-tile").nth(1).click();
         const fields = l(".domain-picker input[name=domains]");
+        await expect(l(".domain-picker-primary-selection button")).toHaveCount(2);
         const second = await fields.nth(1).inputValue();
         await l(".domain-picker-primary-selection button").nth(1).click();
         await l(".domain-picker-toggle").click();
+        await expect(l(".domain-picker-grid")).toBeHidden();
         await expect(fields).toHaveCount(2);
         assert.equal(await fields.first().inputValue(), second);
         assert.notEqual(second, "other");
         await l(".concept-alias-field summary").click();
         await expect(l("textarea[name=aliases]")).toBeVisible();
+      }, widths);
+      await check("edit-concept", "/concepts/" + first.slug + "/edit", async l => {
+        const toggle = l(".domain-picker-toggle");
+        const grid = l(".domain-picker-grid");
+        const domain = l(".domain-picker input[name=domains]");
+        await expect(toggle).toHaveAttribute("aria-expanded", "true");
+        await expect(grid).toBeVisible();
+        const initial = await domain.inputValue();
+        await toggle.click();
+        await expect(grid).toBeHidden();
+        await expect(domain).toHaveValue(initial);
+        await toggle.click();
+        await expect(grid).toBeVisible();
+      }, widths);
+      await check("translate-concept", "/concepts/new?translateOf=" + first.slug + "&language=en", async l => {
+        await expect(l(".cm-editor").first()).toBeVisible();
+        await expect(l(".domain-picker-toggle")).toHaveAttribute("aria-expanded", "false");
+        await expect(l(".domain-picker-grid")).toBeHidden();
+        await l(".domain-picker-toggle").click();
+        await expect(l(".domain-picker-grid")).toBeVisible();
       });
       await check("books", "/library/references", async l => {
         const box = await l(".library-nav-link[aria-current=page]").boundingBox();

@@ -26,6 +26,24 @@ export function conceptDomainData(codes: string[]) {
   return { domainCodes, domainCode: domainCodes[0], domain: coarseDomainForCode(domainCodes[0]) };
 }
 
+// Require a real choice on creation and quick classification. Legacy edits
+// may omit the picker and must keep their previous classification.
+export function requiredConceptDomains(form: FormData) {
+  const values = form.has("domains") ? form.getAll("domains") : form.getAll("domain");
+  if (values.some(value => typeof value !== "string" || !parentProblemDomainForCode(value))) {
+    throw new ConceptDomainsValidationError();
+  }
+  const codes = parseConceptDomains(values);
+  if (codes.length > 1 && codes.includes("other")) throw new ConceptDomainsValidationError();
+  return codes;
+}
+
+const unclassifiedCodes = new Set(domainCodeAliases("other"));
+
+export function isUnclassifiedConcept(source: ConceptDomains) {
+  return [source.domainCode, ...(source.domainCodes ?? [])].every(code => unclassifiedCodes.has(code));
+}
+
 export function submittedConceptDomains(form: FormData, existing?: ConceptDomains) {
   if (form.has("domains")) return parseConceptDomains(form.getAll("domains"));
   const previous = existing ? conceptDomainCodes(existing) : [];

@@ -11,6 +11,7 @@ import { chromium, devices } from '@playwright/test';
 import { buildConceptMapGraph, buildConceptMapPayload, prepareConceptMap } from '../lib/concept-map.ts';
 import { computeConceptMapLayout } from '../lib/concept-map-layout.ts';
 import { en } from '../lib/i18n/dictionaries/en.ts';
+import { fr } from '../lib/i18n/dictionaries/fr.ts';
 
 const require = createRequire(import.meta.url), root = process.cwd();
 const dir = mkdtempSync(path.join(tmpdir(), 'mathwoods-concept-map-'));
@@ -40,7 +41,8 @@ const concepts = [], links = [];
 for (let index = 0; index < 90; index += 1) {
   const group = `group-${index}`;
   concepts.push({ id: index * 2 + 1, slug: `notion-${index}`, title: index === 3 ? 'Espace $L^p$' : `Notion ${index}`, language: 'en', translationGroupId: group, translatedFromConceptId: null, status: index % 7 === 0 ? 'STUB' : 'USABLE', kind: 'DEFINITION', domainCode: domains[index % domains.length], aliases: [] });
-  if (index % 3 === 0) concepts.push({ id: index * 2 + 2, slug: `notion-fr-${index}`, title: `Notion française ${index}`, language: 'fr', translationGroupId: group, translatedFromConceptId: index * 2 + 1, status: 'USABLE', kind: 'DEFINITION', domainCode: domains[index % domains.length], aliases: [] });
+  // The catch-all outnumbers the set theory concepts on the French map.
+  if (index % 3 === 0) concepts.push({ id: index * 2 + 2, slug: `notion-fr-${index}`, title: `Notion française ${index}`, language: 'fr', translationGroupId: group, translatedFromConceptId: index * 2 + 1, status: 'USABLE', kind: 'DEFINITION', domainCode: index % 9 === 0 ? 'logic-set-theory' : 'other', aliases: [] });
 }
 for (let index = 1; index < 80; index += 1) {
   links.push({ sourceId: index * 2 + 1, targetSlug: `notion-${Math.floor(index / 2)}` });
@@ -101,7 +103,8 @@ const server = createServer(async (request, response) => {
     return;
   }
   response.setHeader('Content-Type', 'text/html; charset=utf-8');
-  const config = { language: url.searchParams.get('lang') ?? 'en', copy: en.conceptMap, domainLabels, kindLabels: en.concepts.kinds, statusLabels: en.concepts.statuses, listHref: '/concepts?view=list' };
+  const language = url.searchParams.get('lang') ?? 'en';
+  const config = { language, copy: en.conceptMap, domainLabels: language === 'fr' ? fr.home.domainLabels : domainLabels, kindLabels: en.concepts.kinds, statusLabels: en.concepts.statuses, listHref: '/concepts?view=list' };
   response.end(`<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>*,::before,::after{box-sizing:border-box}body{margin:0;font-family:sans-serif}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}${readFileSync(path.join(root, 'app/styles/65-concepts.css'), 'utf8')}</style></head><body><div id="root"></div><script>window.mapConfig=${JSON.stringify(config)}</script><script src="/bundle.js"></script></body></html>`);
 });
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -335,7 +338,12 @@ try {
   // The French map only holds French pages.
   requests.length = 0;
   context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await trackCanvasText(context);
   page = await context.newPage();
+  await page.goto(`${base}/concepts?lang=fr&view=map`);
+  await page.waitForFunction(() => document.querySelector('canvas.sigma-labels')?.__drawnText?.length);
+  assert.deepEqual(await drawnTitles(page), [fr.home.domainLabels.logic], 'Other must never label a region of the map');
+  await page.locator('.concept-map-domain-label').filter({ hasText: fr.home.domainLabels.other }).waitFor();
   await page.goto(`${base}/concepts?lang=fr#concept=notion-fr-9`);
   await page.locator('.concept-map-stage[data-ready="true"]').waitFor();
   await page.getByText(summaryOf(payloads.fr[0])).waitFor();

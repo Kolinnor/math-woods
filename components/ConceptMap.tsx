@@ -306,7 +306,9 @@ export function ConceptMap({
           serifFamily: getComputedStyle(document.documentElement).getPropertyValue("--font-serif").trim(),
           domainName: (index) => {
             const code = dataRef.current?.domains[index]?.code;
-            return code ? domainLabelsRef.current[code] ?? code : undefined;
+            // "Other" spans unrelated clusters. Its center can obscure a real domain's label.
+            if (!code || code === "other") return undefined;
+            return domainLabelsRef.current[code] ?? code;
           },
           reservedAreas: () => {
             const origin = container.getBoundingClientRect();

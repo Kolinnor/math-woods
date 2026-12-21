@@ -1,13 +1,30 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { MatrixGlyph } from "@/components/MatrixGlyph";
 import { TopologyBlobGlyph } from "@/components/TopologyBlobGlyph";
 import type { DomainOption, ProblemDomainOption } from "@/lib/domains";
 import type { Dictionary, InterfaceLocale } from "@/lib/i18n/types";
 
 const MAX_PROBLEM_DOMAINS = 3;
+
+// The picker can be a server-rendered child of a client form. Keep validation
+// next to the grid, even when the submit button is far below it on mobile.
+export const DomainErrorContext = createContext<{ message: string } | null>(null);
+
+export function useRequiredDomain(message?: string) {
+  const [error, setError] = useState<{ message: string } | null>(null);
+  function validate(data: FormData) {
+    if (message && !data.has("domains")) {
+      setError({ message });
+      return false;
+    }
+    setError(null);
+    return true;
+  }
+  return { error, validate, clear: () => setError(null) };
+}
 
 type ProblemDomainPickerProps = {
   domains: DomainOption[];
@@ -20,6 +37,7 @@ type ProblemDomainPickerProps = {
   maxDomains?: number;
   showSubdomains?: boolean;
   showPrimaryDomain?: boolean;
+  initiallyExpanded?: boolean;
   showSpoilerToggle?: boolean;
   helpText?: string | null;
   /** When true, the picker may start and stay empty instead of preselecting the first domain. */
@@ -52,21 +70,28 @@ export function ProblemDomainPicker({
   maxDomains = MAX_PROBLEM_DOMAINS,
   showSubdomains = false,
   showPrimaryDomain = false,
+  initiallyExpanded = false,
   showSpoilerToggle = true,
   helpText,
   allowEmpty = false
 }: ProblemDomainPickerProps) {
   const pickerRef = useRef<HTMLDivElement | null>(null);
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  const domainError = useContext(DomainErrorContext);
   const subdomainMenuRef = useRef<HTMLDivElement | null>(null);
   const initial = initialValues.length
     ? initialValues.map((value) => findOption(domains, value)?.value ?? value).slice(0, maxDomains)
     : allowEmpty ? [] : [domains[0]?.value];
   const [values, setValues] = useState(initial.filter(Boolean));
-  const [showChoices, setShowChoices] = useState(!showPrimaryDomain);
+  const [showChoices, setShowChoices] = useState(!showPrimaryDomain || initiallyExpanded || !initial.length);
   const [spoilers, setSpoilers] = useState(() => new Set(initialSpoilers.map((value) => findOption(domains, value)?.value ?? value)));
   const [expandedDomain, setExpandedDomain] = useState<string | null>(null);
   const selectedOptions = values.map((value) => findOption(domains, value)).filter(Boolean) as DomainOption[];
   const selectedSet = new Set(values);
+  const missing = !values.length && domainError;
+  useEffect(() => {
+    if (missing) errorRef.current?.focus();
+  }, [missing]);
 
   useEffect(() => {
     function closeMenu(event: PointerEvent) {
@@ -130,9 +155,10 @@ export function ProblemDomainPicker({
       } else if (current.includes(value)) {
         next = current.length > 1 || allowEmpty ? current.filter((item) => item !== value) : current;
       } else {
-        // Without allowEmpty, a lone "other" is the implicit default and gets replaced by the first real choice.
-        const withoutDefaultOther = !allowEmpty && current.length === 1 && current[0] === "other" && value !== "other" ? [] : current;
-        next = [...withoutDefaultOther, value].slice(0, maxDomains);
+        // A concept is either unclassified or has specific domains.
+        const replaceOther = showPrimaryDomain || (!allowEmpty && current.length === 1);
+        const previous = replaceOther ? current.filter(item => item !== "other") : current;
+        next = showPrimaryDomain && value === "other" ? [value] : [...previous, value].slice(0, maxDomains);
       }
       pruneSpoilers(next);
       return next;
@@ -157,17 +183,18 @@ export function ProblemDomainPicker({
         <span className="text-sm font-medium">{label ?? labels.domains}</span>
         {maxDomains > 1 && <span className="domain-picker-count">{values.length}/{maxDomains}</span>}
       </div>
+      {missing && <p ref={errorRef} tabIndex={-1} role="alert" className="error-text">{missing.message}</p>}
       {values.map((value) => (
         <input key={value} type="hidden" name={inputName} value={value} />
       ))}
-      {showPrimaryDomain && (
+      {showPrimaryDomain && selectedOptions.length > 0 && (
         <button type="button" className="secondary domain-picker-toggle" aria-expanded={showChoices}
           onClick={() => { setShowChoices(!showChoices); setExpandedDomain(null); }}>
           <span>{selectedOptions.map(option => option.label).join(" · ")}</span>
           <ChevronDown size={16} aria-hidden="true" />
         </button>
       )}
-      {showPrimaryDomain && showChoices && <div className="domain-picker-primary-selection">
+      {showPrimaryDomain && showChoices && selectedOptions.length > 1 && <div className="domain-picker-primary-selection">
         {selectedOptions.map((option, index) => <button key={option.value} type="button" className="secondary"
           aria-pressed={index === 0}
           aria-label={index === 0 ? `${option.label} — ${locale === "fr" ? "domaine principal" : "primary domain"}` : `${locale === "fr" ? "Définir comme domaine principal" : "Make primary domain"} : ${option.label}`}

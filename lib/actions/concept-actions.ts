@@ -2,7 +2,7 @@
 
 import { conceptEditNotificationTitle } from "@/lib/content-edit-notification-copy";
 
-import { conceptDomainCodes, conceptDomainData, submittedConceptDomains, ConceptDomainsValidationError } from "@/lib/concept-domains";
+import { conceptDomainCodes, conceptDomainData, isUnclassifiedConcept, requiredConceptDomains, submittedConceptDomains, ConceptDomainsValidationError } from "@/lib/concept-domains";
 
 import { submittedAdditionalConceptSlugs } from "@/lib/additional-concept-links";
 
@@ -16,7 +16,7 @@ import type { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { checkConceptAchievements } from "@/lib/achievements";
-import { requireVerifiedUser } from "@/lib/auth";
+import { requireModerator, requireVerifiedUser } from "@/lib/auth";
 import { parseConceptExerciseIds } from "@/lib/concept-exercises";
 import { parseConceptKind } from "@/lib/concept-kinds";
 import { conceptCreationNotificationCopy } from "@/lib/concept-creation-notifications";
@@ -60,6 +60,7 @@ import {
 } from "@/lib/internal-links";
 import {
   editableContentLanguage,
+  isActiveContentLanguage,
   parseTranslationGroupId,
   requireActiveContentLanguage
 } from "@/lib/languages";
@@ -161,6 +162,67 @@ async function lockConceptFamilyForMutation(tx: Prisma.TransactionClient, concep
   }
 }
 
+// The contribution list can change only the domains of an unclassified family.
+// Never resubmit the rest of the editor from a potentially stale preview.
+export async function classifyConceptAction(conceptId: number, version: number, form: FormData) {
+  const user = await requireModerator();
+  if (!user.conceptGuideAcknowledgedAt) {
+    redirect("/contributing/guides/concepts?required=1&returnTo=%2Fcontributing%2Ftasks%2Fclassify");
+  }
+  if (!Number.isSafeInteger(conceptId) || conceptId <= 0) return "stale";
+  let codes: string[];
+  try {
+    codes = requiredConceptDomains(form);
+    if (codes.includes("other")) return "invalid";
+    await assertRateLimit(`concept:update:${user.id}`, 20, 60_000);
+  } catch (error) {
+    if (error instanceof ConceptDomainsValidationError) return "invalid";
+    if (isRateLimitError(error)) return "rate-limit";
+    throw error;
+  }
+
+  const domains = conceptDomainData(codes);
+  const slugs = await prisma.$transaction(async tx => {
+    const target = await tx.concept.findUnique({ where: { id: conceptId }, select: { translationGroupId: true } });
+    if (!target) return null;
+    await acquireTransactionLock(tx, `concept-family:${target.translationGroupId}`);
+    const family = await tx.concept.findMany({
+      where: { translationGroupId: target.translationGroupId },
+      include: conceptRevisionSnapshotInclude
+    });
+    const concept = family.find(item => item.id === conceptId);
+    if (!concept || concept.status === ConceptStatus.MISSING || !isActiveContentLanguage(concept.language)
+      || concept.updatedAt.getTime() !== version || !family.every(isUnclassifiedConcept)) return null;
+
+    for (const page of family) {
+      await pinLatestConceptRevisionMetadata(tx, page);
+      await tx.concept.update({
+        where: { id: page.id },
+        data: { ...domains, ...(page.id === conceptId ? { lastEditedById: user.id } : {}) }
+      });
+      const snapshot = buildConceptRevisionSnapshot({ ...page, ...domains });
+      await tx.pageRevision.create({
+        data: {
+          pageType: SourceType.CONCEPT, pageId: page.id, editedById: user.id,
+          markdown: page.bodyMarkdown, conceptTitle: page.title, conceptKind: page.kind,
+          conceptSnapshot: conceptRevisionSnapshotJson(snapshot),
+          editSummary: page.id === conceptId
+            ? conceptRevisionAutomaticSummary(changedConceptSnapshotFields(buildConceptRevisionSnapshot(page), snapshot))
+            : `Shared settings updated from ${concept.language} translation`
+        }
+      });
+    }
+    return family.map(page => page.slug);
+  });
+
+  revalidatePath("/contributing/tasks/classify");
+  revalidatePath("/contributing/tasks");
+  if (!slugs) return "stale";
+  revalidatePath("/concepts");
+  for (const slug of slugs) revalidatePath(`/concepts/${slug}`, "layout");
+  return "saved";
+}
+
 export async function createConceptAction(formData: FormData) {
   const user = await requireVerifiedUser();
   if (!user.conceptGuideAcknowledgedAt) {
@@ -187,7 +249,7 @@ export async function createConceptAction(formData: FormData) {
   const proofs = submittedConceptProofs(formData);
   const additionalConceptSlugs = submittedAdditionalConceptSlugs(formData);
   const kind = parseConceptKind(formData.get("kind"));
-  const domainCodes = submittedConceptDomains(formData);
+  const domainCodes = translationGroupId ? submittedConceptDomains(formData) : requiredConceptDomains(formData);
   const { domainCode, domain } = conceptDomainData(domainCodes);
   const aliases = parseAliases(boundedText(formData.get("aliases"), CONTENT_LIMITS.mediumText, "Aliases"));
   const references = parseReferences(boundedText(formData.get("references"), CONTENT_LIMITS.longNote, "References"));
@@ -372,7 +434,7 @@ export async function createConceptAction(formData: FormData) {
 
 export type ConceptCreateActionState = {
   error: string | null;
-  errorKind?: "duplicate-title" | "rate-limit" | "translation-links" | "same-translation-title" | "alias-conflict";
+  errorKind?: "duplicate-title" | "rate-limit" | "translation-links" | "same-translation-title" | "alias-conflict" | "domain";
   sameTranslationTitleConfirmed?: boolean;
 };
 
@@ -384,7 +446,7 @@ export async function createConceptFormAction(
     await createConceptAction(formData);
     return { error: null };
   } catch (error) {
-    if (error instanceof ConceptDomainsValidationError) return { error: (await getInterfaceLocale()) === "fr" ? "Choisissez entre un et trois domaines." : error.message };
+    if (error instanceof ConceptDomainsValidationError) return { errorKind: "domain", error: (await getInterfaceLocale()) === "fr" ? "Choisissez entre un et trois domaines." : error.message };
     if (error instanceof ConceptProofValidationError) return { error: (await getInterfaceLocale()) === "fr" ? "Preuves invalides ou trop longues : 10 preuves maximum, 60 000 caractères par preuve et 120 000 au total." : error.message };
     if (error instanceof ConceptAliasConflictError) {
       return {

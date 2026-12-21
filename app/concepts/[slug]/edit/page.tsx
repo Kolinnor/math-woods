@@ -219,6 +219,7 @@ export default async function EditConceptPage({
             locale={interfaceLocale}
             maxDomains={MAX_CONCEPT_DOMAINS}
             showPrimaryDomain
+            initiallyExpanded
             showSubdomains
             showSpoilerToggle={false}
           />

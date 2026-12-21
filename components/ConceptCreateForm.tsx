@@ -6,6 +6,7 @@ import {
   createConceptFormAction,
   type ConceptCreateActionState
 } from "@/lib/actions/concept-actions";
+import { DomainErrorContext, useRequiredDomain } from "@/components/ProblemDomainPicker";
 import { TRANSLATION_LINK_OVERRIDE_FIELD } from "@/lib/translation-link-warning";
 import { SAME_TRANSLATION_TITLE_OVERRIDE_FIELD } from "@/lib/translation-title-guard";
 
@@ -13,6 +14,7 @@ const initialState: ConceptCreateActionState = { error: null };
 const ConceptPendingContext = createContext(false);
 
 type ConceptCreateFormLabels = {
+  missingDomain?: string;
   aliasConflictHeading: string;
   duplicateTitleHeading: string;
   duplicateTitleWarning: string;
@@ -34,6 +36,7 @@ export function ConceptCreateForm({
   labels: ConceptCreateFormLabels;
 }) {
   const [state, formAction, pending] = useActionState(createConceptFormAction, initialState);
+  const domain = useRequiredDomain(labels.missingDomain);
   const errorRef = useRef<HTMLDivElement | null>(null);
   const requiresConfirmation = state.errorKind === "same-translation-title" || state.errorKind === "translation-links";
   const errorHeading = state.errorKind === "alias-conflict"
@@ -60,7 +63,7 @@ export function ConceptCreateForm({
       behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
       block: "center"
     });
-  }, [state.error]);
+  }, [state]);
 
   return (
     <ConceptPendingContext.Provider value={pending}>
@@ -69,6 +72,7 @@ export function ConceptCreateForm({
       if (pending) return;
       // Manual dispatch keeps uncontrolled fields and editor drafts after rejection.
       const data = new FormData(event.currentTarget);
+      if (!domain.validate(data)) return;
       const submitter = (event.nativeEvent as SubmitEvent).submitter;
       if (submitter instanceof HTMLButtonElement && submitter.name) data.set(submitter.name, submitter.value);
       startTransition(() => formAction(data));
@@ -77,11 +81,9 @@ export function ConceptCreateForm({
       {state.sameTranslationTitleConfirmed && (
         <input type="hidden" name={SAME_TRANSLATION_TITLE_OVERRIDE_FIELD} value="confirm" />
       )}
-      {state.error && (
+      {!domain.error && state.error && (
         <div ref={errorRef} className="quality-banner translation-link-warning" role="alert" tabIndex={-1}>
-          <strong>
-            {errorHeading}
-          </strong>
+          {state.errorKind !== "domain" && <strong>{errorHeading}</strong>}
           <p>{errorMessage}</p>
           {requiresConfirmation && (
             <ConceptSubmitButton
@@ -101,7 +103,9 @@ export function ConceptCreateForm({
           )}
         </div>
       )}
-      {children}
+      <DomainErrorContext.Provider value={domain.error}>
+        {children}
+      </DomainErrorContext.Provider>
       </fieldset>
     </form>
     </ConceptPendingContext.Provider>

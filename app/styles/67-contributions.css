@@ -357,6 +357,83 @@
 .daily-contribution progress::-webkit-progress-value { background: var(--accent); }
 .daily-contribution progress::-moz-progress-bar { background: var(--accent); }
 
+.classify-link,
+.classify-summary,
+.classify-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.8rem;
+}
+
+.classify-link {
+  color: var(--link);
+  font-size: 0.93rem;
+  font-weight: 650;
+  width: fit-content;
+  max-width: 100%;
+  padding: 0.45rem 0.2rem;
+}
+
+.classify-link:hover,
+.classify-summary a:hover { text-decoration: underline; }
+
+.site-main:has(.classify-form) ~ .floating-friends-menu:not(:focus-within) {
+  visibility: hidden;
+}
+
+.classify-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1.5rem;
+}
+
+.classify-list > li {
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  display: grid;
+  gap: 0.4rem 0.8rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding-block: 0.95rem;
+}
+
+.classify-summary a {
+  color: var(--accent);
+  font-weight: 750;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.classify-list .contribution-task-excerpt {
+  grid-column: 1 / -1;
+  max-height: 3em;
+  overflow-wrap: anywhere;
+}
+
+.classify-form {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  min-width: 0;
+  padding-block: 0.65rem;
+}
+
+.classify-form fieldset {
+  border: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.classify-actions {
+  justify-content: flex-end;
+  margin-top: 0.75rem;
+}
+
+@media (max-width: 480px) {
+  .classify-list .classify-toggle { padding-inline: 0.7rem; }
+  .classify-form .domain-picker-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 .contribution-task-previews {
   display: grid;
   gap: 0.8rem;

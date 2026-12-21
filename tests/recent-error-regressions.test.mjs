@@ -392,6 +392,9 @@ test('concept creation and editing explain alias conflicts in both languages whi
       '@/lib/slug': { ensureSlug: value => value }, '@/lib/markdown': { renderMarkdown: async value => value }
     });
     const data = new FormData(); data.set('title', 'A new concept'); data.set('aliases', 'Sphere'); data.set('language', 'fr'); data.set('bodyMarkdown', 'Keep my $x^2$ draft.');
+    const missing = await actions.createConceptFormAction({ error: null }, data);
+    assert.equal(missing.errorKind, 'domain');
+    data.set('domains', 'geometry');
     const created = await actions.createConceptFormAction({ error: null }, data);
     assert.equal(created.errorKind, 'alias-conflict');
     const edited = await actions.updateConceptFormAction(7, locale, { error: '' }, data);

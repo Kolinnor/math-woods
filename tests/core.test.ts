@@ -3057,7 +3057,8 @@ assert.match(conceptContributorGuidePageSource, /acknowledgeConceptContributorGu
 assert.match(conceptContributorGuidePageSource, /updateConceptContributorGuideAction\.bind/);
 assert.match(conceptContributorGuideActionsSource, /!canUseAdminTools\(user\)/);
 assert.match(conceptContributorGuideActionsSource, /conceptGuideAcknowledgedAt: new Date\(\)/);
-assert.equal((conceptActionsSource.match(/if \(!user\.conceptGuideAcknowledgedAt/g) ?? []).length, 2);
+assert.equal((conceptActionsSource.match(/if \(!user\.conceptGuideAcknowledgedAt/g) ?? []).length, 3);
+assert.match(conceptActionsSource, /classifyConceptAction[\s\S]*?requireModerator\(\)[\s\S]*?if \(!user\.conceptGuideAcknowledgedAt\)[\s\S]*?returnTo=%2Fcontributing%2Ftasks%2Fclassify/);
 assert.match(conceptActionsSource, /!user\.conceptGuideAcknowledgedAt && !isApprovingProposal/);
 assert.match(conceptEditPageSource, /if \(!user\.conceptGuideAcknowledgedAt\)/);
 assert.match(conceptEditPageSource, /\/contributing\/guides\/concepts\?required=1&returnTo=/);

@@ -8,6 +8,8 @@ import { FieldHelp } from "@/components/FieldHelp";
 import { getCurrentUser } from "@/lib/auth";
 import { CONCEPT_TASKS, PROBLEM_TASKS, TRANSLATION_TASKS, contributionTaskCopyKey, contributionTaskListHref, type ContributionTaskKey } from "@/lib/contribution-tasks";
 import { contributionTaskCounts } from "@/lib/contribution-task-items";
+import { conceptsToClassifyCount } from "@/lib/concept-classification";
+import { classificationCopy } from "@/lib/concept-classification-copy";
 import { prisma } from "@/lib/db";
 import { getInterfaceLocale, getTranslations } from "@/lib/i18n/server";
 import { canUseAdminTools, canUseModerationTools } from "@/lib/permissions";
@@ -60,8 +62,9 @@ function TaskCard({ task, buttonLabel, listLabel, completeLabel }: { task: Task;
 }
 
 export default async function ContributionTasksPage() {
-  const [counts, t, interfaceLocale, user] = await Promise.all([
+  const [counts, toClassify, t, interfaceLocale, user] = await Promise.all([
     contributionTaskCounts(prisma),
+    conceptsToClassifyCount(prisma),
     getTranslations(),
     getInterfaceLocale(),
     getCurrentUser()
@@ -77,12 +80,13 @@ export default async function ContributionTasksPage() {
       title: copy.concepts,
       icon: BookOpen,
       tasks: CONCEPT_TASKS.map(taskCard),
+      showClassification: true,
       guideHref: user && canUseAdminTools(user) ? "/contributing/guides/concepts" : null
     },
     { title: copy.problems, icon: ListChecks, tasks: PROBLEM_TASKS.map(taskCard), guideHref: null },
     { title: copy.translations, icon: Languages, tasks: TRANSLATION_TASKS.map(taskCard), guideHref: null }
   ];
-  const remaining = sections.flatMap((section) => section.tasks).reduce((sum, task) => sum + task.remaining, 0);
+  const remaining = sections.flatMap((section) => section.tasks).reduce((sum, task) => sum + task.remaining, toClassify);
 
   return (
     <ForestPageLayout
@@ -120,6 +124,12 @@ export default async function ContributionTasksPage() {
               <div className="contribution-task-grid">
                 {section.tasks.map((task) => <TaskCard key={task.key} task={task} buttonLabel={copy.openRandom} listLabel={copy.viewList} completeLabel={copy.complete} />)}
               </div>
+              {section.showClassification && toClassify > 0 && (
+                <Link className="classify-link" href="/contributing/tasks/classify" prefetch={false}>
+                  <span>{classificationCopy(interfaceLocale).title} · {toClassify}</span>
+                  <span>{copy.viewList} <span aria-hidden="true">→</span></span>
+                </Link>
+              )}
             </section>
           );
         })}
