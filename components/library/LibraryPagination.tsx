@@ -16,12 +16,14 @@ export function LibraryPagination({
   query,
   page,
   totalPages,
+  label,
   locale
 }: {
   pathname: string;
   query: Record<string, string | string[] | undefined>;
   page: number;
   totalPages: number;
+  label?: string;
   locale: "en" | "fr";
 }) {
   if (totalPages <= 1) return null;
@@ -29,7 +31,7 @@ export function LibraryPagination({
   const nextLabel = locale === "fr" ? "Page suivante" : "Next page";
 
   return (
-    <nav className="pagination" aria-label={locale === "fr" ? "Pagination de la bibliothèque" : "Library pagination"}>
+    <nav className="pagination" aria-label={label ?? (locale === "fr" ? "Pagination de la bibliothèque" : "Library pagination")}>
       {page > 1 ? (
         <Link href={pageHref(pathname, query, page - 1) as never} aria-label={previousLabel}>
           <ChevronLeft size={17} aria-hidden="true" />

@@ -7,6 +7,8 @@ import {
 } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { muteDailyContentTask } from "@/lib/daily-content-task";
+import { canUseModerationTools } from "@/lib/permissions";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { EXPLORATIONS_ENABLED } from "@/lib/feature-flags";
@@ -51,6 +53,7 @@ const configurableNotificationTypes = [
   NotificationType.PROBLEM_OF_THE_DAY,
   ...(EXPLORATIONS_ENABLED ? [NotificationType.EXPLORATION_PUBLISHED] : []),
   NotificationType.DAILY_CONCEPT_REVIEW,
+  NotificationType.DAILY_CONTENT_TASK,
   NotificationType.CONTEST_UPDATE
 ] as const;
 
@@ -109,13 +112,22 @@ export async function clearNotificationMenuAction() {
   revalidatePath("/", "layout");
 }
 
+export async function muteDailyContentTaskAction() {
+  const user = await requireUser();
+  if (!canUseModerationTools(user)) return;
+  await assertRateLimit("mute-daily-task:" + user.id, 12, 60_000);
+  await muteDailyContentTask(prisma, user.id);
+  revalidatePath("/", "layout");
+}
+
 export async function updateNotificationPreferencesAction(formData: FormData) {
   const user = await requireUser();
   await assertRateLimit(`notification-preferences:${user.id}`, 20, 60_000);
   const enabledTypes = new Set(formData.getAll("enabledTypes").map(String));
 
   await prisma.$transaction(
-    configurableNotificationTypes.filter(type => (type !== NotificationType.FORUM_REPLIED && type !== NotificationType.FORUM_TOPIC_CREATED) || canAccessForum(user)).map((type) =>
+    configurableNotificationTypes.filter(type => type !== NotificationType.DAILY_CONTENT_TASK || canUseModerationTools(user))
+      .filter(type => (type !== NotificationType.FORUM_REPLIED && type !== NotificationType.FORUM_TOPIC_CREATED) || canAccessForum(user)).map((type) =>
       prisma.notificationPreference.upsert({
         where: {
           userId_type: {

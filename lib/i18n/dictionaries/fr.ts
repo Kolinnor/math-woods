@@ -1314,6 +1314,11 @@ export const fr = {
     problems: "Problèmes",
     translations: "Traductions",
     openRandom: "Ouvrir une page au hasard",
+    viewList: "Voir la liste",
+    listBack: "Toutes les tâches",
+    listEmpty: "Plus rien à faire ici. Merci !",
+    daily: "Tâche du jour",
+    muteDaily: "Ne plus recevoir la tâche du jour",
     complete: "Terminé",
     examplesNote: "La présence d'exemples est détectée grâce aux titres Markdown Example, Examples, Exemple ou Exemples.",
     tasks: {

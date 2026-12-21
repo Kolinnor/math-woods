@@ -27,7 +27,7 @@ import { getInterfaceLocale, getTranslations } from "@/lib/i18n/server";
 import { mergeLatexPreferences, type LatexPreferenceValues } from "@/lib/latex-preferences";
 import { contentLanguageLabel } from "@/lib/languages";
 import { configuredOAuthProviders, oauthProviderKey, oauthProviderLabel } from "@/lib/oauth";
-import { assignableRolesFor, canAssignRole, canManageUserRoles, canUseOwnerTools } from "@/lib/permissions";
+import { assignableRolesFor, canAssignRole, canManageUserRoles, canUseModerationTools, canUseOwnerTools } from "@/lib/permissions";
 import { roleLabel } from "@/lib/roles";
 import { translationDashboard } from "@/lib/translation-dashboard";
 import { displayNameForUser } from "@/lib/user-display";
@@ -242,6 +242,11 @@ const notificationOptions = [
         description: "When an exploration you follow is published."
       }]
     : []),
+  {
+    type: NotificationType.DAILY_CONTENT_TASK,
+    title: "Daily task",
+    description: "A shared suggestion for improving the site each day."
+  },
   {
     type: NotificationType.DAILY_CONCEPT_REVIEW,
     title: "Daily concept review",
@@ -861,6 +866,7 @@ export default async function SettingsPage({
           <form action={updateNotificationPreferencesAction} className="grid gap-3">
             {notificationOptions.filter(option => option.type !== NotificationType.SITE_IMPROVEMENT_REMINDER
               || (canUseOwnerTools(user) && user.username.toLowerCase() === "ancient-tree"))
+              .filter(option => option.type !== NotificationType.DAILY_CONTENT_TASK || canUseModerationTools(user))
               .filter(option => (option.type !== NotificationType.FORUM_REPLIED && option.type !== NotificationType.FORUM_TOPIC_CREATED) || canAccessForum(user)).map((option) => {
               const enabled = notificationPreferenceMap.get(option.type)
                 ?? notificationPreferenceDefault(option.type, user.role);

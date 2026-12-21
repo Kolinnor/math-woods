@@ -1,3 +1,5 @@
+import { sendDailyContentTask } from "@/lib/daily-content-task";
+import { prisma } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { sendContributionRequestReminders } from "@/lib/contribution-request-reminders";
 import { sendDailyConceptReviews } from "@/lib/daily-concept-reviews";
@@ -27,12 +29,13 @@ export async function GET(request: Request) {
     return NextResponse.json({ ok: false }, { status: 401 });
   }
 
-  const [contributionRequests, dailyConceptReviews, trustedUserCandidates] = await Promise.all([
+  const [contributionRequests, dailyConceptReviews, trustedUserCandidates, dailyContentTask] = await Promise.all([
     sendContributionRequestReminders(),
     sendDailyConceptReviews(),
-    scanTrustedUserCandidates()
+    scanTrustedUserCandidates(),
+    sendDailyContentTask(prisma)
   ]);
-  return NextResponse.json({ ok: true, contributionRequests, dailyConceptReviews, trustedUserCandidates });
+  return NextResponse.json({ ok: true, contributionRequests, dailyConceptReviews, trustedUserCandidates, dailyContentTask });
 }
 
 export async function POST(request: Request) {

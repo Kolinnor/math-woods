@@ -3183,8 +3183,10 @@ assert.match(usersPageSource, /mode === "translations"/);
 assert.match(usersRankingSelectSource, /new URLSearchParams\(searchParams\.toString\(\)\)/);
 assert.match(usersRankingSelectSource, /nextParams\.delete\("page"\)/);
 assert.match(contributionTasksSource, /canUseModerationTools\(user\)/);
-assert.match(contributionTasksSource, /problem\.isExercise && problem\._count\.conceptExerciseLinks === 0/);
-assert.match(contributionTaskRandomSource, /isExercise: true, conceptExerciseLinks: \{ none: \{\} \}/);
+const contributionItemsSource = readFileSync(join("lib", "contribution-task-items.ts"), "utf-8");
+assert.match(contributionTasksSource, /contributionTaskCounts\(prisma\)/);
+assert.match(contributionTaskRandomSource, /randomContributionItem\(prisma, task, previousSlug\)/);
+assert.match(contributionItemsSource, /"exercises-without-concepts": \[exercises, .*NOT EXISTS .*"ConceptExercise".*"problemId" = p\.id/);
 assert.match(siteImprovementsBoardSource, /requireModerator\(\)/);
 assert.match(siteImprovementDetailSource, /requireModerator\(\)/);
 assert.equal(

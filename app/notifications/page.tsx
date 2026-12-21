@@ -6,6 +6,7 @@ import {
 import Link from "next/link";
 import { Check, Plus, Trash2, X } from "lucide-react";
 import { ForestPageLayout } from "@/components/ForestPageLayout";
+import { DailyTaskNotification } from "@/components/DailyTaskNotification";
 import { AsyncMarkdownInline } from "@/components/AsyncMarkdownInline";
 import { UserAvatar } from "@/components/UserAvatar";
 import { clearNotificationsAction } from "@/lib/actions/notification-actions";
@@ -111,6 +112,9 @@ export default async function NotificationsPage() {
           const localizedNotification = localizeNotification(notification, interfaceLocale, {
             recentRegistrationCount
           });
+          if (!notification.readAt && notification.type === NotificationType.DAILY_CONTENT_TASK) {
+            return <DailyTaskNotification key={notification.id} id={notification.id} {...localizedNotification} muteLabel={t.contributionTasks.muteDaily} />;
+          }
           const content = (
             <div className="notification-item-main">
               {notification.actor && <UserAvatar user={notification.actor} size="sm" />}

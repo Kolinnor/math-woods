@@ -2,6 +2,7 @@ import { NotificationType } from "@prisma/client";
 import Link from "next/link";
 import { Bell, Trash2, X } from "lucide-react";
 import { AutoClosingDetails } from "@/components/AutoClosingDetails";
+import { DailyTaskNotification } from "@/components/DailyTaskNotification";
 import { AsyncMarkdownInline } from "@/components/AsyncMarkdownInline";
 import { UserAvatar } from "@/components/UserAvatar";
 import { clearNotificationMenuAction } from "@/lib/actions/notification-actions";
@@ -96,6 +97,9 @@ export async function NotificationsMenu({ userId }: { userId: number }) {
             const localizedNotification = localizeNotification(notification, interfaceLocale, {
               recentRegistrationCount
             });
+            if (notification.type === NotificationType.DAILY_CONTENT_TASK) {
+              return <DailyTaskNotification key={notification.id} id={notification.id} {...localizedNotification} muteLabel={t.contributionTasks.muteDaily} />;
+            }
             return (
               <Link
                 key={notification.id}

@@ -1,3 +1,6 @@
+import { parseContributionTaskKey, contributionTaskCopyKey } from "./contribution-tasks.ts";
+import { en } from "./i18n/dictionaries/en.ts";
+import { fr } from "./i18n/dictionaries/fr.ts";
 import { contentEditNotificationCopy, parseEditNotificationPayload } from "./content-edit-notification-copy.ts";
 import { problemLikeNotificationCopy } from "./problem-like-notification-copy.ts";
 import { NotificationType } from "@prisma/client";
@@ -272,6 +275,16 @@ function localizedLibraryKind(body: string) {
   if (body.includes("historical milestone")) return "repère historique";
   if (body.includes("mathematician")) return "mathématicien";
   return "référence";
+}
+
+function dailyTaskCopy(notification: LocalizableNotification, locale: InterfaceLocale) {
+  const task = parseContributionTaskKey(notification.title);
+  const copy = locale === "fr" ? fr.contributionTasks : en.contributionTasks;
+  const label = task ? copy.tasks[contributionTaskCopyKey(task)].title : copy.title;
+  // Older alerts have no count. Keep the snapshot from delivery to avoid querying the queue on every page.
+  const count = Number(notification.body);
+  const body = task && Number.isSafeInteger(count) && count > 0 ? `${label} · ${copy.remaining(count)}` : label;
+  return { title: copy.daily, body };
 }
 
 function localizeFrenchNotification(notification: LocalizableNotification): LocalizedNotification {
@@ -620,6 +633,8 @@ function localizeFrenchNotification(notification: LocalizableNotification): Loca
         body: "L’exploration est prête à être lue."
       };
     }
+    case NotificationType.DAILY_CONTENT_TASK:
+      return dailyTaskCopy(notification, "fr");
     case NotificationType.DAILY_CONCEPT_REVIEW:
       return {
         title: "Révision quotidienne d’un concept",
@@ -691,6 +706,9 @@ export function localizeNotification(
   locale: InterfaceLocale,
   context: NotificationLocalizationContext = {}
 ) {
+  if (locale === "en" && notification.type === NotificationType.DAILY_CONTENT_TASK) {
+    return dailyTaskCopy(notification, locale);
+  }
   if (notification.type === NotificationType.SOLUTION_EDITED || notification.type === NotificationType.LIBRARY_ENTRY_EDITED) {
     const payload = parseEditNotificationPayload(notification.body);
     if (payload) return contentEditNotificationCopy(payload, locale);

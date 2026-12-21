@@ -1619,6 +1619,23 @@ body:has(.home-dashboard-guest) .guest-home-sign-in {
   border-left: 3px solid var(--accent);
 }
 
+.daily-task-notification {
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 0 0.45rem 0 0;
+}
+
+.daily-task-notification > a {
+  color: inherit;
+  padding: 0.8rem 0.9rem;
+}
+
+.daily-task-notification .notification-close-button {
+  color: var(--muted);
+  min-height: 2.25rem;
+  min-width: 2.25rem;
+}
+
 .notification-action-item:hover {
   background: transparent;
 }

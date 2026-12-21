@@ -380,6 +380,7 @@ enum NotificationType {
   PROBLEM_OF_THE_DAY
   EXPLORATION_PUBLISHED
   DAILY_CONCEPT_REVIEW
+  DAILY_CONTENT_TASK
   CONTEST_UPDATE
   TRUSTED_USER_CANDIDATE
   TRUSTED_USER_PROMOTED
@@ -3085,6 +3086,14 @@ model TrustedUserRecommendation {
 
   @@index([status, createdAt])
   @@index([decidedById])
+}
+
+// The day's shared starting set also prevents repeated cron runs from resending cleared alerts.
+model DailyContentTask {
+  dateKey      String   @id
+  task         String
+  initialItems String[]
+  createdAt    DateTime @default(now())
 }
 
 model DailyConceptReview {

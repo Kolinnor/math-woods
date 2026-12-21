@@ -1,20 +1,36 @@
-export const CONTRIBUTION_TASK_KEYS = [
+import type { Dictionary } from "./i18n/types.ts";
+
+export const CONCEPT_TASKS = [
   "stub-concepts",
   "usable-concepts",
   "edited-concepts",
   "concepts-without-examples",
   "concepts-without-exercises",
-  "concepts-without-references",
+  "concepts-without-references"
+] as const;
+export const PROBLEM_TASKS = [
   "unreviewed-problems",
   "needs-work-problems",
-  "exercises-without-concepts",
+  "exercises-without-concepts"
+] as const;
+export const TRANSLATION_TASKS = [
   "problems-missing-fr",
   "problems-missing-en",
   "concepts-missing-fr",
   "concepts-missing-en"
 ] as const;
 
+export const CONTRIBUTION_TASK_KEYS = [...CONCEPT_TASKS, ...PROBLEM_TASKS, ...TRANSLATION_TASKS] as const;
 export type ContributionTaskKey = (typeof CONTRIBUTION_TASK_KEYS)[number];
+
+export function contributionTaskCopyKey(task: ContributionTaskKey) {
+  return task.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase()) as keyof Dictionary["contributionTasks"]["tasks"];
+}
+
+export function contributionTaskListHref(task: ContributionTaskKey) {
+  return `/contributing/tasks/list?task=${task}`;
+}
+
 export type ProblemTranslationTaskKey = "problems-missing-fr" | "problems-missing-en";
 
 type TranslatablePage = {

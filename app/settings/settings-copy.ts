@@ -312,6 +312,8 @@ const frenchSettingsText: Record<string, string> = {
     "Lorsque l'un de vos problèmes est sélectionné comme problème du jour.",
   "Exploration publications": "Publications d'explorations",
   "When an exploration you follow is published.": "Lorsqu'une exploration que vous suivez est publiée.",
+  "Daily task": "Tâche du jour",
+  "A shared suggestion for improving the site each day.": "Chaque jour, une tâche à accomplir ensemble pour améliorer le site.",
   "Daily concept review": "Révision quotidienne d'un concept",
   "For trusted users and admins: one older concept to improve, with no new suggestion until it is handled.":
     "Pour les utilisateurs de confiance et les administrateurs : un ancien concept à améliorer, sans nouvelle suggestion avant son traitement.",

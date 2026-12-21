@@ -2,6 +2,7 @@ import { ContributionRequestStatus } from "@prisma/client";
 import type { Route } from "next";
 import Link from "next/link";
 import { ContributionRequestDialog } from "@/components/ContributionRequestDialog";
+import { DailyContribution } from "@/components/DailyContribution";
 import { ForestPageLayout } from "@/components/ForestPageLayout";
 import { MarkdownBlock } from "@/components/MarkdownBlock";
 import { UserName } from "@/components/UserName";
@@ -81,6 +82,7 @@ export default async function ContributingPage({
       }
     >
       <div className="mt-8 grid gap-7">
+        <DailyContribution />
         <section id="requests" className="contribution-request-board">
           <div className="contribution-request-board-header">
             <div>
