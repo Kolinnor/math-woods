@@ -287,8 +287,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                     <Link href="/contest">{t.nav.contest}</Link>
                   </div>
                   <div className="nav-menu-divider nav-menu-primary-divider" />
-                  <Link href="/search">{t.common.search}</Link>
-                  <Link href={"/announcements" as Route}>{t.nav.announcements}</Link>
                   <Link href="/recent-changes">{t.nav.recentChanges}</Link>
                   <Link href={"/contributing/tasks" as Route}>{t.nav.contributionTasks}</Link>
                   {user && canUseAdminTools(user) && <Link href="/contributing">{t.nav.contributing}</Link>}

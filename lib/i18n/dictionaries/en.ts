@@ -47,7 +47,6 @@ export const en = {
     searchPlaceholder: "Search",
     moreAriaLabel: "Open navigation menu",
     moreTitle: "More",
-    announcements: "Announcements",
     recentChanges: "Recent changes",
     contributing: "Requests",
     contributionTasks: "Contribute",
