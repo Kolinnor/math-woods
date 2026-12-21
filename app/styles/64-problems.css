@@ -3949,3 +3949,520 @@ body:has(.problem-detail-shell) {
 .recommendation-renew-status { color: var(--mw-secondary); font-size: .85rem; margin: .6rem 0; }
 .recommendation-reader-panel > footer { gap: .75rem; flex-wrap: wrap; }
 .home-recommendation-grid > a:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+/* Guided exercises ("Sous forme d'exercice guidé") */
+:root {
+  --guided-surface: #fbf7ec;
+  --guided-surface-strong: #f5eedb;
+}
+:is([data-theme="dim"], [data-theme="dark"]) {
+  --guided-surface: var(--panel);
+  --guided-surface-strong: var(--panel-muted);
+}
+.guided-exercises {
+  background: var(--guided-surface);
+  border: 2px solid var(--accent-border);
+  border-radius: 12px;
+  box-shadow: 0 1px 0 var(--line), 0 6px 18px -12px rgba(20, 60, 40, 0.35);
+  margin-top: 1.5rem;
+  overflow: hidden;
+}
+.guided-exercises-summary {
+  align-items: center;
+  background: var(--accent-soft);
+  cursor: pointer;
+  display: flex;
+  gap: 0.9rem;
+  list-style: none;
+  padding: 1rem 1.15rem;
+}
+.guided-exercises-summary::-webkit-details-marker {
+  display: none;
+}
+.guided-exercises-icon {
+  align-items: center;
+  background: var(--accent);
+  border-radius: 10px;
+  color: #fff;
+  display: inline-flex;
+  flex: none;
+  height: 2.6rem;
+  justify-content: center;
+  width: 2.6rem;
+}
+.guided-exercises-heading {
+  display: grid;
+  flex: 1;
+  gap: 0.15rem;
+  min-width: 0;
+}
+.guided-exercises-heading strong {
+  color: var(--ink);
+  font-size: 1.12rem;
+  font-weight: 800;
+}
+.guided-exercises-heading small {
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+.guided-exercises-count {
+  background: var(--accent);
+  border-radius: 999px;
+  color: #fff;
+  flex: none;
+  font-size: 0.82rem;
+  font-weight: 750;
+  padding: 0.25rem 0.7rem;
+}
+.guided-exercises-chevron {
+  color: var(--accent);
+  flex: none;
+  transition: transform 160ms ease;
+}
+.guided-exercises[open] .guided-exercises-chevron {
+  transform: rotate(180deg);
+}
+.guided-exercises[open] .guided-exercises-summary {
+  border-bottom: 1px solid var(--line);
+}
+.guided-exercises-body {
+  display: grid;
+  gap: 1rem;
+  padding: 1rem 1.15rem 1.2rem;
+}
+.guided-exercises-tabs {
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+}
+.guided-exercises-tab {
+  background: transparent;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  color: var(--muted);
+  display: grid;
+  gap: 0.1rem;
+  margin-bottom: -1px;
+  min-height: 0;
+  padding: 0.45rem 0.9rem 0.55rem;
+  text-align: left;
+}
+.guided-exercises-tab strong {
+  font-size: 0.92rem;
+}
+.guided-exercises-tab span {
+  font-size: 0.76rem;
+  font-weight: 500;
+}
+.guided-exercises-tab:hover {
+  background: var(--panel-muted);
+  color: var(--ink);
+}
+.guided-exercises-tab.active {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+}
+.guided-exercise {
+  display: grid;
+  gap: 0.85rem;
+}
+.guided-exercise-top {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  justify-content: space-between;
+}
+.guided-exercise-top .meta {
+  margin: 0;
+}
+.guided-exercise-link {
+  align-items: center;
+  background: none;
+  border: 0;
+  color: var(--link);
+  display: inline-flex;
+  font-size: 0.84rem;
+  font-weight: 700;
+  gap: 0.35rem;
+  margin-left: auto;
+  min-height: 0;
+  padding: 0;
+}
+.guided-exercise-link:hover {
+  background: none;
+  text-decoration: underline;
+}
+.guided-exercise-intro {
+  color: var(--muted);
+  font-style: italic;
+}
+.guided-exercise-steps {
+  display: grid;
+  gap: 0;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.guided-step {
+  display: grid;
+  gap: 0 0.85rem;
+  grid-template-columns: 2rem 1fr;
+  padding-bottom: 1rem;
+  position: relative;
+}
+.guided-step:not(:last-child)::before {
+  background: var(--line);
+  bottom: 0;
+  content: "";
+  left: calc(1rem - 1px);
+  position: absolute;
+  top: 2rem;
+  width: 2px;
+}
+.guided-step-number {
+  align-items: center;
+  background: var(--guided-surface);
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  color: var(--accent);
+  display: inline-flex;
+  font-size: 0.9rem;
+  font-weight: 800;
+  height: 2rem;
+  justify-content: center;
+  position: relative;
+  width: 2rem;
+}
+.guided-step.answered .guided-step-number {
+  background: var(--accent);
+  color: #fff;
+}
+.guided-step-content {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  padding-top: 0.2rem;
+}
+.guided-step-content > .prose-math,
+.guided-step-content .prose-math > :first-child {
+  margin-top: 0;
+}
+.guided-step-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.guided-chip {
+  align-items: center;
+  background: var(--guided-surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  display: inline-flex;
+  font-size: 0.78rem;
+  font-weight: 700;
+  gap: 0.3rem;
+  min-height: 0;
+  padding: 0.22rem 0.65rem;
+}
+.guided-chip:hover {
+  background: var(--panel-muted);
+  color: var(--ink);
+}
+.guided-chip.hint.on {
+  background: var(--notice-amber-bg);
+  border-color: var(--notice-amber-border);
+  color: var(--notice-amber-stripe);
+}
+.guided-chip.answer.on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.guided-reveal {
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  padding: 0.6rem 0.85rem;
+}
+.guided-reveal.hint {
+  background: var(--notice-amber-bg);
+  border-left-color: var(--notice-amber-stripe);
+}
+.guided-reveal.answer {
+  background: var(--panel-muted);
+}
+.guided-exercises-propose {
+  align-items: center;
+  display: inline-flex;
+  gap: 0.4rem;
+  justify-self: start;
+}
+@media (max-width: 640px) {
+  .guided-exercises-summary {
+    flex-wrap: wrap;
+  }
+  .guided-exercises-heading small {
+    display: none;
+  }
+}
+.guided-chip:hover,
+.guided-exercises-tab:hover {
+  background: var(--guided-surface-strong);
+}
+.guided-exercise-byline {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.9rem;
+  gap: 0.35rem;
+  margin: 0;
+}
+.guided-exercise-byline > span:first-of-type,
+.guided-exercise-byline-count {
+  color: var(--muted);
+}
+.guided-exercise-tools {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin-left: auto;
+}
+.guided-exercise-tools .guided-exercise-link {
+  margin-left: 0;
+}
+.guided-exercise-author {
+  font-weight: 700;
+}
+.guided-exercise-author-picker {
+  display: inline-block;
+  position: relative;
+}
+.guided-exercise-author.editable {
+  background: transparent;
+  border: 1px dashed transparent;
+  border-radius: 6px;
+  color: var(--ink);
+  cursor: pointer;
+  min-height: 0;
+  padding: 0.1rem 0.35rem;
+}
+.guided-exercise-author.editable:hover,
+.guided-exercise-author.editable[aria-expanded="true"] {
+  background: var(--guided-surface-strong);
+  border-color: var(--line-strong);
+}
+.guided-exercise-author.editable svg:last-child {
+  color: var(--muted);
+}
+.guided-author-popover {
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  box-shadow: 0 10px 28px -12px rgba(0, 0, 0, 0.35);
+  display: grid;
+  gap: 0.5rem;
+  left: 0;
+  min-width: 17rem;
+  padding: 0.75rem;
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  z-index: 20;
+}
+.guided-author-popover-head {
+  align-items: center;
+  display: flex;
+  font-size: 0.84rem;
+  gap: 0.5rem;
+  justify-content: space-between;
+}
+.guided-author-popover p {
+  font-size: 0.84rem;
+  margin: 0;
+}
+.guided-author-option {
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: var(--ink);
+  justify-content: flex-start;
+  min-height: 0;
+  padding: 0.35rem 0.45rem;
+  text-align: left;
+}
+.guided-author-option:hover {
+  background: var(--panel-muted);
+}
+.guided-exercise-form {
+  display: grid;
+  gap: 1rem;
+}
+.guided-exercise-form-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.guided-exercise-delete {
+  align-items: center;
+  display: inline-flex;
+  gap: 0.35rem;
+  margin-left: auto;
+}
+.guided-fields {
+  display: grid;
+  gap: 1rem;
+}
+.guided-fields-label {
+  display: grid;
+  gap: 0.35rem;
+}
+.guided-fields-label > span {
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+.guided-fields-list {
+  display: grid;
+  gap: 0.9rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.guided-fields-question {
+  background: var(--guided-surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  display: grid;
+  gap: 0.7rem;
+  padding: 0.85rem;
+}
+.guided-fields-question-head {
+  align-items: center;
+  display: flex;
+  gap: 0.6rem;
+}
+.guided-fields-tools {
+  display: inline-flex;
+  gap: 0.3rem;
+  margin-left: auto;
+}
+.guided-fields-pair {
+  display: grid;
+  gap: 0.7rem;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+}
+.guided-fields-add {
+  align-items: center;
+  display: inline-flex;
+  gap: 0.4rem;
+  justify-self: start;
+}
+.guided-create .field-label-with-help strong {
+  align-items: center;
+  display: inline-flex;
+  gap: 0.4rem;
+}
+.guided-create.enabled {
+  border-color: var(--accent-border);
+  display: grid;
+  gap: 1rem;
+}
+.guided-fields {
+  position: relative;
+}
+.guided-fields-guard {
+  height: 1px;
+  left: 0;
+  opacity: 0;
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  width: 1px;
+}
+.guided-fields-question.missing {
+  border-color: var(--missing);
+  box-shadow: 0 0 0 1px var(--missing);
+}
+.guided-fields-error {
+  color: var(--missing);
+  font-weight: 700;
+  margin: 0;
+}
+/* Exercise tabs carry the author: wider cards, wrapped instead of scrolled so the author picker is not clipped. */
+.guided-exercises-tabs {
+  border-bottom: 0;
+  display: grid;
+  gap: 0.6rem;
+  grid-template-columns: repeat(auto-fill, minmax(14.5rem, 1fr));
+  overflow: visible;
+}
+.guided-exercises-tab {
+  background: var(--guided-surface);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  cursor: pointer;
+  display: grid;
+  gap: 0.3rem;
+  margin-bottom: 0;
+  padding: 0.65rem 0.85rem;
+  position: relative;
+}
+.guided-exercises-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.guided-exercises-tab.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+.guided-exercises-tab-title {
+  color: var(--ink);
+  font-size: 0.98rem;
+}
+.guided-exercises-tab.active .guided-exercises-tab-title {
+  color: var(--accent);
+}
+.guided-exercises-tab-author {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.86rem;
+  gap: 0.3rem;
+}
+.guided-exercises-tab .guided-exercises-tab-count {
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+.guided-exercises-tab .guided-exercise-author {
+  color: var(--ink);
+  font-size: 0.88rem;
+}
+.guided-exercise-top {
+  justify-content: flex-end;
+}
+/* "Exercice 1" and "par Curator" share the first line; the question count goes below. */
+.guided-exercises-tab {
+  align-items: center;
+  column-gap: 0.5rem;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.guided-exercises-tab .guided-exercises-tab-count {
+  grid-column: 1 / -1;
+}
+/* Bottom row: "Suggest another guided exercise" on the left, answer and edit tools on the far right. */
+.guided-exercise-footer {
+  align-items: center;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+  padding-top: 0.85rem;
+}
+.guided-exercise-footer .guided-exercise-tools {
+  margin-left: auto;
+}

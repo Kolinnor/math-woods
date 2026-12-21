@@ -17,6 +17,7 @@ import { parseProblemCitations } from "@/lib/problem-citations";
 import { LiveMarkdownTitleField } from "@/components/LiveMarkdownTitleField";
 import { MarkdownEditor } from "@/components/markdown/MarkdownEditor";
 import { ProblemDifficultyField } from "@/components/ProblemDifficultyField";
+import { GuidedExerciseCreateToggle } from "@/components/GuidedExerciseCreateToggle";
 import { ProblemContentOptions } from "@/components/ProblemContentOptions";
 import { ProblemClassificationFields } from "@/components/ProblemClassificationFields";
 import { ProblemDetailsDisclosure } from "@/components/ProblemDetailsDisclosure";
@@ -352,6 +353,8 @@ export default async function NewProblemPage({
               showSubdomains
             />
           </section>
+
+          {!sourceProblem && <GuidedExerciseCreateToggle locale={interfaceLocale} />}
 
           {sourceProblem && (
             <TranslationCompanionFields

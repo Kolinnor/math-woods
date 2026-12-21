@@ -387,6 +387,8 @@ enum NotificationType {
   LIBRARY_ENTRY_SUBMITTED
   LIBRARY_ENTRY_PUBLISHED
   LIBRARY_ENTRY_CHANGES_REQUESTED
+  HINT_ADDED
+  GUIDED_EXERCISE_ADDED
 }
 
 enum TrustedUserRecommendationStatus {
@@ -503,6 +505,7 @@ model User {
   passwordResetTokens             PasswordResetToken[]
   favorites                       ProblemFavorite[]
   problemHints                    ProblemHint[]
+  guidedExercises                 GuidedExercise[]
   problemHintTranslations         ProblemHint[]                   @relation("ProblemHintTranslator")
   proofs                          ProblemProof[]
   proofTranslations               ProblemProof[]                  @relation("ProblemProofTranslator")
@@ -956,6 +959,8 @@ model Problem {
   domains                  ProblemDomain[]
   favorites                ProblemFavorite[]
   hints                    ProblemHint[]
+  hasGuidedExercise        Boolean                         @default(false)
+  guidedExercises          GuidedExercise[]
   proofs                   ProblemProof[]
   circuitNodes             PlaylistNode[]
   explorationBlocks        ExplorationBlock[]
@@ -3175,4 +3180,38 @@ model LatexPreference {
   markdownHeading6Shortcut String   @default("Ctrl+6")
   updatedAt                DateTime @updatedAt
   user                     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// A problem can be presented as a guided exercise: its proof split into
+// intermediate questions. Guided mode can only be enabled when the problem is created.
+model GuidedExercise {
+  id            Int                      @id @default(autoincrement())
+  problemId     Int
+  authorId      Int?
+  position      Int                      @default(0)
+  introMarkdown String?
+  introHtml     String?
+  createdAt     DateTime                 @default(now())
+  updatedAt     DateTime                 @updatedAt
+  problem       Problem                  @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  author        User?                    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  questions     GuidedExerciseQuestion[]
+
+  @@index([problemId, position])
+  @@index([authorId])
+}
+
+model GuidedExerciseQuestion {
+  id             Int            @id @default(autoincrement())
+  exerciseId     Int
+  position       Int            @default(0)
+  promptMarkdown String
+  promptHtml     String
+  hintMarkdown   String?
+  hintHtml       String?
+  answerMarkdown String?
+  answerHtml     String?
+  exercise       GuidedExercise @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+
+  @@index([exerciseId, position])
 }

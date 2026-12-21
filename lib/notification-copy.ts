@@ -359,6 +359,22 @@ function localizeFrenchNotification(notification: LocalizableNotification): Loca
       const payload = parseEditNotificationPayload(notification.body);
       return payload ? contentEditNotificationCopy(payload, "fr") : { title: notification.type === NotificationType.SOLUTION_EDITED ? "Votre solution a été modifiée" : "Fiche de la bibliothèque modifiée", body: notification.body };
     }
+    case NotificationType.HINT_ADDED: {
+      const actor = notificationActor(notification, " added a hint");
+      return {
+        title: "Nouvelle indication à votre problème",
+        body: problemTitle ? `${actor} a ajouté une indication à « ${problemTitle} ».` : `${actor} a ajouté une indication.`
+      };
+    }
+    case NotificationType.GUIDED_EXERCISE_ADDED: {
+      const actor = notificationActor(notification, " added a guided exercise");
+      return {
+        title: "Nouvel exercice guidé sur votre problème",
+        body: problemTitle
+          ? `${actor} a ajouté un exercice guidé à « ${problemTitle} ».`
+          : `${actor} a ajouté un exercice guidé.`
+      };
+    }
     case NotificationType.PROOF_ADDED: {
       if (notification.title === "Your solution was translated") {
         const actor = notificationActor(notification, " translated your solution");

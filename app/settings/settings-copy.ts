@@ -239,6 +239,12 @@ const frenchSettingsText: Record<string, string> = {
   "Someone edited your problem": "Quelqu'un a modifié votre problème",
   "When another user edits a problem you created.": "Lorsqu'un autre utilisateur modifie un problème que vous avez créé.",
   "Someone added a solution": "Quelqu'un a ajouté une solution",
+  "Someone added a hint": "Quelqu'un a ajouté une indication",
+  "When another user adds a hint to one of your problems.":
+    "Lorsqu'un autre utilisateur ajoute une indication à l'un de vos problèmes.",
+  "Someone added a guided exercise": "Quelqu'un a ajouté un exercice guidé",
+  "When another user adds a guided exercise to one of your problems.":
+    "Lorsqu'un autre utilisateur ajoute un exercice guidé à l'un de vos problèmes.",
   "When another user adds a solution to one of your problems.":
     "Lorsqu'un autre utilisateur ajoute une solution à l'un de vos problèmes.",
   "Someone liked your solution": "Quelqu'un a apprécié votre solution",

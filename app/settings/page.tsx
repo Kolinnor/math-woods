@@ -111,6 +111,16 @@ const notificationOptions = [
     description: "When another user adds a solution to one of your problems."
   },
   {
+    type: NotificationType.HINT_ADDED,
+    title: "Someone added a hint",
+    description: "When another user adds a hint to one of your problems."
+  },
+  {
+    type: NotificationType.GUIDED_EXERCISE_ADDED,
+    title: "Someone added a guided exercise",
+    description: "When another user adds a guided exercise to one of your problems."
+  },
+  {
     type: NotificationType.SOLUTION_VOTED,
     title: "Someone liked your solution",
     description: "When another user marks one of your solutions as useful."
