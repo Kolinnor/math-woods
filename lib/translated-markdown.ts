@@ -20,7 +20,7 @@ export async function resolveProblemLinksForLanguage(
 ) {
   const uniqueSlugs = [...new Set(slugs)];
   if (uniqueSlugs.length === 0) {
-    return new Map<string, { href: string; slug: string; language: string; title: string; difficulty: number | null }>();
+    return new Map<string, { href: string; slug: string; language: string; title: string; difficulty: number | null; translationGroupId: string }>();
   }
 
   const targetLanguage = parseContentLanguage(language);
@@ -29,7 +29,7 @@ export async function resolveProblemLinksForLanguage(
     select: { slug: true, translationGroupId: true, slugRedirects: { where: { sourceSlug: { in: uniqueSlugs } }, select: { sourceSlug: true } } }
   });
   if (problems.length === 0) {
-    return new Map<string, { href: string; slug: string; language: string; title: string; difficulty: number | null }>();
+    return new Map<string, { href: string; slug: string; language: string; title: string; difficulty: number | null; translationGroupId: string }>();
   }
 
   const translations = await prisma.problem.findMany({
@@ -63,6 +63,7 @@ export async function resolveProblemLinksForLanguage(
     return translation ? [problem.slug, ...(problem.slugRedirects ?? []).map(row => row.sourceSlug)].map(slug => [slug, {
       href: `/problems/${translation.slug}`,
       slug: translation.slug,
+      translationGroupId: translation.translationGroupId,
       language: translation.language,
       title: translation.title,
       difficulty: translation.difficulty

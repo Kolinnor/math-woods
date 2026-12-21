@@ -1,152 +1,124 @@
-import { matchingSearchTextIds } from "@/lib/search-text-db";
+import type { Prisma } from "@prisma/client";
 import Link from "next/link";
-import { BookOpen, Clock3, Search, Users } from "lucide-react";
-import { MathDomain } from "@prisma/client";
+import { Bookmark, CheckCheck, Heart, MessageCircle, PenLine, Search } from "lucide-react";
+import { AsyncMarkdownInline } from "@/components/AsyncMarkdownInline";
 import { ForestPageLayout } from "@/components/ForestPageLayout";
-import { ContentLanguageFallback } from "@/components/ContentLanguageFallback";
 import { UserName } from "@/components/UserName";
-import { getCurrentUser } from "@/lib/auth";
+import { articleAccess, articleDate, articleLink, articlePerson, articleUrl, publicArticle } from "@/lib/articles";
+import { moderateArticle } from "@/lib/actions/article-actions";
+import { requireArticleAccess } from "@/lib/article-access";
 import { prisma } from "@/lib/db";
-import { translatedDomainLabel } from "@/lib/domains";
-import { explorationCatalogWhere } from "@/lib/explorations";
-import { getTranslations } from "@/lib/i18n/server";
-import { ACTIVE_CONTENT_LANGUAGES, contentLanguageLabel } from "@/lib/languages";
+import { domainCodeAliases, PROBLEM_DOMAINS, translatedDomainLabel, translatedDomainOptions } from "@/lib/domains";
+import { getInterfaceLocale, getTranslations } from "@/lib/i18n/server";
+import { canUseModerationTools } from "@/lib/permissions";
 import { getPreferredContentLanguage } from "@/lib/server-language";
-import { rankSearchMatches, searchMorphologyVariants } from "@/lib/search-ranking";
-import { selectContentTranslationsByGroup } from "@/lib/translation-routing";
 
-export const dynamic = "force-dynamic";
+const pageSize = 20;
+type Query = { q?: string; domain?: string; scope?: string; sort?: string; page?: string };
 
-export default async function ExplorationsPage({
-  searchParams
-}: {
-  searchParams: Promise<{ q?: string; domain?: string; duration?: string; difficulty?: string }>;
-}) {
-  const preferredLanguage = await getPreferredContentLanguage();
-  const t = await getTranslations();
-  const user = await getCurrentUser();
-  const filters = await searchParams;
-  const query = String(filters.q ?? "").trim();
-  const morphologyVariants = searchMorphologyVariants(query, preferredLanguage);
-  const domain = Object.values(MathDomain).includes(filters.domain as MathDomain) ? filters.domain as MathDomain : null;
-  const maxDuration = Number(filters.duration) || null;
-  const maxDifficulty = Number(filters.difficulty) || null;
-  const normalizedIds = await matchingSearchTextIds("exploration", query ? [query, ...morphologyVariants] : []);
-  const explorationRows = await prisma.playlist.findMany({
-    where: {
-      ...explorationCatalogWhere,
-      language: { in: ACTIVE_CONTENT_LANGUAGES.map(({ code }) => code) },
-      ...(domain ? { domain } : {}),
-      ...(maxDuration ? { estimatedMinutes: { lte: maxDuration } } : {}),
-      ...(maxDifficulty ? { difficulty: { lte: maxDifficulty } } : {}),
-      ...(query
-        ? {
-            OR: [{ id: { in: normalizedIds } }, ...morphologyVariants.flatMap((variant) => [
-              { title: { contains: variant, mode: "insensitive" as const } },
-              { summary: { contains: variant, mode: "insensitive" as const } },
-              { descriptionMarkdown: { contains: variant, mode: "insensitive" as const } },
-              { audience: { contains: variant, mode: "insensitive" as const } }
-            ])]
-          }
-        : {})
-    },
-    orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
-    include: {
-      author: true,
-      pages: { select: { blocks: { select: { id: true } } } },
-      _count: { select: { explorationSessions: true } }
-    }
+export default async function ExplorationsPage({ searchParams }: { searchParams: Promise<Query> }) {
+  const [query, user, locale, language, t] = await Promise.all([
+    searchParams, requireArticleAccess(), getInterfaceLocale(), getPreferredContentLanguage(), getTranslations()
+  ]);
+  const fr = locale === "fr";
+  const moderator = user && canUseModerationTools(user);
+  const scopes = [
+    { key: "all", label: fr ? "Toutes" : "All" },
+    ...(user ? [{ key: "mine", label: fr ? "Mes explorations" : "My explorations" },
+      { key: "saved", label: fr ? "Favoris" : "Bookmarks" }] : []),
+    ...(moderator ? [{ key: "hidden", label: fr ? "Masquées" : "Hidden" }] : [])
+  ];
+  const scope = scopes.find(s => s.key === query.scope)?.key ?? "all";
+  const mine = scope === "mine", hidden = scope === "hidden";
+  const page = Math.max(1, Math.min(10000, Math.trunc(Number(query.page)) || 1));
+  const q = typeof query.q === "string" ? query.q.trim().slice(0, 120) : "";
+  const domains = translatedDomainOptions(PROBLEM_DOMAINS, t.home.domainLabels);
+  const domain = domains.find(d => d.value === query.domain)?.value;
+  const popular = query.sort === "popular";
+  const search = { contains: q, mode: "insensitive" } as const;
+  const filters: Prisma.ExplorationArticleWhereInput = {
+    ...(domain && { domainCodes: { hasSome: domainCodeAliases(domain) } }),
+    ...(q && { OR: [{ title: search }, { summary: search }, { author: { username: search } }, { author: { displayName: search } },
+      ...(mine ? [{ draftTitle: search }] : [])] })
+  };
+  const preferred = { ...publicArticle, ...filters, language };
+  // Only collapse translations that actually match the filters. A saved article
+  // or a shared draft should always open in the language selected by its owner.
+  const visibility: Prisma.ExplorationArticleWhereInput = mine && user ? { ...articleAccess(user.id), hiddenAt: null }
+    : hidden && moderator ? { publishedAt: { not: null }, hiddenAt: { not: null } }
+    : scope === "saved" && user ? { ...publicArticle, savedBy: { some: { id: user.id } } }
+    : { ...publicArticle, translations: { none: preferred }, NOT: { original: { is: preferred } } };
+  const rows = await prisma.explorationArticle.findMany({
+    where: { AND: [visibility, filters] },
+    select: { ...articleLink, publishedAt: true, domainCodes: true, summary: true, reviewedById: true, draftTitle: mine,
+      author: { select: articlePerson }, _count: { select: { likedBy: true, comments: true } } },
+    orderBy: mine ? [{ updatedAt: "desc" }, { id: "desc" }] : [
+      ...(popular ? [{ likedBy: { _count: "desc" as const } }] : []), { publishedAt: "desc" }, { id: "desc" }
+    ], take: pageSize + 1, skip: (page - 1) * pageSize
   });
-  const selectedExplorations = selectContentTranslationsByGroup(explorationRows, preferredLanguage);
-  const explorations = query
-    ? rankSearchMatches(
-        selectedExplorations.map((exploration) => ({
-          item: exploration,
-          title: exploration.title,
-          slug: exploration.slug,
-          language: exploration.language,
-          searchText: [
-            exploration.summary,
-            exploration.descriptionMarkdown,
-            exploration.audience
-          ]
-        })),
-        query,
-        preferredLanguage,
-        morphologyVariants
-      ).map(({ item }) => item)
-    : selectedExplorations;
-  const sessions = user
-    ? await prisma.explorationSession.findMany({
-        where: { userId: user.id, playlistId: { in: explorations.map((exploration) => exploration.id) } },
-        select: { playlistId: true, visitedBlockKeys: true, status: true }
-      })
-    : [];
-  const sessionsByExploration = new Map(sessions.map((session) => [session.playlistId, session]));
-  explorations.sort((left, right) => {
-    const leftActive = sessionsByExploration.has(left.id) ? 1 : 0;
-    const rightActive = sessionsByExploration.has(right.id) ? 1 : 0;
-    return rightActive - leftActive;
-  });
-
-  return (
-    <ForestPageLayout
-      title="Explorations"
-      heroImage="/art/playlists-forest-lodge.webp"
-      heroAlt="Ivan Shishkin, Forest Lodge"
-      meta={<><p>{explorations.length} publications</p><p>{contentLanguageLabel(preferredLanguage)}</p></>}
-      actions={<Link href={"/explorations/new" as never} className="button">New exploration</Link>}
-    >
-      <form className="exploration-catalog-filters">
-        <label className="exploration-catalog-search"><Search size={17} /><input name="q" defaultValue={query} placeholder="Search title, topic or audience" aria-label="Search explorations" /></label>
-        <select name="domain" defaultValue={domain ?? ""} aria-label="Mathematics domain">
-          <option value="">All domains</option>
-          {Object.values(MathDomain).map((item) => (
-            <option key={item} value={item}>{translatedDomainLabel(item, t.home.domainLabels)}</option>
-          ))}
-        </select>
-        <select name="duration" defaultValue={maxDuration ?? ""} aria-label="Maximum duration">
-          <option value="">Any duration</option><option value="15">15 min or less</option><option value="30">30 min or less</option><option value="60">1 hour or less</option><option value="180">3 hours or less</option>
-        </select>
-        <select name="difficulty" defaultValue={maxDifficulty ?? ""} aria-label="Maximum difficulty">
-          <option value="">Any difficulty</option><option value="25">Gentle</option><option value="50">Intermediate</option><option value="75">Advanced</option><option value="100">All levels</option>
-        </select>
-        <button type="submit" className="secondary">Apply</button>
-      </form>
-
-      <div className="exploration-catalog-list">
-        {explorations.map((exploration) => {
-          const session = sessionsByExploration.get(exploration.id);
-          const blockCount = exploration.pages.reduce((count, page) => count + page.blocks.length, 0);
-          const visited = Array.isArray(session?.visitedBlockKeys) ? session.visitedBlockKeys.length : 0;
-          const progress = blockCount ? Math.min(100, Math.round((visited / blockCount) * 100)) : 0;
-          return (
-            <article key={exploration.id} className="exploration-catalog-item">
-              <Link href={`/explorations/${exploration.slug}/start` as never} className="exploration-catalog-cover" aria-label={exploration.title}>
-                <img src={exploration.coverImageUrl || "/art/playlists-forest-lodge.webp"} alt="" loading="lazy" />
-              </Link>
-              <div className="exploration-catalog-copy">
-                <p className="eyebrow">{translatedDomainLabel(exploration.domain, t.home.domainLabels)}</p>
-                <h2><Link href={`/explorations/${exploration.slug}/start` as never}>{exploration.title}<ContentLanguageFallback language={exploration.language} expectedLanguage={preferredLanguage} /></Link></h2>
-                <p>{exploration.summary || "An interactive mathematical exploration."}</p>
-                <div className="exploration-catalog-meta">
-                  <span><BookOpen size={15} /> {blockCount} blocks</span>
-                  <span><Clock3 size={15} /> {exploration.estimatedMinutes ? `${exploration.estimatedMinutes} min` : "Open-ended"}</span>
-                  <span><Users size={15} /> {exploration._count.explorationSessions} readers</span>
-                  <span>by <UserName user={exploration.author} /></span>
-                </div>
-                {session && (
-                  <div className="exploration-catalog-progress">
-                    <span style={{ width: `${progress}%` }} /><small>{session.status === "COMPLETED" ? "Completed" : `${progress}% read`}</small>
-                  </div>
-                )}
-              </div>
-              <Link href={`/explorations/${exploration.slug}/start` as never} className="button secondary">{session ? "Resume" : "Start"}</Link>
-            </article>
-          );
-        })}
-        {explorations.length === 0 && <p className="muted exploration-catalog-empty">No public explorations match these filters.</p>}
-      </div>
-    </ForestPageLayout>
-  );
+  const href = (target: string, n = 1) => {
+    const params = new URLSearchParams();
+    if (target !== "all") params.set("scope", target);
+    if (q) params.set("q", q);
+    if (domain) params.set("domain", domain);
+    if (popular) params.set("sort", "popular");
+    if (n > 1) params.set("page", String(n));
+    return ("/explorations" + (params.size ? "?" + params : "")) as never;
+  };
+  const placeholder = fr ? "Titre, résumé ou auteur" : "Title, summary or author";
+  return <ForestPageLayout className="essay-shell" heroImage="/art/playlists-forest-lodge.webp" titleBelowHero title="Explorations"
+    actions={<Link className="button" href="/explorations/new"><PenLine size={16} />{fr ? "Écrire une exploration" : "Write an exploration"}</Link>}>
+    {user && <nav className="essay-scopes">{scopes.map(s =>
+      <Link key={s.key} aria-current={scope === s.key ? "page" : undefined} href={href(s.key)}>
+        {s.key === "saved" && <Bookmark size={14} />}{s.label}
+      </Link>)}</nav>}
+    <form className="essay-search" action="/explorations" key={[q, domain, scope, popular].join(":")}>
+      {scope !== "all" && <input type="hidden" name="scope" value={scope} />}
+      <input type="search" name="q" defaultValue={q} aria-label={placeholder} placeholder={placeholder} maxLength={120} />
+      <select name="domain" defaultValue={domain ?? ""} aria-label={fr ? "Domaine" : "Subject"}>
+        <option value="">{fr ? "Tous les domaines" : "All subjects"}</option>
+        {domains.map(d => <option key={d.value} value={d.value}>{d.label}</option>)}
+      </select>
+      {!mine && <select name="sort" defaultValue={popular ? "popular" : "recent"} aria-label={fr ? "Trier par" : "Sort by"}>
+        <option value="recent">{fr ? "Plus récentes" : "Newest"}</option>
+        <option value="popular">{fr ? "Plus appréciées" : "Most liked"}</option>
+      </select>}
+      <button type="submit" className="secondary" aria-label={fr ? "Rechercher" : "Search"}><Search size={17} /></button>
+    </form>
+    <div className="essay-list">
+      {!rows.length && <div className="essay-empty">
+        {q || domain || page > 1 ? <>{fr ? "Aucun résultat." : "No results."} <Link href={("/explorations?scope=" + scope) as never}>{fr ? "Effacer les filtres" : "Reset filters"}</Link></>
+        : scope === "saved" ? (fr ? "Aucun favori pour le moment." : "No bookmarks yet.")
+        : hidden ? (fr ? "Aucune exploration masquée." : "No hidden explorations.")
+        : (fr ? "Aucune exploration pour le moment." : "No explorations yet.")}
+      </div>}
+      {rows.slice(0, pageSize).map(row => {
+        const draft = mine && row.draftTitle != null;
+        const title = draft ? row.draftTitle : row.title;
+        return <article className="essay-row" key={row.id}>
+          <div className="essay-eyebrow">
+            {row.domainCodes.map(code => translatedDomainLabel(code, t.home.domainLabels)).join(" · ")}
+            {row.language !== language && <span>{row.language.toUpperCase()}</span>}
+            {draft && <span>{fr ? "Brouillon" : "Draft"}</span>}
+            {row.reviewedById && !draft && <span><CheckCheck size={16} /> {fr ? "Relue" : "Reviewed"}</span>}
+          </div>
+          <h2>{hidden ? row.title : <Link href={(mine ? "/explorations/" + row.slug + "/edit" : articleUrl(row)) as never}>
+            <AsyncMarkdownInline markdown={title || (fr ? "Sans titre" : "Untitled")} />
+          </Link>}</h2>
+          {!draft && row.summary && <p><AsyncMarkdownInline markdown={row.summary} /></p>}
+          <div className="essay-meta">
+            <Link href={`/profile/${row.author.profileSlug}`}><UserName user={row.author} /></Link>
+            {row.publishedAt && <time>{articleDate(row.publishedAt, fr)}</time>}
+            {mine && row.publishedAt && <Link href={articleUrl(row) as never}>{fr ? "Version publiée" : "Published version"}</Link>}
+            {hidden && <form action={moderateArticle.bind(null, row.id, false)}><button className="secondary">{fr ? "Rétablir" : "Restore"}</button></form>}
+            {row.publishedAt && <span className="essay-counts"><Heart size={14} />{row._count.likedBy} <MessageCircle size={14} />{row._count.comments}</span>}
+          </div>
+        </article>;
+      })}
+    </div>
+    <nav className="essay-meta">
+      {page > 1 && <Link href={href(scope, page - 1)}>{fr ? "Précédente" : "Previous"}</Link>}
+      {rows.length > pageSize && <Link href={href(scope, page + 1)}>{fr ? "Suivante" : "Next"}</Link>}
+    </nav>
+  </ForestPageLayout>;
 }

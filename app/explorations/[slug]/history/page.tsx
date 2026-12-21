@@ -1,60 +1,37 @@
 import Link from "next/link";
-import { ArrowLeft, FileClock } from "lucide-react";
 import { notFound } from "next/navigation";
+import { requireArticleAccess } from "@/lib/article-access";
+import { AsyncMarkdownInline } from "@/components/AsyncMarkdownInline";
 import { ForestPageLayout } from "@/components/ForestPageLayout";
-import { UserName } from "@/components/UserName";
-import { getCurrentUser } from "@/lib/auth";
+import { ArticleBody } from "@/components/articles/ArticleBody";
+import { articleDate, articleSnapshot, articleUrl, publicArticle } from "@/lib/articles";
 import { prisma } from "@/lib/db";
-import { canViewExploration } from "@/lib/explorations";
+import { getInterfaceLocale } from "@/lib/i18n/server";
 
-export const dynamic = "force-dynamic";
-
-export default async function ExplorationHistoryPage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
-  const user = await getCurrentUser();
-  const exploration = await prisma.playlist.findUnique({
-    where: { slug },
-    include: {
-      collaborators: true,
-      editions: {
-        include: { publishedBy: true },
-        orderBy: { publishedAt: "desc" },
-        take: 50
-      }
-    }
+export default async function ArticleHistory({ params, searchParams }: {
+  params: Promise<{ slug: string }>; searchParams: Promise<{ version?: string }>;
+}) {
+  await requireArticleAccess();
+  const [{ slug }, { version }, locale] = await Promise.all([params, searchParams, getInterfaceLocale()]);
+  const fr = locale === "fr";
+  const entry = await prisma.explorationArticle.findFirst({
+    where: { slug, ...publicArticle }, select: { id: true, slug: true, language: true, revision: true,
+      revisions: { orderBy: { version: "desc" }, select: { version: true, publishedAt: true } } }
   });
-  if (!exploration || !canViewExploration(user, exploration)) notFound();
-
-  return (
-    <ForestPageLayout
-      title={`${exploration.title}: history`}
-      eyebrow="Change history"
-      heroImage={exploration.coverImageUrl || "/art/playlists-forest-lodge.webp"}
-      heroAlt="Exploration change history"
-      description="Recent changes are recorded automatically."
-      meta={<p>{exploration.editions.length} recent changes</p>}
-      actions={<Link href={`/explorations/${exploration.slug}/start` as never} className="button secondary"><ArrowLeft size={16} /> Read</Link>}
-    >
-      <div className="exploration-edition-list">
-        {exploration.editions.map((change) => (
-          <article key={change.id} id={`change-${change.id}`}>
-            <FileClock size={20} />
-            <div>
-              <h2>{change.changeSummary || "Published exploration"}</h2>
-              <span className="muted text-sm">
-                {change.publishedAt.toLocaleString("en-US")}
-                {change.publishedBy && (
-                  <>
-                    {" / "}
-                    <UserName user={change.publishedBy} />
-                  </>
-                )}
-              </span>
-            </div>
-          </article>
-        ))}
-        {exploration.editions.length === 0 && <p className="muted">No changes have been recorded yet.</p>}
-      </div>
-    </ForestPageLayout>
-  );
+  if (!entry) notFound();
+  const chosen = version ? Number(version) : entry.revision;
+  if (!entry.revisions.some(r => r.version === chosen)) notFound();
+  const record = await prisma.explorationArticleRevision.findUnique({
+    where: { articleId_version: { articleId: entry.id, version: chosen }, article: publicArticle }
+  });
+  if (!record) notFound();
+  const text = articleSnapshot(record.snapshot);
+  return <ForestPageLayout className="essay-shell essay-reader" titleBelowHero heroImage="/art/playlists-forest-lodge.webp"
+    eyebrow={fr ? "Historique" : "History"} title={<AsyncMarkdownInline markdown={text.title} />}
+    actions={<Link className="button secondary" href={articleUrl(entry) as never}>{fr ? "Version actuelle" : "Current version"}</Link>}>
+    <form className="essay-meta essay-history"><select name="version" defaultValue={chosen} aria-label="Version">
+      {entry.revisions.map(r => <option key={r.version} value={r.version}>v{r.version} · {articleDate(r.publishedAt, fr)}</option>)}
+    </select><button className="secondary">{fr ? "Afficher" : "View"}</button></form>
+    <ArticleBody text={text} language={entry.language} />
+  </ForestPageLayout>;
 }

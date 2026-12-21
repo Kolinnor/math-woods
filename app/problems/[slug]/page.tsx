@@ -51,7 +51,7 @@ import {
 } from "@/lib/actions/proof-actions";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { EXPLORATIONS_ENABLED } from "@/lib/feature-flags";
+import { RelatedArticles } from "@/components/articles/RelatedArticles";
 import { translatedDomainLabel } from "@/lib/domains";
 import { contentLanguageLabel } from "@/lib/languages";
 import { LanguageField } from "@/components/LanguageField";
@@ -429,7 +429,6 @@ export default async function ProblemPage({
     links,
     attemptsInTranslationGroup,
     receivedChallenge,
-    playlists,
     ownVerificationRequests,
     pendingVerificationRequests,
     proofVoteGroups,
@@ -505,13 +504,6 @@ export default async function ProblemPage({
           }
         })
       : null,
-    EXPLORATIONS_ENABLED
-      ? prisma.playlistItem.findMany({
-          where: { problemId: problem.id },
-          include: { playlist: true },
-          take: 6
-        })
-      : Promise.resolve([]),
     user
       ? prisma.problemVerificationRequest.findMany({
           where: { problemId: problem.id, userId: user.id },
@@ -1998,18 +1990,8 @@ export default async function ProblemPage({
           </section>
         )}
 
-        {playlists.length > 0 && (
-          <section className="sidebar-section">
-            <h2 className="mb-3 font-semibold">{t.problemDetail.playlists}</h2>
-            <div className="grid gap-2 text-sm">
-              {playlists.map((item) => (
-                <Link key={item.id} href={`/explorations/${item.playlist.slug}/start` as never} className="underline">
-                  {item.playlist.title}
-                </Link>
-              ))}
-            </div>
-          </section>
-        )}
+        {(attempt?.status === "SOLVED" || user?.id === problem.authorId) &&
+          <RelatedArticles problemGroup={problem.translationGroupId} language={preferredLanguage} />}
 
       </aside>
       </div>

@@ -1,8 +1,10 @@
-import { notFound } from "next/navigation";
-import { EXPLORATIONS_ENABLED } from "@/lib/feature-flags";
+import type { ReactNode } from "react";
+import { requireArticleAccess } from "@/lib/article-access";
+import "./articles.css";
 
-export default function ExplorationsLayout({ children }: { children: React.ReactNode }) {
-  if (!EXPLORATIONS_ENABLED) notFound();
+export const metadata = { robots: { index: false, follow: false } };
 
+export default async function ExplorationsLayout({ children }: { children: ReactNode }) {
+  await requireArticleAccess();
   return children;
 }

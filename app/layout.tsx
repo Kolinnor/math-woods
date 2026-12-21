@@ -58,6 +58,7 @@ import { WebVitalsReporter } from "@/components/WebVitalsReporter";
 import { resendEmailVerificationAction } from "@/lib/actions/account-actions";
 import { logoutAction } from "@/lib/actions/auth-actions";
 import { getCurrentUser } from "@/lib/auth";
+import { canAccessArticles } from "@/lib/articles";
 import { dictionaryForContentLanguage } from "@/lib/i18n/server";
 import { CONTENT_LANGUAGE_COOKIE, parseActiveContentLanguage } from "@/lib/languages";
 import { canUseAdminTools, canUseModerationTools } from "@/lib/permissions";
@@ -252,6 +253,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <div className="primary-nav">
               <SectionLink href="/problems" data-tour-target="nav-problems">{t.nav.problems}</SectionLink>
               <SectionLink href="/concepts" data-tour-target="nav-concepts">{t.nav.concepts}</SectionLink>
+              {canAccessArticles(user) && <SectionLink href="/explorations">{t.nav.playlists}</SectionLink>}
               {user && canUseAdminTools(user) && <SectionLink href="/tips">{t.nav.tips}</SectionLink>}
               {user && canUseModerationTools(user) && <SectionLink href={libraryRoute}>{t.nav.library}</SectionLink>}
               {canAccessForum(user) && <SectionLink href={"/forum" as Route}>Forum</SectionLink>}
@@ -277,6 +279,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                   <div className="nav-menu-primary-mobile">
                     <Link href="/problems" data-tour-target="nav-problems">{t.nav.problems}</Link>
                     <Link href="/concepts" data-tour-target="nav-concepts">{t.nav.concepts}</Link>
+                    {canAccessArticles(user) && <Link href="/explorations">{t.nav.playlists}</Link>}
                     {user && canUseAdminTools(user) && <Link href="/tips">{t.nav.tips}</Link>}
                     {user && canUseModerationTools(user) && <Link href={libraryRoute}>{t.nav.library}</Link>}
                     {canAccessForum(user) && <Link href={"/forum" as Route}>Forum</Link>}

@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import vm from 'node:vm';
 import ts from 'typescript';
 import * as ranking from '../lib/search-ranking.ts';
+import * as articles from '../lib/articles.ts';
 import * as filters from '../lib/search-filters.ts';
 import * as languages from '../lib/languages.ts';
 import * as translations from '../lib/translation-routing.ts';
@@ -44,14 +45,15 @@ function matches(row,where) {
   return row[key]===value;
  });
 }
-async function render(file,query) {
+async function render(file,query,viewer=null) {
  const calls=[],referenceCalls=[];
  const modules={
+  '@/lib/articles':articles,
   '@/lib/recommendation-presentation':{recommendationBatchView:async()=>null},
     "@/lib/search-text-db": { matchingSearchTextIds: async () => [] },
   'react/jsx-runtime':require('react/jsx-runtime'),'@prisma/client':require('@prisma/client'),
   'next/headers':{cookies:async()=>({get:()=>undefined})},
-  '@/lib/auth':{getCurrentUser:async()=>null},'@/lib/i18n/server':{getTranslations:async()=>fr,getInterfaceLocale:async()=>'fr'},
+  '@/lib/auth':{getCurrentUser:async()=>viewer},'@/lib/i18n/server':{getTranslations:async()=>fr,getInterfaceLocale:async()=>'fr'},
   '@/lib/server-language':{getPreferredContentLanguage:async()=>'fr'},'@/lib/search-ranking':ranking,'@/lib/search-filters':filters,
   '@/lib/languages':languages,'@/lib/translation-routing':translations,'@/lib/problem-browser-translations':browserTranslations,
   '@/lib/problem-content-types':contentTypes,'@/lib/problem-styles':styles,'@/lib/domains':domains,'@/lib/permissions':permissions,
@@ -67,6 +69,16 @@ async function render(file,query) {
   '@/lib/db':{prisma:{problemContestSubmission:{findMany:async()=>[]},problem:{findMany:async args=>{calls.push(args);const result=rows.filter(row=>matches(row,args.where));return args.take?result.slice(0,args.take):result;}},concept:{findMany:async args=>conceptRows.filter(row=>matches(row,args.where))},quote:{findMany:async()=>[]},problemAttempt:{findMany:async()=>[]},problemFavorite:{findMany:async()=>[]}}}
  };
  modules['@/lib/db'].prisma.conceptAlias={findMany:async({where})=>conceptRows.flatMap(concept=>concept.aliases.map(alias=>({...alias,concept}))).filter(row=>matches(row,where))};
+ modules['@/lib/db'].prisma.explorationArticle={findMany:async({where,select})=>{
+  assert.ok(articles.canAccessArticles(viewer));
+  assert.equal(where.hiddenAt,null);
+  assert.equal(where.publishedAt.not,null);
+  assert.ok(!select.draft && !select.draftTitle);
+  return where.OR.some(clause=>clause.title?.contains==='Nœuds') ? ['en','fr'].map((language,id)=>({
+   id:id+1, language, slug:'article-'+language, translationGroupId:'article', title:'Nœuds',
+   bodyMarkdown:'',summary:'',createdAt:new Date()
+  })) : [];
+ }};
  const aliasExports={};
  vm.runInNewContext(ts.transpileModule(readFileSync('lib/concept-alias-search.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:aliasExports,require:name=>modules[name]});
  modules['@/lib/concept-alias-search']=aliasExports;
@@ -109,6 +121,20 @@ test('global search includes problems found only in their references and display
  assert.equal(links.length,20);assert.ok(links.every(node=>node.props.href.endsWith('-fr')));
  assert.equal(page.elements.filter(node=>node.type==='p'&&node.props.children?.[0]==='Référence').length,20);
  assert.ok(page.calls[0].where.OR.some(clause=>clause.id?.in.length===62));
+});
+
+test('global search never loads articles for visitors, members or moderators',async()=>{
+ for(const viewer of [null,{id:5,role:'USER'},{id:6,role:'MODERATOR'}]){
+  const page=await render('app/search/page.tsx',{q:'Nœuds'},viewer);
+  assert.ok(!page.elements.some(node=>node.props.id==='results-explorations'));
+ }
+});
+
+test('admin search opens one published exploration in the preferred language',async()=>{
+ const page=await render('app/search/page.tsx',{q:'Nœuds'},{id:2,role:'ADMIN'});
+ const links=page.elements.filter(node=>typeof node.props.href==='string'&&node.props.href.startsWith('/explorations/'));
+ assert.equal(links.length,1);
+ assert.equal(links[0].props.href,'/explorations/article-fr?viewLanguage=fr');
 });
 
 test('global search returns a concept matched only by its reference, once in the preferred language',async()=>{

@@ -4,10 +4,17 @@ import { useEffect, useId, useState } from "react";
 import { FieldHelp } from "@/components/FieldHelp";
 import { additionalLinksCopy, MAX_ADDITIONAL_CONCEPT_LINKS, type AdditionalConceptLink } from "@/lib/additional-concept-links";
 
-export function AdditionalConceptLinksEditor({ initial = [], locale, excludeSlug }: {
-  initial?: AdditionalConceptLink[]; locale: string; excludeSlug?: string;
+export function AdditionalConceptLinksEditor({ initial = [], locale, excludeSlug, articleTopics }: {
+  initial?: AdditionalConceptLink[]; locale: string; excludeSlug?: string; articleTopics?: boolean;
 }) {
-  const copy = additionalLinksCopy(locale), inputId = useId();
+  const fr = locale === "fr";
+  const copy = { ...additionalLinksCopy(locale), ...(articleTopics ? {
+    add: fr ? "Concepts principaux" : "Main concepts",
+    title: fr ? "Associer un concept" : "Link a concept",
+    help: fr ? "L’exploration figurera sur la page de ces concepts." : "This exploration will appear on these concept pages.",
+    limit: fr ? "Cinq concepts maximum." : "Up to five concepts."
+  } : {}) };
+  const inputId = useId();
   const [selected, setSelected] = useState(initial);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<AdditionalConceptLink[]>([]);
@@ -37,7 +44,7 @@ export function AdditionalConceptLinksEditor({ initial = [], locale, excludeSlug
         {selected.map(item => <li key={item.slug}><span>{item.title}</span><button type="button" className="secondary" aria-label={`${copy.remove} ${item.title}`}
           onClick={() => setSelected(selected.filter(row => row.slug !== item.slug))}>{copy.remove}</button></li>)}
       </ul>}
-      {selected.length < MAX_ADDITIONAL_CONCEPT_LINKS ? <>
+      {selected.length < (articleTopics ? 5 : MAX_ADDITIONAL_CONCEPT_LINKS) ? <>
         <input id={inputId} type="search" value={query} placeholder={copy.search} autoComplete="off" onChange={event => setQuery(event.target.value)}
           onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }} />
         <div aria-live="polite" className="muted text-sm">{status === "loading" ? copy.loading : status === "error" ? copy.error : status === "done" && !available.length ? copy.empty : ""}</div>

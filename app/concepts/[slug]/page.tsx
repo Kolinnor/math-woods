@@ -2,6 +2,7 @@ import { conceptDomainCodes } from "@/lib/concept-domains";
 import { ConceptProofs } from "@/components/ConceptProofs";
 import { contentWithProofs } from "@/lib/concept-proofs";
 import { ConceptBacklinks } from "@/components/ConceptBacklinks";
+import { RelatedArticles } from "@/components/articles/RelatedArticles";
 import { contentWithHistory } from "@/lib/content-history";
 import { AdditionalConceptLinks } from "@/components/AdditionalConceptLinks";
 import { ContentHistory } from "@/components/ContentHistory";
@@ -838,6 +839,7 @@ export default async function ConceptPage({
             </div>
           </section>
         )}
+        <RelatedArticles conceptGroup={concept.translationGroupId} language={preferredLanguage} />
         <section className="concept-report-surface">
           <details className="text-sm">
             <summary className="cursor-pointer font-medium"><Flag size={15} aria-hidden="true" />{t.conceptDetail.report}</summary>

@@ -8,7 +8,7 @@ import { LiveSearchForm } from "@/components/LiveSearchForm";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { translatedDomainLabel } from "@/lib/domains";
-import { EXPLORATIONS_ENABLED } from "@/lib/feature-flags";
+import { articleLink, articleUrl, canAccessArticles, publicArticle } from "@/lib/articles";
 import { getTranslations } from "@/lib/i18n/server";
 import { ACTIVE_CONTENT_LANGUAGES } from "@/lib/languages";
 import { problemLinkClass } from "@/lib/problem-link";
@@ -63,10 +63,9 @@ export default async function SearchPage({
   const referenceLabelById = new Map(referenceMatches.map(row => [row.id, row.label]));
   const referenceLabelByGroup = new Map(referenceMatches.map(row => [row.translationGroupId, row.label]));
   const aliasGroups = await matchingConceptAliasGroups(query ? databaseSearchVariants : []);
-  const [conceptIds, problemIds, explorationIds] = await Promise.all([
+  const [conceptIds, problemIds] = await Promise.all([
     matchingSearchTextIds("concept", query ? databaseSearchVariants : []),
-    matchingSearchTextIds("problem", query ? databaseSearchVariants : []),
-    matchingSearchTextIds("exploration", query && EXPLORATIONS_ENABLED ? databaseSearchVariants : [])
+    matchingSearchTextIds("problem", query ? databaseSearchVariants : [])
   ]);
   const [conceptRows, problemRows, explorationRows, quotes] = query
     ? await Promise.all([
@@ -100,20 +99,18 @@ export default async function SearchPage({
           },
           take: 100
         }),
-        EXPLORATIONS_ENABLED
-          ? prisma.playlist.findMany({
-              where: {
-                visibility: "PUBLIC",
-                status: "PUBLISHED",
-                language: { in: ACTIVE_CONTENT_LANGUAGES.map(({ code }) => code) },
-                OR: [{ id: { in: explorationIds } }, ...databaseSearchVariants.flatMap((variant) => [
-                  { title: { contains: variant, mode: "insensitive" as const } },
-                  { descriptionMarkdown: { contains: variant, mode: "insensitive" as const } }
-                ])]
-              },
-              take: 100
-            })
-          : Promise.resolve([]),
+        canAccessArticles(user) ? prisma.explorationArticle.findMany({
+          where: {
+            ...publicArticle,
+            OR: databaseSearchVariants.flatMap(variant => [
+              { title: { contains: variant, mode: "insensitive" as const } },
+              { summary: { contains: variant, mode: "insensitive" as const } },
+              { bodyMarkdown: { contains: variant, mode: "insensitive" as const } }
+            ])
+          },
+          select: { ...articleLink, summary: true, bodyMarkdown: true },
+          take: 100
+        }) : [],
         searchQuotes(query, preferredLanguage, databaseSearchVariants)
       ])
     : [[], [], [], []];
@@ -168,7 +165,7 @@ export default async function SearchPage({
           title: exploration.title,
           slug: exploration.slug,
           language: exploration.language,
-          searchText: [exploration.descriptionMarkdown]
+          searchText: [exploration.summary, exploration.bodyMarkdown]
         })),
         query,
         preferredLanguage,
@@ -283,8 +280,8 @@ export default async function SearchPage({
           <h2 className="mb-3 font-semibold">{t.searchPage.explorations}</h2>
           <div className="grid gap-3">
             {explorations.map((exploration) => (
-              <Link key={exploration.id} href={`/explorations/${exploration.slug}/start` as never} className="panel block p-4">
-                <div className="font-medium">{exploration.title}<ContentLanguageFallback language={exploration.language} expectedLanguage={preferredLanguage} /></div>
+              <Link key={exploration.id} href={articleUrl(exploration) as never} className="panel block p-4">
+                <div className="font-medium"><AsyncMarkdownInline markdown={exploration.title} /><ContentLanguageFallback language={exploration.language} expectedLanguage={preferredLanguage} /></div>
               </Link>
             ))}
           </div>

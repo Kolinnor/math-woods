@@ -485,6 +485,13 @@ model User {
   problemReactions                ProblemReaction[]
   posts                           DiscussionPost[]
   playlists                       Playlist[]
+  articles                        ExplorationArticle[] @relation("ArticleAuthor")
+  articleCollaborations           ExplorationArticle[] @relation("ArticleEditors")
+  articleCredits                  ExplorationArticle[] @relation("ArticleCredits")
+  articleReviews                  ExplorationArticle[] @relation("ArticleReviewer")
+  savedArticles                   ExplorationArticle[] @relation("SavedArticles")
+  likedArticles                   ExplorationArticle[] @relation("LikedArticles")
+  articleComments                 ExplorationComment[]
   votes                           Vote[]
   reports                         Report[]                        @relation("ReportReporter")
   reportsReviewed                 Report[]                        @relation("ReportReviewer")
@@ -2147,6 +2154,77 @@ model Vote {
 
   @@unique([userId, targetType, targetId])
   @@index([targetType, targetId])
+}
+
+// Signed, single-page articles. The legacy Playlist graph remains independent.
+model ExplorationArticle {
+  id                 Int       @id @default(autoincrement())
+  slug               String    @unique
+  creationKey        String
+  language           String
+  translationGroupId String    @default(cuid())
+  originalId         Int?
+  original           ExplorationArticle?  @relation("ArticleTranslations", fields: [originalId], references: [id], onDelete: Restrict)
+  translations       ExplorationArticle[] @relation("ArticleTranslations")
+  authorId           Int
+  author             User      @relation("ArticleAuthor", fields: [authorId], references: [id])
+  editors            User[]    @relation("ArticleEditors")
+  contributors       User[]    @relation("ArticleCredits")
+  version            Int       @default(1)
+  draft              Json?
+  draftTitle         String?
+  // Only a publication copies the draft into the public fields.
+  title              String    @default("")
+  summary            String    @default("")
+  bodyMarkdown       String    @default("")
+  prerequisites      String    @default("")
+  citations          Json      @default("[]")
+  domainCodes        String[]  @default([])
+  conceptGroups      String[]  @default([])
+  problemGroups      String[]  @default([])
+  publishedAt        DateTime?
+  revision           Int       @default(0)
+  reviewedById       Int?
+  reviewedBy         User?     @relation("ArticleReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  hiddenAt           DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  revisions          ExplorationArticleRevision[]
+  comments           ExplorationComment[]
+  likedBy            User[]    @relation("LikedArticles")
+  savedBy            User[]    @relation("SavedArticles")
+
+  @@unique([authorId, creationKey])
+  @@index([translationGroupId, language])
+  @@index([hiddenAt, publishedAt])
+  @@index([domainCodes], type: Gin)
+  @@index([conceptGroups], type: Gin)
+  @@index([problemGroups], type: Gin)
+}
+
+model ExplorationArticleRevision {
+  articleId   Int
+  version     Int
+  snapshot    Json
+  publishedAt DateTime @default(now())
+  article     ExplorationArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, version])
+}
+
+model ExplorationComment {
+  id          Int       @id @default(autoincrement())
+  articleId   Int
+  article     ExplorationArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  authorId    Int
+  author      User      @relation(fields: [authorId], references: [id])
+  revision    Int
+  correction  Boolean   @default(false)
+  bodyHtml    String
+  createdAt   DateTime  @default(now())
+
+  @@index([articleId, id])
+  @@index([authorId])
 }
 
 model Playlist {

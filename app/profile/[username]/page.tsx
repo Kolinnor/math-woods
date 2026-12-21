@@ -18,7 +18,7 @@ import {
 } from "@/lib/actions/social-actions";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { EXPLORATIONS_ENABLED } from "@/lib/feature-flags";
+import { articleLink, articleUrl, canAccessArticles, publicArticle } from "@/lib/articles";
 import { getInterfaceLocale, getTranslations } from "@/lib/i18n/server";
 import { problemLinkClass } from "@/lib/problem-link";
 import { PROBLEM_DOMAIN_HERO_ART } from "@/lib/problem-hero-art";
@@ -28,7 +28,6 @@ import {
   contestAchievementStatsByUser,
   contestDateLabel
 } from "@/lib/problem-contests";
-import { hasTrustedPrivileges } from "@/lib/permissions";
 import { getPreferredContentLanguage } from "@/lib/server-language";
 import { selectContentTranslationsByGroup } from "@/lib/translation-routing";
 import { getUserReputation } from "@/lib/user-reputation";
@@ -71,7 +70,6 @@ export default async function ProfilePage({
       _count: {
         select: {
           problems: true,
-          playlists: true,
           conceptsCreated: true,
           posts: true,
           favorites: true
@@ -90,13 +88,15 @@ export default async function ProfilePage({
 
   // Page after grouping translations. Only load the fields used for the links,
   // never hundreds of full problem statements or revision snapshots.
+  const publishedByUser = { ...publicArticle, OR: [{ authorId: user.id }, { contributors: { some: { id: user.id } } }] };
   const linkFields = {
     id: true, slug: true, title: true, language: true, translationGroupId: true,
     translatedFromProblemId: true, createdAt: true
   } as const;
   const [
     problemRows,
-    playlists,
+    articles,
+    articleCount,
     revisions,
     solvedRows,
     favoriteRows,
@@ -113,18 +113,10 @@ export default async function ProfilePage({
       select: linkFields,
       orderBy: [{ createdAt: "desc" }, { id: "desc" }]
     }),
-    EXPLORATIONS_ENABLED
-      ? prisma.playlist.findMany({
-          where: {
-            authorId: user.id,
-            ...(currentUser && (currentUser.id === user.id || hasTrustedPrivileges(currentUser.role))
-              ? {}
-              : { status: "PUBLISHED", visibility: "PUBLIC" })
-          },
-          orderBy: { createdAt: "desc" },
-          take: 10
-        })
-      : Promise.resolve([]),
+    canAccessArticles(currentUser) ? prisma.explorationArticle.findMany({
+      where: publishedByUser, select: articleLink, orderBy: { publishedAt: "desc" }, take: 10
+    }) : [],
+    canAccessArticles(currentUser) ? prisma.explorationArticle.count({ where: publishedByUser }) : 0,
     prisma.pageRevision.findMany({
       where: { editedById: user.id, pageType: { in: ["CONCEPT", "PROBLEM"] } },
       select: { id: true, pageType: true, createdAt: true },
@@ -470,15 +462,14 @@ export default async function ProfilePage({
             </section>
         )}
 
-        {view === "overview" && EXPLORATIONS_ENABLED && <section>
+        {view === "overview" && articles.length > 0 && <section>
               <h2 className="mb-3 font-semibold">{t.profile.playlists}</h2>
               <div className="grid gap-3">
-                {playlists.map((playlist) => (
-                  <Link key={playlist.id} href={`/explorations/${playlist.slug}/start` as never} className="panel block p-4">
-                    {playlist.title}<ContentLanguageFallback language={playlist.language} expectedLanguage={preferredLanguage} />
+                {articles.map((article) => (
+                  <Link key={article.id} href={articleUrl(article) as never} className="panel block p-4">
+                    <AsyncMarkdownInline markdown={article.title} /><ContentLanguageFallback language={article.language} expectedLanguage={preferredLanguage} />
                   </Link>
                 ))}
-                {playlists.length === 0 && <p className="muted panel p-5">{t.profile.noPlaylists}</p>}
               </div>
             </section>}
 
@@ -578,9 +569,9 @@ export default async function ProfilePage({
               <span>{t.profile.problems}</span>
               <span>{authoredProblemCount}</span>
             </div>
-            {EXPLORATIONS_ENABLED && <div className="flex justify-between gap-3">
+            {articleCount > 0 && <div className="flex justify-between gap-3">
               <span>{t.profile.playlists}</span>
-              <span>{user._count.playlists}</span>
+              <span>{articleCount}</span>
             </div>}
             <div className="flex justify-between gap-3">
               <span>{t.profile.conceptsWritten}</span>

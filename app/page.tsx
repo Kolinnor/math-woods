@@ -506,7 +506,7 @@ export default async function HomePage({
     }] : []),
     ...friendExplorations.map((entry) => ({
       date: entry.publishedAt ?? entry.createdAt,
-      href: `/explorations/${entry.slug}/start`,
+      href: `/playlists/${entry.slug}/start`,
       title: entry.title,
       user: entry.author,
       verb: locale === "fr" ? "a publié l'exploration" : "published the exploration"
@@ -880,7 +880,7 @@ export default async function HomePage({
             <section className="home-exploration-card">
               <h2>{copy.explorations}</h2>
               {explorations.map((exploration) => (
-                <Link key={exploration.id} href={`/explorations/${exploration.slug}/start`}>
+                <Link key={exploration.id} href={`/playlists/${exploration.slug}/start`}>
                   <strong>{exploration.title}<ContentLanguageFallback language={exploration.language} expectedLanguage={preferredLanguage} /></strong>
                   <small>{copy.steps(exploration._count.circuitNodes)} · {translatedDomainLabel(exploration.domain, t.home.domainLabels)}</small>
                 </Link>
