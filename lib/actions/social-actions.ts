@@ -38,6 +38,11 @@ async function friendshipBetween(userId: number, otherUserId: number) {
   });
 }
 
+function notificationExcerpt(markdown: string) {
+  const text = markdown.replace(/\s+/g, " ").replaceAll("\"", "'").trim();
+  return text.length > 160 ? `${text.slice(0, 159).trimEnd()}…` : text;
+}
+
 function isNextRedirectError(error: unknown) {
   return (
     typeof error === "object" &&
@@ -68,10 +73,11 @@ async function notifyFriendRequestAccepted({
 export async function sendFriendRequestAction(username: string, formData?: FormData) {
   const user = await requireVerifiedUser();
   await assertRateLimit(`friend-request:${user.id}`, 20, 60_000);
+  // The message becomes the first chat message once the request is accepted.
   const introMessage = optionalBoundedText(
     formData?.get("introMessage"),
-    CONTENT_LIMITS.shortText,
-    "Introduction message"
+    CONTENT_LIMITS.discussionPost,
+    "Message"
   );
   const target = await prisma.user.findFirst({
     where: { username: usernameLookupFilter(username) },
@@ -120,7 +126,7 @@ export async function sendFriendRequestAction(username: string, formData?: FormD
     type: NotificationType.FRIEND_REQUEST,
     title: "New friend request",
     body: introMessage
-      ? `${displayNameForUser(user)} sent you a friend request: "${introMessage}"`
+      ? `${displayNameForUser(user)} sent you a friend request: "${notificationExcerpt(introMessage)}"`
       : `${displayNameForUser(user)} sent you a friend request.`,
     href: "/friends"
   });
@@ -263,6 +269,26 @@ export async function sendFriendRequestFormAction(
     const message = error instanceof Error ? error.message : "Could not send this friend request.";
     return { ok: false, message };
   }
+}
+
+/** Writes to someone who is not a friend yet: the message travels with a friend request. */
+export async function sendMessageWithFriendRequestFormAction(
+  username: string,
+  _state: { ok: boolean; message: string | null },
+  formData: FormData
+) {
+  if (!String(formData.get("introMessage") ?? "").trim()) {
+    return { ok: false, message: "Write a message before sending it." };
+  }
+  try {
+    await sendFriendRequestAction(username, formData);
+  } catch (error) {
+    if (isNextRedirectError(error)) throw error;
+    const message = error instanceof Error ? error.message : "Could not send this message.";
+    return { ok: false, message };
+  }
+  revalidatePath(`/chat/${username}`);
+  redirect(`/chat/${username}` as never);
 }
 
 export type ChatMessageActionState = {

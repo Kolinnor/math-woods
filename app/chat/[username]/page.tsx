@@ -1,18 +1,23 @@
 import { FriendshipStatus, NotificationType } from "@prisma/client";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AddFriendDialog } from "@/components/AddFriendDialog";
 import { ChatMessageForm } from "@/components/ChatMessageForm";
 import { ChatReplyProvider } from "@/components/ChatReplyContext";
 import { DeleteConversationButton } from "@/components/DeleteConversationButton";
 import { ForestPageLayout } from "@/components/ForestPageLayout";
 import { LiveChatThread, type LiveChatMessage } from "@/components/LiveChatThread";
 import { MarkdownBlock } from "@/components/MarkdownBlock";
+import { MessageRequestForm } from "@/components/MessageRequestForm";
 import { ProblemChallengeDialog } from "@/components/ProblemChallengeDialog";
 import { UserAvatar } from "@/components/UserAvatar";
-import { acceptFriendRequestAction, declineFriendRequestAction } from "@/lib/actions/social-actions";
+import {
+  acceptFriendRequestAction,
+  cancelFriendRequestAction,
+  declineFriendRequestAction
+} from "@/lib/actions/social-actions";
 import { requireVerifiedUser } from "@/lib/auth";
 import { chatImageUrl } from "@/lib/chat-image-config";
+import { chatImagesEnabled } from "@/lib/chat-images";
 import { formatUserShortDateTime } from "@/lib/date-format";
 import { prisma } from "@/lib/db";
 import { directChatPair, directChatReplyPreview } from "@/lib/direct-chat";
@@ -124,6 +129,10 @@ export default async function ChatPage({ params }: { params: Promise<{ username:
   }
 
   if (friendship?.status !== FriendshipStatus.ACCEPTED) {
+    // A request already sent by the current user: show the message waiting for an answer.
+    const sentRequest = friendship?.status === FriendshipStatus.PENDING && friendship.requesterId === user.id ? friendship : null;
+    const sentIntroHtml = sentRequest?.introMessage ? await renderMarkdown(sentRequest.introMessage) : null;
+    const otherName = displayNameForUser(otherUser);
     return (
       <ForestPageLayout
         title={displayNameForUser(otherUser)}
@@ -138,22 +147,44 @@ export default async function ChatPage({ params }: { params: Promise<{ username:
           </Link>
         }
       >
-        <section className="panel grid gap-4 p-5">
-          <div>
-            <h2 className="text-lg font-semibold">{t.social.friendsOnly}</h2>
+        {sentRequest ? (
+          <div className="chat-page">
+            {sentIntroHtml && (
+              <section className="chat-thread panel p-5">
+                <article className="chat-message">
+                  <UserAvatar user={sentRequest.requester} size="sm" />
+                  <div>
+                    <p className="meta">
+                      {displayNameForUser(sentRequest.requester)}
+                      {" · "}
+                      <time dateTime={sentRequest.createdAt.toISOString()}>
+                        {formatUserShortDateTime(sentRequest.createdAt, timeZone)}
+                      </time>
+                    </p>
+                    <MarkdownBlock html={sentIntroHtml} />
+                  </div>
+                </article>
+              </section>
+            )}
+            <div className="quality-banner friend-request-banner">
+              <span>{t.social.messageRequestPending(otherName)}</span>
+              <form action={cancelFriendRequestAction.bind(null, sentRequest.id)}>
+                <button type="submit" className="secondary">{t.social.messageRequestCancel}</button>
+              </form>
+            </div>
           </div>
-          <p className="muted">{t.social.friendsOnlyDescription}</p>
-          <div className="flex flex-wrap gap-2">
-            <AddFriendDialog
-              username={otherUser.username}
-              displayName={displayNameForUser(otherUser)}
-              labels={{ ...t.social.addFriendDialog, trigger: t.social.sendFriendRequest }}
-            />
-            <Link href={"/friends" as never} className="button secondary">
-              {t.social.friends}
-            </Link>
-          </div>
-        </section>
+        ) : (
+          <MessageRequestForm
+            username={otherUser.username}
+            labels={{
+              title: t.social.messageRequestTitle(otherName),
+              description: t.social.messageRequestDescription(otherName),
+              send: t.social.messageRequestSend,
+              sending: t.social.sending,
+              required: t.social.messageRequestRequired
+            }}
+          />
+        )}
       </ForestPageLayout>
     );
   }
@@ -303,7 +334,11 @@ export default async function ChatPage({ params }: { params: Promise<{ username:
           <ChatMessageForm
             editorDraftKey={`chat:${otherUser.id}:message`}
             editorResetSignal={ownMessageResetSignal}
+            imagesEnabled={chatImagesEnabled()}
             labels={{
+              attachImage: t.social.attachImage,
+              imageRequirements: t.social.imageRequirements,
+              removeImage: t.social.removeImage,
               message: t.social.message,
               cancelReply: t.social.cancelReply,
               chatImage: t.social.chatImage,

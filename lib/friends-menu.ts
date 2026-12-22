@@ -1,4 +1,5 @@
 import { FriendshipStatus, NotificationType } from "@prisma/client";
+import { chatImagesEnabled } from "@/lib/chat-images";
 import { prisma } from "@/lib/db";
 import type { ChatReactionLabels } from "@/lib/chat-reactions";
 import { dictionaryForLocale, getInterfaceLocale } from "@/lib/i18n/server";
@@ -27,6 +28,7 @@ export type FriendsMenuData = {
     canInvite: boolean;
   }>;
   actionCount: number;
+  chatImagesEnabled: boolean;
   currentUserId: number;
   incomingCount: number;
   locale: InterfaceLocale;
@@ -230,6 +232,7 @@ export async function friendsMenuDataForUser(user: FriendsMenuUser, includeMembe
 
   return {
     actionCount,
+    chatImagesEnabled: chatImagesEnabled(),
     currentUserId: userId,
     hideOnlineFromNonFriends: user.hideOnlineFromNonFriends,
     hasOthersOnline: memberCount > 0,

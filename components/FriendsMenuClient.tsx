@@ -6,6 +6,7 @@ import { Fragment, useEffect, useRef, useState, type FormEvent, type KeyboardEve
 import { AddFriendDialog } from "@/components/AddFriendDialog";
 import { setOnlineVisibilityAction } from "@/lib/actions/social-actions";
 import { AutoClosingDetails } from "@/components/AutoClosingDetails";
+import { ChatImageAttachmentInput } from "@/components/ChatImageAttachmentInput";
 import { ChatMessageEditor, type EditedChatMessage } from "@/components/ChatMessageEditor";
 import { ChatMessageAttachment } from "@/components/ChatMessageAttachment";
 import { ChatMessageReactions } from "@/components/ChatMessageReactions";
@@ -59,6 +60,8 @@ export function FriendsMenuClient({ initialData }: { initialData: FriendsMenuDat
   const [chatLoading, setChatLoading] = useState(false);
   const [chatSending, setChatSending] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
+  const [hasChatImage, setHasChatImage] = useState(false);
+  const [imageResetSignal, setImageResetSignal] = useState(0);
   const highlightTimerRef = useRef<number | null>(null);
   const latestMessageIdRef = useRef(0);
   const reactionCursorRef = useRef(0);
@@ -207,6 +210,8 @@ export function FriendsMenuClient({ initialData }: { initialData: FriendsMenuDat
     latestMessageIdRef.current = 0;
     reactionCursorRef.current = 0;
     setMessages([]);
+    setHasChatImage(false);
+    setImageResetSignal((current) => current + 1);
     setDraft(readMiniChatDraft(() => window.localStorage, data.currentUserId, selectedFriend.id));
     setReplyingTo(null);
     setChatError(null);
@@ -306,7 +311,7 @@ export function FriendsMenuClient({ initialData }: { initialData: FriendsMenuDat
 
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selectedFriend || !draft.trim() || chatSending) return;
+    if (!selectedFriend || (!draft.trim() && !hasChatImage) || chatSending) return;
     setChatSending(true);
     setChatError(null);
 
@@ -326,6 +331,8 @@ export function FriendsMenuClient({ initialData }: { initialData: FriendsMenuDat
       latestMessageIdRef.current = Math.max(latestMessageIdRef.current, result.message.id);
       writeMiniChatDraft(() => window.localStorage, data.currentUserId, selectedFriend.id, "");
       setDraft("");
+      setHasChatImage(false);
+      setImageResetSignal((current) => current + 1);
       setReplyingTo(null);
       noteNewMessages(0, true);
     } catch (error) {
@@ -599,10 +606,18 @@ export function FriendsMenuClient({ initialData }: { initialData: FriendsMenuDat
                 aria-label={data.labels.writeMessage}
                 rows={2}
               />
+              {data.chatImagesEnabled && (
+                <ChatImageAttachmentInput
+                  compact
+                  labels={data.labels}
+                  onSelectionChange={setHasChatImage}
+                  resetSignal={imageResetSignal}
+                />
+              )}
               <button
                 type="submit"
                 className="icon-button"
-                disabled={chatSending || !draft.trim()}
+                disabled={chatSending || (!draft.trim() && !hasChatImage)}
                 title={chatSending ? data.labels.sending : data.labels.send}
                 aria-label={chatSending ? data.labels.sending : data.labels.send}
               >

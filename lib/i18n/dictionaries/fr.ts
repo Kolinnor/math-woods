@@ -193,6 +193,14 @@ export const fr = {
     friendsOnly: "Réservé aux amis",
     friendsOnlyDescription: "Vous pourrez ouvrir une discussion privée une fois que vous serez amis.",
     sendFriendRequest: "Envoyer une demande d'ami",
+    messageRequestTitle: (name: string) => `Écrire à ${name}`,
+    messageRequestDescription: (name: string) =>
+      `Vous n'êtes pas encore amis : votre message sera envoyé avec une demande d'ami. ${name} le lira et pourra accepter pour poursuivre la discussion.`,
+    messageRequestSend: "Envoyer le message et la demande d'ami",
+    messageRequestRequired: "Écrivez un message avant de l'envoyer.",
+    messageRequestPending: (name: string) =>
+      `Message et demande d'ami envoyés. Vous pourrez poursuivre la discussion dès que ${name} aura accepté.`,
+    messageRequestCancel: "Annuler la demande",
     profile: "Profil",
     message: "Message",
     send: "Envoyer",

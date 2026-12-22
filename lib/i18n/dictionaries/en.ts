@@ -191,6 +191,14 @@ export const en = {
     friendsOnly: "Friends only",
     friendsOnlyDescription: "You can start a private chat once you are friends.",
     sendFriendRequest: "Send friend request",
+    messageRequestTitle: (name: string) => `Write to ${name}`,
+    messageRequestDescription: (name: string) =>
+      `You are not friends yet: your message will be sent with a friend request. ${name} will read it and can accept to continue the conversation.`,
+    messageRequestSend: "Send the message and friend request",
+    messageRequestRequired: "Write a message before sending it.",
+    messageRequestPending: (name: string) =>
+      `Message and friend request sent. You can continue the conversation as soon as ${name} accepts.`,
+    messageRequestCancel: "Cancel request",
     profile: "Profile",
     message: "Message",
     send: "Send",

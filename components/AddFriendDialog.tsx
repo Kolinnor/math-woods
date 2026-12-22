@@ -92,7 +92,7 @@ export function AddFriendDialog({
         <form ref={formRef} action={formAction} className="problem-challenge-form">
           <textarea
             name="introMessage"
-            maxLength={CONTENT_LIMITS.shortText}
+            maxLength={CONTENT_LIMITS.discussionPost}
             placeholder={labels.messagePlaceholder}
             aria-label={labels.messagePlaceholder}
           />
