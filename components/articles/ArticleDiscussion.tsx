@@ -8,8 +8,8 @@ import { CONTENT_LIMITS } from "@/lib/content-limits";
 import { prisma } from "@/lib/db";
 import { canUseModerationTools, isVerifiedContributor } from "@/lib/permissions";
 
-export async function ArticleDiscussion({ id, revision, fr, before }: {
-  id: number; revision: number; fr: boolean; before?: string;
+export async function ArticleDiscussion({ id, revision, fr, before, href }: {
+  id: number; revision: number; fr: boolean; before?: string; href: string;
 }) {
   const cursor = Number(before);
   const user = await requireArticleAccess();
@@ -28,7 +28,7 @@ export async function ArticleDiscussion({ id, revision, fr, before }: {
       </div>
     </form>}
     {!comments.length && !user && <p className="muted">{fr ? "Aucun commentaire pour le moment." : "No comments yet."}</p>}
-    {before && <Link href="?latest=1#discussion">{fr ? "Derniers commentaires" : "Latest comments"}</Link>}
+    {before && <Link href={(href + "#discussion") as never}>{fr ? "Derniers commentaires" : "Latest comments"}</Link>}
     {comments.slice(0, 30).map(comment => <article key={comment.id} id={"comment-" + comment.id}>
       <div className="essay-meta">
         <Link href={`/profile/${comment.author.profileSlug}`}><UserName user={comment.author} /></Link>
@@ -39,6 +39,6 @@ export async function ArticleDiscussion({ id, revision, fr, before }: {
       </div>
       <MarkdownBlock html={comment.bodyHtml} />
     </article>)}
-    {comments.length > 30 && <Link href={`?before=${comments[29].id}#discussion`}>{fr ? "Commentaires précédents" : "Older comments"}</Link>}
+    {comments.length > 30 && <Link href={`${href}&before=${comments[29].id}#discussion` as never}>{fr ? "Commentaires précédents" : "Older comments"}</Link>}
   </section>;
 }

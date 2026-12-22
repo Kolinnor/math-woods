@@ -22,6 +22,7 @@ type ContentTranslationsProps = {
   translations: Translation[];
   addTranslationLabel?: string;
   createHref?: string;
+  page?: number;
 };
 
 export function ContentTranslations({
@@ -29,7 +30,8 @@ export function ContentTranslations({
   hrefPrefix,
   translations,
   addTranslationLabel = "Add translation",
-  createHref
+  createHref,
+  page
 }: ContentTranslationsProps) {
   const currentLabel = contentLanguageNativeLabel(currentLanguage);
   const hasMenuItems = translations.length > 0 || Boolean(createHref);
@@ -57,7 +59,9 @@ export function ContentTranslations({
           {translations.map((translation) => (
             <Link
               key={`${translation.language}-${translation.slug}`}
-              href={contentLanguageViewHref(hrefPrefix, translation.slug, translation.language) as never}
+              href={contentLanguageViewHref(hrefPrefix, translation.slug, translation.language, { page: page && page > 1 ? page : undefined }) as never}
+              hrefLang={translation.language}
+              rel="alternate"
               className="translation-menu-link"
               onClick={() => rememberLanguage(translation.language)}
             >

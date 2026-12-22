@@ -1,0 +1,119 @@
+/* Absolute Markdown links keep their real href and the site's reading colours. */
+:is(.essay-paper, .essay-pre, .essay-concept-preview) a:is(
+  [href^="https://mathwoods.org/"], [href^="https://www.mathwoods.org/"],
+  [href^="http://mathwoods.org/"], [href^="http://www.mathwoods.org/"]
+):is([href*="/concepts/"], [href*="/problems/"]):not(.essay-preview-open) {
+  color: var(--link-concept);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  &[href*="/problems/"] { color: var(--link-problem); }
+  &:is(:hover, :focus-visible) { text-decoration-thickness: 2px; }
+}
+
+.essay-preview {
+  --essay-green: var(--accent, #226849);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  padding: 1.05rem 1.25rem .85rem;
+  border: 1px solid var(--line, #d8d0bd);
+  border-radius: .75rem;
+  text-align: left;
+}
+
+.essay-problem[aria-expanded=true] { display: none; }
+.essay-statement {
+  margin: 1.2rem 0;
+  background: color-mix(in srgb, var(--essay-green) 4%, transparent);
+  border-left: 3px solid var(--essay-green);
+  border-radius: .5rem;
+}
+.essay-statement:focus { outline: none; }
+
+.essay-concept-preview[open] {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  z-index: 1100;
+  width: min(27rem, 100vw - 28px);
+  max-width: none;
+  background: var(--panel, #fbf8f0);
+  box-shadow: 0 8px 32px rgb(26 39 28 / 18%), 0 2px 6px rgb(26 39 28 / 8%);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden;
+}
+.essay-concept-preview .essay-preview-body { overflow: auto; overscroll-behavior: contain; }
+.essay-concept-preview .essay-preview-body img { max-height: 12rem; object-fit: contain; }
+.essay-preview .essay-preview-body .prose-math { margin: 0; min-width: 0; }
+.essay-preview-body .prose-math > :first-child { margin-top: 0; }
+.essay-preview-body .prose-math > :last-child { margin-bottom: 0; }
+.essay-preview-body .katex-display { max-width: 100%; overflow-x: auto; }
+.essay-preview-bar {
+  display: flex;
+  align-items: flex-start;
+  gap: .65rem;
+  margin-bottom: .8rem;
+  font: 1rem/1.35 var(--font-sans, system-ui, sans-serif);
+}
+.essay-preview-bar > div { flex: 1; min-width: 0; max-height: 20dvh; overflow: auto; }
+.essay-preview-bar .essay-eyebrow { font-size: .71rem; margin-bottom: .3rem; }
+.essay-preview-title {
+  font: 1.32rem/1.2 var(--font-math, "Latin Modern Roman", Georgia, serif);
+}
+.essay-preview .essay-preview-bar button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.4rem;
+  height: 2.4rem;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+  border: none;
+  border-radius: 50%;
+  box-shadow: none;
+  cursor: pointer;
+  margin: -.45rem -.55rem 0 0;
+}
+.essay-preview-bar button:first-child { margin: -.45rem 0 0 -.55rem; }
+.essay-preview .essay-preview-bar button:hover {
+  background: color-mix(in srgb, var(--essay-green) 9%, transparent);
+  color: var(--essay-green);
+}
+:is(.essay-paper, .essay-pre, .essay-concept-preview) .essay-preview-body + a.essay-preview-open[href] {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: .3rem;
+  margin-top: .8rem;
+  padding: .3rem 0;
+  text-decoration: none;
+  color: var(--essay-green);
+  font: 650 .9rem/1.3 var(--font-sans, system-ui, sans-serif);
+}
+:is(.essay-paper, .essay-pre, .essay-concept-preview) .essay-preview-body + a.essay-preview-open[href]:hover { text-decoration: underline; }
+
+@media (max-width: 680px) {
+  html:has(.essay-concept-preview:modal) { overflow: hidden; }
+  .essay-concept-preview[open] {
+    inset: auto 0 0;
+    width: 100%;
+    max-height: 75dvh;
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+    border-radius: 1rem 1rem 0 0;
+  }
+  .essay-concept-preview::backdrop { background: rgb(19 30 23 / 32%); }
+  .essay-statement { padding: .95rem .8rem .7rem; }
+  .essay-preview .essay-preview-bar button { width: 2.75rem; height: 2.75rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .essay-preview-loader { animation: essay-spin .9s linear infinite; }
+  @keyframes essay-spin { to { transform: rotate(360deg); } }
+  @media (max-width: 680px) {
+    .essay-concept-preview[open] { animation: essay-rise .16s ease-out; }
+    @keyframes essay-rise { from { transform: translateY(3rem); opacity: 0; } }
+  }
+}

@@ -2,10 +2,11 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AdditionalConceptLinksEditor } from "@/components/AdditionalConceptLinksEditor";
 import { ForestPageLayout } from "@/components/ForestPageLayout";
-import { MarkdownEditor } from "@/components/markdown/MarkdownEditor";
+import { ArticlePagesEditor } from "./ArticlePagesEditor";
+import { articlePageNumber, articlePages } from "@/lib/article-pages";
 import { ProblemCitationEditor } from "@/components/ProblemCitationEditor";
 import { ProblemDomainPicker } from "@/components/ProblemDomainPicker";
-import { articleAccess, articleSnapshot, articleUrl, emptyArticle, publicArticle } from "@/lib/articles";
+import { articleAccess, articleEditorFilter, articleSnapshot, articleUrl, emptyArticle, publicArticle } from "@/lib/articles";
 import { discardArticleDraft } from "@/lib/actions/article-actions";
 import { requireArticleAccess } from "@/lib/article-access";
 import { resolveAdditionalConceptLinks } from "@/lib/additional-concept-links-db";
@@ -16,6 +17,7 @@ import { requireDraftSession } from "@/lib/draft-session";
 import { getInterfaceLocale, getTranslations } from "@/lib/i18n/server";
 import { canUseModerationTools } from "@/lib/permissions";
 import { prepareMarkdownCollectionForTranslation } from "@/lib/translated-markdown";
+import { displayNameForUser } from "@/lib/user-display";
 import { ArticleForm } from "./ArticleForm";
 
 export async function ArticleEditor({ slug, query }: { slug?: string; query: Record<string, string | undefined> }) {
@@ -26,7 +28,7 @@ export async function ArticleEditor({ slug, query }: { slug?: string; query: Rec
   const entry = slug ? await prisma.explorationArticle.findFirst({
     where: { slug, ...articleAccess(user.id), hiddenAt: null },
     select: { id: true, slug: true, authorId: true, draft: true, publishedAt: true, language: true, version: true,
-      editors: { select: { profileSlug: true } }, revisions: latest }
+      editors: { select: { id: true } }, revisions: latest }
   }) : null;
   if (slug && !entry) notFound();
   const source = !slug && query.translate ? await prisma.explorationArticle.findFirst({
@@ -39,47 +41,54 @@ export async function ArticleEditor({ slug, query }: { slug?: string; query: Rec
   const language = entry?.language ?? (source ? source.language === "fr" ? "en" : "fr" : locale);
   const text = entry ? articleSnapshot(entry.draft ?? entry.revisions[0].snapshot)
     : source ? articleSnapshot(source.revisions[0].snapshot) : emptyArticle;
-  if (source) {
-    [text.bodyMarkdown, text.prerequisites] = await prepareMarkdownCollectionForTranslation([text.bodyMarkdown, text.prerequisites], language);
-  }
+  const [prerequisites, ...pages] = source
+    ? await prepareMarkdownCollectionForTranslation([text.prerequisites, ...articlePages(text)], language)
+    : [text.prerequisites, ...articlePages(text)];
+  const page = articlePageNumber(query.page, pages.length);
   const owner = !entry || entry.authorId === user.id;
+  // Only the author can invite people. During the admin preview this is a small
+  // list, so filtering public names locally avoids a request for each keystroke.
+  const [topics, candidates] = await Promise.all([
+    resolveAdditionalConceptLinks(text.topics, language),
+    owner ? prisma.user.findMany({
+      where: articleEditorFilter(user.id),
+      select: { id: true, username: true, displayName: true, profileSlug: true, avatarBackground: true, avatarUrl: true },
+      orderBy: { profileSlug: "asc" }
+    }) : []
+  ]);
+  const collaborators = candidates.map(({ id, username, displayName, ...profile }) => ({
+    ...profile, name: displayNameForUser({ username, displayName }),
+    selected: Boolean(entry?.editors.some(editor => editor.id === id))
+  }));
   const key = ["article", user.id, entry?.id ?? creationKey, entry?.version ?? 0].join(":");
   const heading = entry ? (fr ? "Modifier l’exploration" : "Edit exploration")
     : source ? (fr ? "Traduire l’exploration" : "Translate exploration") : (fr ? "Nouvelle exploration" : "New exploration");
-  return <ForestPageLayout heroImage="/art/playlists-forest-lodge.webp" titleBelowHero title={heading} className="essay-shell"
-    actions={<Link className="button secondary" href={(entry?.publishedAt ? articleUrl(entry) : "/explorations") as never}>
+  return <ForestPageLayout heroImage="/art/playlists-forest-lodge.webp" titleBelowHero title={heading}
+    className="essay-shell concept-detail-page" workspaceClassName="concept-detail-workspace"
+    actions={<Link className="button secondary" href={(entry?.publishedAt ? articleUrl(entry, page) : "/explorations") as never}>
       {entry?.publishedAt ? (fr ? "Version publiée" : "Published version") : "Explorations"}
     </Link>}>
-    <ArticleForm key={key} id={entry?.id ?? null} version={entry?.version ?? 0} creationKey={creationKey}
+    <ArticleForm key={key} initialThumbnail={text.thumbnail} id={entry?.id ?? null} version={entry?.version ?? 0} creationKey={creationKey} collaborators={collaborators}
       originalId={source?.id ?? null} fr={fr} saved={Boolean(entry?.draft && query.saved)} owner={owner} published={Boolean(entry?.publishedAt)}>
-      {source && <Link href={articleUrl(source) as never}>{source.title}</Link>}
+      {source && <Link href={articleUrl(source, page) as never}>{source.title}</Link>}
       <div className="essay-fields">
         <label>{fr ? "Titre" : "Title"}<input name="title" defaultValue={text.title} maxLength={CONTENT_LIMITS.title} /></label>
         <label>{fr ? "Langue" : "Language"}
           <select name="language" disabled={Boolean(entry || source)} defaultValue={language}><option value="fr">Français</option><option value="en">English</option></select>
         </label>
       </div>
-      <label>{fr ? "Résumé" : "Summary"}<textarea name="summary" defaultValue={text.summary} maxLength={500} rows={2} /></label>
-      <div className="essay-composer">
-        <MarkdownEditor name="bodyMarkdown" initialValue={text.bodyMarkdown} draftKey={key + ":text"} required={false}
-          ariaLabel={fr ? "Texte de l’exploration" : "Exploration text"} maxLength={CONTENT_LIMITS.markdown} minHeight="24rem" />
-      </div>
+      <label>{fr ? "Résumé pour la liste des explorations" : "Summary for the explorations list"}<textarea name="summary" defaultValue={text.summary} maxLength={500} rows={2} /></label>
+      <ArticlePagesEditor initial={pages} start={page} draftKey={key + ":text"} fr={fr} />
       <ProblemDomainPicker domains={translatedDomainOptions(PROBLEM_DOMAINS, t.home.domainLabels)}
         initialValues={text.domainCodes} inputName="domains" label={t.problems.domainPicker.domains}
         labels={t.problems.domainPicker} locale={locale} maxDomains={3} showSubdomains allowEmpty helpText={null} showSpoilerToggle={false} />
-      <details open={Boolean(text.prerequisites)}><summary>{fr ? "Prérequis" : "Prerequisites"}</summary>
-        <textarea name="prerequisites" aria-label={fr ? "Prérequis" : "Prerequisites"} defaultValue={text.prerequisites} maxLength={CONTENT_LIMITS.longNote} rows={3} />
+      <details open={Boolean(prerequisites)}><summary>{fr ? "Prérequis" : "Prerequisites"}</summary>
+        <textarea name="prerequisites" aria-label={fr ? "Prérequis" : "Prerequisites"} defaultValue={prerequisites} maxLength={CONTENT_LIMITS.longNote} rows={3} />
       </details>
-      <AdditionalConceptLinksEditor articleTopics locale={locale} initial={await resolveAdditionalConceptLinks(text.topics, language)} />
+      <AdditionalConceptLinksEditor articleTopics locale={locale} initial={topics} />
       <details open={Boolean(text.citations.length)}><summary>{fr ? "Références" : "References"}</summary>
         <ProblemCitationEditor initial={text.citations} contentType="concept" allowPages={canUseModerationTools(user)} locale={locale} draftKey={key + ":citations"} />
       </details>
-      {owner && <details open={Boolean(entry?.editors.length)}><summary>{fr ? "Collaborateurs" : "Collaborators"}</summary>
-        <label>{fr ? "Qui peut modifier le brouillon ? Indiquez les identifiants de profil, séparés par des virgules."
-          : "Who can edit the draft? Enter profile IDs separated by commas."}
-          <input name="editors" autoComplete="off" maxLength={500} defaultValue={entry?.editors.map(e => e.profileSlug).join(", ")} />
-        </label>
-      </details>}
     </ArticleForm>
     {owner && entry && Boolean(entry.draft) && <details className="essay-discard">
       <summary>{fr ? "Supprimer le brouillon" : "Delete draft"}</summary>

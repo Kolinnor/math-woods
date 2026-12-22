@@ -19,7 +19,7 @@ import { ConceptShareLauncher } from "@/components/ConceptShareLauncher";
 import { ConceptPracticeQueue } from "@/components/ConceptPracticeQueue";
 import { ConceptEditedBadge, ConceptStatusBadge } from "@/components/ConceptStatusBadge";
 import { StatusDisclosure } from "@/components/StatusDisclosure";
-import { ConfirmSubmitButton } from "@/components/ConfirmSubmitButton";
+import { ReviewDisclosure, StatusChangeFields } from "@/components/ReviewControls";
 import { ContentTranslations } from "@/components/ContentTranslations";
 import { splitConceptNote } from "@/lib/concept-note";
 import { ContentLanguageFallback } from "@/components/ContentLanguageFallback";
@@ -547,19 +547,11 @@ export default async function ConceptPage({
               )}
             </StatusDisclosure>
           ) : concept.status === "USABLE" ? (
-            <StatusDisclosure label={conceptStatusLabel} closeLabel={t.common.close}
-              badge={<ConceptStatusBadge status={concept.status} label={conceptStatusLabel} />}>
-              <p>{t.conceptDetail.usableNotice}</p>
-              {user && canReviewConcept(user, concept) ? (
-                <ActionFeedbackForm action={markConceptReviewedFormAction.bind(null, concept.id, interfaceLocale)} className="mt-2">
-                  <button type="submit" className="secondary">
-                    {t.conceptDetail.markReviewed}
-                  </button>
-                </ActionFeedbackForm>
-              ) : user && concept.createdById === user.id ? (
-                <p className="concept-review-requirement mt-2">{t.conceptDetail.reviewRequiresAnotherUser}</p>
-              ) : null}
-            </StatusDisclosure>
+            <ReviewDisclosure label={conceptStatusLabel} closeLabel={t.common.close}
+              notice={t.conceptDetail.usableNotice} markLabel={t.conceptDetail.markReviewed}
+              action={user && canReviewConcept(user, concept)
+                ? markConceptReviewedFormAction.bind(null, concept.id, interfaceLocale) : undefined}
+              requirement={user && concept.createdById === user.id ? t.conceptDetail.reviewRequiresAnotherUser : undefined} />
           ) : <ConceptStatusBadge status={concept.status} label={conceptStatusLabel} />}
           {concept.needsReviewAfterEdit && (
             <ConceptEditedBadge label={t.conceptDetail.editedSinceReview} />
@@ -791,29 +783,9 @@ export default async function ConceptPage({
           <details className="concept-status-controls">
             <summary>{t.conceptDetail.changeStatus}</summary>
             <form action={downgradeConceptStatusAction.bind(null, concept.id)}>
-              <p>{t.conceptDetail.changeStatusHelp}</p>
-              <label>
-                <span>{t.conceptDetail.status}</span>
-                <select name="status" defaultValue={downgradeTargets[0]} required>
-                  {downgradeTargets.map((status) => (
-                    <option key={status} value={status}>
-                      {t.concepts.statuses[status]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <span>{t.conceptDetail.statusChangeReason}</span>
-                <textarea
-                  name="reason"
-                  maxLength={240}
-                  placeholder={t.conceptDetail.statusChangeReasonPlaceholder}
-                  required
-                />
-              </label>
-              <ConfirmSubmitButton className="secondary" message={t.conceptDetail.confirmStatusChange}>
-                {t.conceptDetail.applyStatusChange}
-              </ConfirmSubmitButton>
+              <StatusChangeFields labels={t.conceptDetail} help={t.conceptDetail.changeStatusHelp}
+                confirmation={t.conceptDetail.confirmStatusChange}
+                targets={downgradeTargets.map(value => ({ value, label: t.concepts.statuses[value] }))} />
             </form>
           </details>
         )}

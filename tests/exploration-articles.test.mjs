@@ -1,12 +1,82 @@
 import { test } from "node:test";
+import sharp from "sharp";
+import { makeArticleThumbnail } from "../lib/article-thumbnail.ts";
 import assert from "node:assert/strict";
-import { articleStructure, linkedProblems } from "../lib/article-structure.ts";
-import { articleSnapshot, canAccessArticles, canWriteArticle, emptyArticle } from "../lib/articles.ts";
+import { articleStructure, conceptIntroduction, linkedProblems } from "../lib/article-structure.ts";
+import { articleLinkTarget } from "../lib/article-links.ts";
+import { CONTENT_LIMITS } from "../lib/content-limits.ts";
+import { articlePageNumber, articlePages, atArticlePage, submittedArticlePages } from "../lib/article-pages.ts";
+import { articleSnapshot, articleUrl, canAccessArticles, canReopenArticle, canReviewArticle, canWriteArticle, emptyArticle } from "../lib/articles.ts";
+
+test("Legacy article snapshots have one page and page breaks are independent of Markdown syntax", () => {
+  const { additionalPages, ...legacy } = emptyArticle;
+  const first = "## Heading\n\n---\n\n```tex\n\\newpage\n```";
+  const single = articleSnapshot({ ...legacy, bodyMarkdown: first });
+  assert.deepEqual(articlePages(single), [first]);
+  assert.deepEqual(articlePages(articleSnapshot({ ...single, additionalPages: ["Second", "Third"] })), [first, "Second", "Third"]);
+  assert.throws(() => articleSnapshot({ ...single, additionalPages: [{ body: "bad" }] }));
+});
+
+test("Drafts accept empty pages, but publishing validates every page and the combined article length", () => {
+  const data = new FormData();
+  data.append("bodyMarkdown", "  One  ");
+  data.append("bodyMarkdown", " \n");
+  assert.deepEqual(submittedArticlePages(data, false, true), ["One", ""]);
+  assert.throws(() => submittedArticlePages(data, true, true), /page 2 est vide/);
+  assert.throws(() => submittedArticlePages(data, true, false), /Page 2 is empty/);
+  data.set("bodyMarkdown", "a".repeat(30000));
+  data.append("bodyMarkdown", "b".repeat(30001));
+  assert.throws(() => submittedArticlePages(data, false, false), /across all pages/);
+  data.set("bodyMarkdown", "First");
+  for (let i = 0; i < CONTENT_LIMITS.articlePages; i++) data.append("bodyMarkdown", "Other");
+  assert.throws(() => submittedArticlePages(data, false, true));
+});
+
+test("Page links retain the language or historical version and handle shorter translations", () => {
+  const entry = { slug: "demo", language: "en" };
+  assert.equal(articleUrl(entry, 1), "/explorations/demo?viewLanguage=en");
+  assert.equal(articleUrl(entry, 2), "/explorations/demo?viewLanguage=en&page=2");
+  assert.equal(atArticlePage("/demo/history?version=3", 2), "/demo/history?version=3&page=2");
+  assert.equal(atArticlePage("/demo/preview", 2), "/demo/preview?page=2");
+  assert.equal(articlePageNumber("2", 3), 2);
+  for (const raw of ["3", "0", "-2", "1.5", "2e0", ["2"], null]) assert.equal(articlePageNumber(raw, 2), 1);
+});
+
+test("Exploration thumbnails fit the list without cropping or exposing the uploaded file", async () => {
+  const image = await sharp({ create: { width: 800, height: 1000, channels: 3, background: "green" } }).png().toBuffer();
+  const url = await makeArticleThumbnail(new File([image], "private.png", { type: "image/png" }));
+  assert.match(url, /^data:image\/webp;base64,/);
+  const info = await sharp(Buffer.from(url.split(",")[1], "base64")).metadata();
+  assert.equal(info.format, "webp");
+  assert.equal(info.width, 230);
+  assert.equal(info.height, 288);
+  await assert.rejects(makeArticleThumbnail(new File([image], "wrong.jpg", { type: "image/jpeg" })));
+  await assert.rejects(makeArticleThumbnail(new File(["oops"], "bad.png", { type: "image/png" })));
+  await assert.rejects(makeArticleThumbnail(new File([new Uint8Array(5242881)], "large.png", { type: "image/png" })));
+  const { thumbnail, ...legacy } = emptyArticle;
+  assert.equal(articleSnapshot(legacy).thumbnail, null);
+  assert.equal(articleSnapshot({ ...legacy, thumbnail: "https://example.org/pixel" }).thumbnail, null);
+  assert.equal(articleSnapshot({ ...legacy, thumbnail: url }).thumbnail, url);
+});
 
 test("Only administrators and the owner have access to Explorations during the preview", () => {
   assert.equal(canAccessArticles(null), false);
   for (const role of ["USER", "MODERATOR", "ADMIN", "OWNER"]) {
     assert.equal(canAccessArticles({ id: 5, role, emailVerifiedAt: new Date() }), ["ADMIN", "OWNER"].includes(role));
+  }
+});
+
+test("Only an independent reviewer with access can validate an exploration", () => {
+  const entry = { authorId: 1, editors: [{ id: 2 }], contributors: [{ id: 3 }] };
+  const admin = { id: 4, role: "ADMIN", emailVerifiedAt: new Date() };
+  for (const id of [1, 2, 3]) assert.equal(canReviewArticle({ ...admin, id }, entry), false);
+  assert.equal(canReviewArticle(admin, entry), true);
+  assert.equal(canReviewArticle({ ...admin, role: "OWNER" }, entry), true);
+  assert.equal(canReopenArticle({ ...admin, id: 1 }, entry), true);
+  assert.equal(canReopenArticle(admin, entry), true);
+  for (const role of ["USER", "MODERATOR"]) {
+    assert.equal(canReviewArticle({ ...admin, role }, entry), false);
+    assert.equal(canReopenArticle({ ...admin, role }, entry), false);
   }
 });
 
@@ -24,6 +94,34 @@ test("A paragraph containing exactly one internal problem link becomes a card", 
     card.replace("un-test?", "un-test/discussion?"),
     card.replace("</p>", '<a href="/problems/two">2</a></p>')
   ]) assert.deepEqual(articleStructure(html).parts, [{ html }]);
+});
+
+test("Only ordinary Math Woods page links can open previews", () => {
+  for (const root of ["", "https://mathwoods.org", "https://www.mathwoods.org", "http://127.0.0.1:3211"]) {
+    assert.deepEqual(articleLinkTarget(root + "/concepts/n-ud-trivial", "http://127.0.0.1:3211"),
+      { type: "concept", slug: "n-ud-trivial" });
+  }
+  assert.deepEqual(articleLinkTarget("/problems/one/?viewLanguage=en"), { type: "problem", slug: "one", language: "en" });
+  for (const href of ["/concepts/new", "/concepts/random", "/concepts/test/edit", "/problems/test#solution", "/problems/test?tab=discussion",
+    "/problems/test?viewLanguage=en&tab=hints", "/problems/test?viewLanguage=de", "/library/references/one",
+    "https://mathwoods.org.example.org/concepts/a", "//example.org/problems/b", "https://user@mathwoods.org/problems/a"]) {
+    assert.equal(articleLinkTarget(href), null);
+    const html = '<p><a href="' + href + '">Test</a></p>';
+    assert.deepEqual(articleStructure(html).parts, [{ html }]);
+  }
+  const explicit = '<p><a href="/problems/one?viewLanguage=en">One</a></p>';
+  assert.deepEqual(articleStructure(explicit, "fr").parts, [{ html: explicit }]);
+});
+
+test("Concept excerpts preserve math and images without opening proofs or folded content", () => {
+  const lead = '<p>Soit <span class="katex"><span aria-hidden="true">' + "x".repeat(900) + '</span></span>.</p>';
+  const figure = '<p><img src="/figure.png" alt="Trèfle"></p>';
+  for (const end of ["<details>Indice</details>", "<h2>Suite</h2>", "<p><strong>Proof.</strong> Done.</p>",
+    "<p><b>Démonstration</b> du résultat</p>", "<hr>"]) {
+    assert.equal(conceptIntroduction("<h2>Définition</h2>" + lead + figure + end + "<p>Suite.</p>"), lead + "\n" + figure);
+  }
+  assert.equal(conceptIntroduction("<h2>Preuve</h2><p>Secret</p>"), "");
+  assert.equal(conceptIntroduction("<p>Test</p>".repeat(6)), ["<p>Test</p>", "<p>Test</p>", "<p>Test</p>"].join("\n"));
 });
 
 test("Section anchors are stable and unique, with no hidden math or nested headings", () => {

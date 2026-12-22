@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import Link from "next/link";
-import { Bookmark, CheckCheck, Heart, MessageCircle, PenLine, Search } from "lucide-react";
+import { Bookmark, Heart, MessageCircle, PenLine, Search } from "lucide-react";
+import { ConceptStatusBadge } from "@/components/ConceptStatusBadge";
 import { AsyncMarkdownInline } from "@/components/AsyncMarkdownInline";
 import { ForestPageLayout } from "@/components/ForestPageLayout";
 import { UserName } from "@/components/UserName";
@@ -50,7 +51,8 @@ export default async function ExplorationsPage({ searchParams }: { searchParams:
     : { ...publicArticle, translations: { none: preferred }, NOT: { original: { is: preferred } } };
   const rows = await prisma.explorationArticle.findMany({
     where: { AND: [visibility, filters] },
-    select: { ...articleLink, publishedAt: true, domainCodes: true, summary: true, reviewedById: true, draftTitle: mine,
+    select: { ...articleLink, publishedAt: true, domainCodes: true, summary: true, reviewedById: true,
+      thumbnail: true, draftTitle: mine, draftThumbnail: mine,
       author: { select: articlePerson }, _count: { select: { likedBy: true, comments: true } } },
     orderBy: mine ? [{ updatedAt: "desc" }, { id: "desc" }] : [
       ...(popular ? [{ likedBy: { _count: "desc" as const } }] : []), { publishedAt: "desc" }, { id: "desc" }
@@ -66,8 +68,14 @@ export default async function ExplorationsPage({ searchParams }: { searchParams:
     return ("/explorations" + (params.size ? "?" + params : "")) as never;
   };
   const placeholder = fr ? "Titre, résumé ou auteur" : "Title, summary or author";
-  return <ForestPageLayout className="essay-shell" heroImage="/art/playlists-forest-lodge.webp" titleBelowHero title="Explorations"
-    actions={<Link className="button" href="/explorations/new"><PenLine size={16} />{fr ? "Écrire une exploration" : "Write an exploration"}</Link>}>
+  const writeLabel = fr ? "Écrire une exploration" : "Write an exploration";
+  return <ForestPageLayout className="essay-shell concepts-page-shell" workspaceClassName="concept-browser-workspace"
+    heroImage="/art/playlists-forest-lodge.webp" title="Explorations"
+    actions={<Link className="button browse-contribute essay-write" href="/explorations/new" aria-label={writeLabel}>
+      <PenLine size={16} aria-hidden="true" />
+      <span className="essay-write-full">{writeLabel}</span>
+      <span className="essay-write-short">{fr ? "Écrire" : "Write"}</span>
+    </Link>}>
     {user && <nav className="essay-scopes">{scopes.map(s =>
       <Link key={s.key} aria-current={scope === s.key ? "page" : undefined} href={href(s.key)}>
         {s.key === "saved" && <Bookmark size={14} />}{s.label}
@@ -95,16 +103,23 @@ export default async function ExplorationsPage({ searchParams }: { searchParams:
       {rows.slice(0, pageSize).map(row => {
         const draft = mine && row.draftTitle != null;
         const title = draft ? row.draftTitle : row.title;
+        const thumbnail = draft ? row.draftThumbnail : row.thumbnail;
+        const target = (mine ? "/explorations/" + row.slug + "/edit" : articleUrl(row)) as never;
+        const image = thumbnail && <img className="essay-thumbnail" loading="lazy" decoding="async" src={thumbnail} alt="" />;
         return <article className="essay-row" key={row.id}>
-          <div className="essay-eyebrow">
-            {row.domainCodes.map(code => translatedDomainLabel(code, t.home.domainLabels)).join(" · ")}
+          {image && (hidden ? image : <Link className="essay-thumbnail-link" tabIndex={-1} aria-hidden="true" href={target}>{image}</Link>)}
+          <div className="concept-ledger-title-row">
+            <h2>{hidden ? row.title : <Link href={target}>
+              <AsyncMarkdownInline markdown={title || (fr ? "Sans titre" : "Untitled")} />
+            </Link>}</h2>
+            {row.publishedAt && !draft && <ConceptStatusBadge status={row.reviewedById ? "REVIEWED" : "USABLE"}
+              label={row.reviewedById ? t.quality.REVIEWED : t.quality.UNREVIEWED} />}
+          </div>
+          <div className="concept-ledger-meta">
+            {row.domainCodes.length > 0 && <span>{row.domainCodes.map(code => translatedDomainLabel(code, t.home.domainLabels)).join(" · ")}</span>}
             {row.language !== language && <span>{row.language.toUpperCase()}</span>}
             {draft && <span>{fr ? "Brouillon" : "Draft"}</span>}
-            {row.reviewedById && !draft && <span><CheckCheck size={16} /> {fr ? "Relue" : "Reviewed"}</span>}
           </div>
-          <h2>{hidden ? row.title : <Link href={(mine ? "/explorations/" + row.slug + "/edit" : articleUrl(row)) as never}>
-            <AsyncMarkdownInline markdown={title || (fr ? "Sans titre" : "Untitled")} />
-          </Link>}</h2>
           {!draft && row.summary && <p><AsyncMarkdownInline markdown={row.summary} /></p>}
           <div className="essay-meta">
             <Link href={`/profile/${row.author.profileSlug}`}><UserName user={row.author} /></Link>

@@ -1,6 +1,7 @@
 import { Parser } from "htmlparser2";
 import { lexer, walkTokens } from "marked";
 import { ensureSlug } from "./slug.ts";
+import { articleLinkTarget } from "./article-links.ts";
 
 function problemSlug(href: string) {
   return /^(?:https:\/\/(?:www\.)?mathwoods\.org)?\/problems\/([a-z0-9-]+)\/?(?:[?#].*)?$/i.exec(href)?.[1];
@@ -18,7 +19,7 @@ export function linkedProblems(markdown: string) {
 
 // Operate on already sanitized Markdown. Only top-level paragraphs consisting of
 // a single problem link become cards. Never split math, quotes, lists or folds.
-export function articleStructure(html: string) {
+export function articleStructure(html: string, language?: string) {
   const headings: { id: string; label: string; level: number }[] = [];
   const parts: { html: string; problem?: string }[] = [];
   const ids = new Set<string>();
@@ -35,7 +36,9 @@ export function articleStructure(html: string) {
         level = /^h[123]$/.test(name) ? Number(name[1]) : 0;
         label = "";
       } else if (paragraph && depth === 1) {
-        if (name === "a" && !candidate) candidate = problemSlug(attrs.href ?? "");
+        const target = name === "a" && articleLinkTarget(attrs.href ?? "");
+        if (target && target.type === "problem" && !candidate &&
+            (!language || !target.language || target.language === language)) candidate = target.slug;
         else single = false;
       }
       depth++;
@@ -76,4 +79,47 @@ export function articleStructure(html: string) {
     else blocks.push(part);
   }
   return { headings, parts: blocks };
+}
+
+// Keep complete sanitized blocks so a formula, list or illustration is never
+// sliced in half. Proofs and history stored separately are never queried.
+export function conceptIntroduction(html: string) {
+  const blocks: string[] = [];
+  let depth = 0, start = 0, length = 0;
+  let done = false, text = "", skippedDepth = 0;
+  const parser = new Parser({
+    onopentag(name, attributes) {
+      if (done) return;
+      if (!depth) {
+        start = parser.startIndex;
+        text = "";
+      }
+      if (name === "details" || name === "hr") { done = true; return; }
+      depth++;
+      if (!skippedDepth && (attributes["aria-hidden"] === "true" || name === "annotation")) skippedDepth = depth;
+    },
+    ontext(value) {
+      if (!done && depth && !skippedDepth) text += value;
+    },
+    onclosetag(name) {
+      if (done) return;
+      if (skippedDepth === depth) skippedDepth = 0;
+      if (--depth) return;
+      const heading = /^h[1-6]$/.test(name);
+      if (/^\s*(?:preuve|démonstration|proof|solution|corrigé|exemples?|exercises?|exercices?|historique|history)(?:\s|[.:\u00a0]|$)/i.test(text)) {
+        done = true;
+        return;
+      }
+      if (heading) {
+        done = blocks.length > 0;
+        return;
+      }
+      if (blocks.length && length + text.length > 750) { done = true; return; }
+      blocks.push(html.slice(start, parser.endIndex + 1));
+      length += text.length;
+      done = blocks.length >= 3 || length >= 650;
+    }
+  });
+  parser.end(html);
+  return blocks.join("\n");
 }

@@ -16,6 +16,8 @@ export function safeNotificationHref(href: string) {
   return href;
 }
 
+// Use a native anchor here. Prefetching the GET redirect marks a notice as read
+// before the click and client-side redirects can lose the comment fragment.
 export function notificationOpenHref(notificationId: number) {
   return `/notifications/open/${notificationId}`;
 }

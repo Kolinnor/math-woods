@@ -14,6 +14,7 @@ import { prisma } from "@/lib/db";
 import { EXPLORATIONS_ENABLED } from "@/lib/feature-flags";
 import { assertRateLimit } from "@/lib/rate-limit";
 import { canAccessForum } from "@/lib/forum-policy";
+import { ARTICLE_NOTIFICATION_TYPES, restrictedArticleNotificationTypes } from "@/lib/notification-policy";
 
 const configurableNotificationTypes = [
   NotificationType.PROBLEM_LIKED,
@@ -52,6 +53,7 @@ const configurableNotificationTypes = [
   NotificationType.CONCEPT_SHARED,
   NotificationType.PROBLEM_OF_THE_DAY,
   ...(EXPLORATIONS_ENABLED ? [NotificationType.EXPLORATION_PUBLISHED] : []),
+  ...ARTICLE_NOTIFICATION_TYPES,
   NotificationType.DAILY_CONCEPT_REVIEW,
   NotificationType.DAILY_CONTENT_TASK,
   NotificationType.CONTEST_UPDATE
@@ -95,9 +97,10 @@ export async function clearNotificationsAction() {
 export async function clearNotificationMenuAction() {
   const user = await requireUser();
   await assertRateLimit(`notifications-clear-menu:${user.id}`, 30, 60_000);
-  const hiddenTypes = EXPLORATIONS_ENABLED
+  const hiddenTypes: NotificationType[] = EXPLORATIONS_ENABLED
     ? [NotificationType.CHAT_MESSAGE]
     : [NotificationType.CHAT_MESSAGE, NotificationType.EXPLORATION_PUBLISHED];
+  hiddenTypes.push(...restrictedArticleNotificationTypes(user));
 
   await prisma.notification.updateMany({
     where: {
@@ -124,9 +127,11 @@ export async function updateNotificationPreferencesAction(formData: FormData) {
   const user = await requireUser();
   await assertRateLimit(`notification-preferences:${user.id}`, 20, 60_000);
   const enabledTypes = new Set(formData.getAll("enabledTypes").map(String));
+  const restricted = restrictedArticleNotificationTypes(user);
 
   await prisma.$transaction(
-    configurableNotificationTypes.filter(type => type !== NotificationType.DAILY_CONTENT_TASK || canUseModerationTools(user))
+    configurableNotificationTypes.filter(type => !restricted.includes(type))
+      .filter(type => type !== NotificationType.DAILY_CONTENT_TASK || canUseModerationTools(user))
       .filter(type => (type !== NotificationType.FORUM_REPLIED && type !== NotificationType.FORUM_TOPIC_CREATED) || canAccessForum(user)).map((type) =>
       prisma.notificationPreference.upsert({
         where: {

@@ -1,0 +1,165 @@
+// Run with the same disposable database and local server as exploration-articles.browser.mjs.
+import { PrismaClient } from "@prisma/client";
+import { randomUUID, createHmac } from "node:crypto";
+import { chromium, expect as baseExpect } from "@playwright/test";
+import assert from "node:assert/strict";
+
+const baseURL = process.env.APP_URL;
+assert.ok(["http://127.0.0.1:3210", "http://127.0.0.1:3211"].includes(baseURL));
+const connection = new URL(process.env.DATABASE_URL);
+assert.equal(connection.hostname, "127.0.0.1");
+assert.equal(connection.port, "55436");
+assert.ok(process.env.AUTH_SECRET);
+const db = new PrismaClient();
+const browser = await chromium.launch();
+const context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 900 } });
+const page = await context.newPage();
+const expect = baseExpect.configure({ timeout: 25000 });
+page.setDefaultNavigationTimeout(100000);
+const errors = [];
+page.on("pageerror", error => errors.push(error.message.slice(0, 170)));
+const token = randomUUID();
+const slug = "pages-" + randomUUID().slice(-9);
+const path = "/explorations/" + slug;
+const paper = page.locator(".essay-paper");
+const pager = paper.locator(".pagination");
+const tools = page.locator(".essay-page-tools");
+const editor = page.locator(".essay-composer .cm-content:visible");
+const select = tools.getByRole("combobox", { name: "Page à modifier" });
+
+async function submit(intent) {
+  await page.locator('.essay-actions [value="' + intent + '"]').click();
+  await expect(page.locator(".essay-actions button:disabled")).toHaveCount(0, { timeout: 60000 });
+  const error = page.locator(".essay-actions [role=alert]");
+  if (await error.count()) throw Error(await error.innerText());
+}
+async function add(text) {
+  await tools.getByRole("button", { name: "Ajouter une page" }).click();
+  await editor.click();
+  await page.keyboard.insertText(text);
+}
+async function fits() {
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+}
+
+try {
+  const author = await db.user.create({ data: {
+    role: "ADMIN", username: slug, displayName: "Camille", profileSlug: slug, emailVerifiedAt: new Date(),
+    sessions: { create: { expiresAt: new Date(Date.now() + 3600000),
+      tokenHash: createHmac("sha256", process.env.AUTH_SECRET).update(token).digest("hex") } }
+  } });
+  await context.addCookies([{ name: "math_woods_session", value: token, url: baseURL },
+    { name: "math-woods-language", value: "fr", url: baseURL }]);
+  const problem = await db.problem.create({ data: { slug, title: "La somme de deux triangles", language: "fr",
+    bodyMarkdown: "Prouver cette identité.", bodyHtml: "Exercice", status: "PUBLISHED", difficulty: 4, listed: true, authorId: author.id } });
+  const fields = { title: "Les nombres triangulaires", summary: "Comment compter les points d’un triangle ?",
+    prerequisites: "Somme des entiers", domainCodes: ["algebra"], bodyMarkdown: "## Un escalier de points\n\nLa première rangée contient un point." };
+  const entry = await db.explorationArticle.create({ data: {
+    ...fields, slug, language: "fr", authorId: author.id, creationKey: slug, revision: 1, publishedAt: new Date(),
+    revisions: { create: { version: 1, snapshot: { ...fields, topics: [], citations: [] } } }
+  } });
+  await page.goto(path);
+  await expect(paper).toContainText("Un escalier");
+  await expect(pager).toHaveCount(0);
+  await page.goto(path + "/edit");
+  await expect(editor).toContainText("Un escalier");
+  await add("## Pour aller plus loin\n\nQue vaut $T_n + T_{n+1}$ ?\n\n[Exercice](/problems/" + slug + ")");
+  await add("## Deux escaliers pour un rectangle\n\nOn juxtapose deux copies de l’escalier.\n\nOn obtient alors $2T_n = n(n+1)$.");
+  await tools.getByRole("combobox", { name: "Déplacer cette page" }).selectOption("1");
+  await expect(select).toHaveValue("1");
+  await expect(editor).toContainText("Deux escaliers");
+  await page.reload();
+  await expect(select.locator("option")).toHaveCount(3);
+  await select.selectOption("1");
+  await expect(editor).toContainText("Deux escaliers");
+  await tools.getByRole("button", { name: "Ajouter une page" }).click();
+  await page.locator(".essay-actions [value=publish]").click();
+  await expect(page.locator(".essay-actions [role=alert]")).toContainText("page 3 est vide");
+  page.once("dialog", dialog => dialog.accept());
+  await tools.getByRole("button", { name: "Supprimer cette page" }).click();
+  await expect(editor).toContainText("Pour aller plus loin");
+  await select.selectOption("1");
+  await page.setViewportSize({ width: 375, height: 880 });
+  await fits();
+  await submit("preview");
+  await expect(page.locator(".forest-page-hero-kicker")).toHaveCount(0);
+  await expect(page.locator(".forest-page-title-strip .forest-page-hero-description")).toHaveText("Aperçu du brouillon");
+  await expect(pager).toContainText("Page 2 sur 3");
+  await expect(paper).toContainText("Deux escaliers");
+  await expect(paper).not.toContainText("Pour aller plus loin");
+  await pager.getByRole("link", { name: "Page suivante" }).click();
+  await expect(pager).toContainText("Page 3 sur 3");
+  await expect(paper.locator(".essay-problem")).toContainText(problem.title);
+  await expect(page.getByRole("link", { name: "Reprendre la rédaction" })).toHaveAttribute("href", path + "/edit?page=3");
+  await page.goto(path + "?page=2");
+  await expect(paper).toContainText("Un escalier");
+  await expect(pager).toHaveCount(0);
+  console.log("Legacy article, draft isolation, page order, local recovery and preview OK");
+
+  await page.goto(path + "/edit?page=2");
+  await expect(editor).toContainText("Deux escaliers");
+  await fits();
+  await tools.evaluate(node => node.scrollIntoView({ block: "center" }));
+  await page.screenshot({ path: "runtime/xa-pages-editor.png" });
+  await submit("publish");
+  await expect(pager).toContainText("Page 2 sur 3");
+  await expect(paper.locator(".katex")).toBeVisible();
+  await expect(paper).not.toContainText("Un escalier");
+  await fits();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: "runtime/xa-pages-mobile.png" });
+  const published = await db.explorationArticle.findUniqueOrThrow({ where: { id: entry.id } });
+  assert.equal(published.revision, 2);
+  assert.equal(published.draft, null);
+  assert.match(published.bodyMarkdown, /Un escalier[\s\S]*Deux escaliers[\s\S]*Pour aller plus loin/);
+  assert.ok(published.problemGroups.includes(problem.translationGroupId));
+  await pager.getByRole("link", { name: "Page précédente" }).click();
+  await expect(pager).toContainText("Page 1 sur 3");
+  await expect(paper).toContainText("Un escalier");
+  await expect(pager.locator("a")).toHaveCount(1);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await pager.getByRole("link", { name: "Page suivante" }).click();
+  await expect(pager).toContainText("Page 2 sur 3");
+  await expect(pager).toBeInViewport();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: "runtime/xa-pages-desktop.png" });
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.getByRole("button", { name: "Copier le lien" }).click();
+  await expect(page.getByText("Lien copié")).toBeVisible();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), baseURL + path + "?viewLanguage=fr&page=2");
+  await page.getByRole("link", { name: "Versions" }).click();
+  await expect(page.locator("select[name=version]")).toHaveValue("2");
+  await expect(pager).toContainText("Page 2 sur 3");
+  await pager.getByRole("link", { name: "Page suivante" }).click();
+  await expect(pager).toContainText("Page 3 sur 3");
+  await expect(page).toHaveURL(/history\?version=2&page=3/);
+  await page.goto(path + "/history?version=1&page=3");
+  await expect(page.locator(".forest-page-hero-kicker")).toHaveCount(0);
+  await expect(page.locator(".forest-page-title-strip .forest-page-hero-description")).toHaveText("Historique");
+  await expect(paper).toContainText("Un escalier");
+  await expect(pager).toHaveCount(0);
+  console.log("Published pages, mobile and desktop navigation, search text, backlinks, sharing and history OK");
+
+  await page.goto("/explorations/new?translate=" + slug + "&page=2");
+  await expect(editor).toContainText("Deux escaliers");
+  await expect(select.locator("option")).toHaveCount(3);
+  await page.locator("input[name=title]").fill("Triangular numbers");
+  await submit("publish");
+  await expect(pager).toContainText("Page 2 sur 3");
+  await expect(page.locator(".translation-menu-link")).toHaveAttribute("href", path + "?viewLanguage=fr&page=2");
+  await context.addCookies([{ name: "math-woods-language", value: "en", url: baseURL }]);
+  await page.reload();
+  await expect(pager).toContainText("Page 2 of 3");
+  await pager.getByRole("link", { name: "Next page" }).click();
+  await expect(pager).toContainText("Page 3 of 3");
+  await expect(page).toHaveURL(/viewLanguage=en&page=3/);
+  assert.deepEqual(errors, []);
+  console.log("Translation, English navigation and browser errors OK");
+} finally {
+  await browser.close();
+  await db.explorationArticle.deleteMany({ where: { original: { slug } } });
+  await db.explorationArticle.deleteMany({ where: { slug } });
+  await db.problem.deleteMany({ where: { slug } });
+  await db.user.deleteMany({ where: { username: slug } });
+  await db.$disconnect();
+}

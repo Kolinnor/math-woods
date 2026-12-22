@@ -57,6 +57,17 @@
   .primary-nav a { padding-inline: .4rem; }
   .guest-home-sign-in { font-size: .95rem; padding-inline: 1rem; }
 }
+@media (min-width: 1024px) and (max-width: 1269px) {
+  .primary-nav:has(> a[href="/explorations"]) > a { padding-inline: .25rem; }
+}
+/* With all eight links visible, keep the full menu in the existing dropdown a little longer. */
+@media (min-width: 1024px) and (max-width: 1119px) {
+  .site-nav:has(.primary-nav > a:nth-of-type(8)) { grid-template-columns: minmax(0, 1fr) auto; }
+  .primary-nav:has(> a:nth-of-type(8)) { display: none; }
+  .primary-nav:has(> a:nth-of-type(8)) + .nav-tools .nav-menu-primary-mobile { display: grid; }
+  .primary-nav:has(> a:nth-of-type(8)) + .nav-tools .nav-menu-primary-divider { display: block; }
+  .primary-nav:has(> a:nth-of-type(8)) + .nav-tools .nav-menu-popover { max-height: 75dvh; overflow-y: auto; }
+}
 @media (min-width: 761px) and (max-width: 1023px) {
   .site-nav { grid-template-columns: minmax(0, 1fr) auto; }
   .site-nav .primary-nav { display: none; }

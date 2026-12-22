@@ -3,6 +3,8 @@ import { en } from "./i18n/dictionaries/en.ts";
 import { fr } from "./i18n/dictionaries/fr.ts";
 import { contentEditNotificationCopy, parseEditNotificationPayload } from "./content-edit-notification-copy.ts";
 import { problemLikeNotificationCopy } from "./problem-like-notification-copy.ts";
+import { articleNotificationCopy } from "./article-notification-copy.ts";
+import { ARTICLE_NOTIFICATION_TYPES } from "./notification-policy.ts";
 import { NotificationType } from "@prisma/client";
 import { forumNotificationCopy } from "./forum-policy.ts";
 import { siteImprovementReminderCopy } from "./site-improvement-reminder-copy.ts";
@@ -15,6 +17,7 @@ import {
 
 type LocalizableNotification = {
   type: NotificationType;
+  reactionActorIds?: number[];
   aggregationKey?: string | null;
   title: string;
   body: string;
@@ -626,6 +629,12 @@ function localizeFrenchNotification(notification: LocalizableNotification): Loca
           : notification.body
       };
     }
+    case NotificationType.ARTICLE_PUBLISHED:
+    case NotificationType.ARTICLE_COLLABORATION:
+    case NotificationType.ARTICLE_COMMENTED:
+    case NotificationType.ARTICLE_REVIEWED:
+    case NotificationType.ARTICLE_LIKED:
+      return articleNotificationCopy(notification, actorName(notification), "fr");
     case NotificationType.EXPLORATION_PUBLISHED: {
       const explorationTitle = notification.title.replace(/ was published$/, "");
       return {
@@ -708,6 +717,9 @@ export function localizeNotification(
 ) {
   if (locale === "en" && notification.type === NotificationType.DAILY_CONTENT_TASK) {
     return dailyTaskCopy(notification, locale);
+  }
+  if (locale === "en" && ARTICLE_NOTIFICATION_TYPES.includes(notification.type)) {
+    return articleNotificationCopy(notification, actorName(notification), locale);
   }
   if (notification.type === NotificationType.SOLUTION_EDITED || notification.type === NotificationType.LIBRARY_ENTRY_EDITED) {
     const payload = parseEditNotificationPayload(notification.body);

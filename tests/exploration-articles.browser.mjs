@@ -60,17 +60,28 @@ try {
   const collaborator = await account("writer", "ADMIN");
   const invitee = await account("reader", "ADMIN");
   const { page: mod } = await account("review", "ADMIN");
-  const { page: guest } = await account("mobile", "ADMIN", 375);
+  const { page: guest, user: mobileUser } = await account("mobile", "ADMIN", 375);
   const member = await account("member");
   const moderator = await account("moderator", "MODERATOR");
   const visitor = await account(null);
   const title = "Initiation à la théorie des nœuds";
   const concept = await db.concept.create({ data: {
-    slug: prefix, title: "Entrelacs " + prefix, bodyMarkdown: "Définition", bodyHtml: "<p>Définition</p>",
+    slug: prefix, title: "Entrelacs " + prefix,
+    bodyMarkdown: "Une réunion de [nœuds](/concepts/" + prefix + "-two) dans $S^3$.\n\n## Preuve\n\nPartie à masquer.",
+    bodyHtml: "<p>Définition</p>", status: "USABLE",
     language: "fr", createdById: user.id
   } });
+  await db.concept.create({ data: {
+    slug: prefix + "-two", title: "Nœud trivial", bodyMarkdown: "Un cercle dans l’espace.", bodyHtml: "<p>Un cercle dans l’espace.</p>",
+    language: "fr", createdById: user.id
+  } });
+  const exercise = await db.problem.create({ data: {
+    slug: prefix + "-exercise", title: "Combien de croisements ?", language: "fr",
+    bodyMarkdown: "Dessiner un cercle avec $3$ croisements.", bodyHtml: "Exercice",
+    authorId: user.id, status: "PUBLISHED", difficulty: 8, listed: true, isExercise: true
+  } });
   const problem = await db.problem.create({ data: {
-    slug: prefix, title: "Une projection de $\\mathbb{R}^2$", language: "fr", bodyMarkdown: "Test", bodyHtml: "Test",
+    slug: prefix, title: "Une projection de $\\mathbb{R}^2$", language: "fr", bodyMarkdown: "Considérer un [entrelacs](/concepts/" + prefix + ").", bodyHtml: "Test",
     authorId: user.id, status: "PUBLISHED", difficulty: 15, listed: true
   } });
   const translation = await db.problem.create({ data: {
@@ -84,17 +95,37 @@ try {
   await editor(author, "/explorations/new");
   await author.locator('input[name=title]').fill(title);
   await author.locator('textarea[name=summary]').fill("Peut-on défaire un nœud sans couper la corde ?");
+  const imagePicker = author.locator(".essay-image-field input[type=file]");
+  await imagePicker.setInputFiles("public/art/playlists-forest-lodge.webp");
+  const preview = author.locator(".essay-image-field img");
+  await expect(preview).toHaveAttribute("src", /^blob:/);
+  const selected = await preview.getAttribute("src");
+  await imagePicker.setInputFiles({ name: "no.txt", mimeType: "text/plain", buffer: Buffer.from("invalid") });
+  await expect(author.locator(".essay-image-field [role=alert]")).toBeVisible();
+  await expect(preview).toHaveAttribute("src", selected);
   await author.locator(".cm-content").first().click();
-  await author.keyboard.insertText("## Le diagramme\n\nConsidérons $x^2$.\n\n[Exercice](/problems/" + prefix + ")\n\n## Les mouvements\n\nPour aller plus loin.");
+  await author.keyboard.insertText("## Le diagramme\n\nConsidérons $x^2$ et un [entrelacs](https://mathwoods.org/concepts/" + prefix + ")." +
+    "\n\n1. Essaie [ce dessin](https://mathwoods.org/problems/" + prefix + "-exercise).\n2. Compare les dessins." +
+    "\n\n[Problème](/problems/" + prefix + ")\n\n## Les mouvements\n\nPour aller plus loin.");
   await author.locator("button.domain-picker-tile").filter({ hasText: /^Topologie$/ }).click();
+  await author.locator(".essay-form summary").filter({ hasText: "Prérequis" }).click();
+  await author.locator("textarea[name=prerequisites]").fill("Connaître les [entrelacs](/concepts/" + prefix + ") dans $S^3$.");
   await author.getByText("Collaborateurs", { exact: true }).click();
-  await author.locator("input[name=editors]").fill(moderator.user.profileSlug);
+  const search = author.locator("input[name=editorSearch]");
+  await search.fill(moderator.user.profileSlug);
+  await expect(author.locator(".essay-suggestions [role=option]")).toHaveCount(0);
+  await search.press("Escape");
+  // Changing the form outside the picker must not grant editing access.
+  await author.locator("input[name=editors]").evaluate((input, slug) => { input.value = slug; }, moderator.user.profileSlug);
   await author.locator("button[value=draft]").click();
   await expect(author.locator(".essay-actions [role=alert]")).toContainText("administrateurs");
-  await author.locator("input[name=editors]").fill([collaborator.user.profileSlug, invitee.user.profileSlug].join(", "));
+  for (const person of [collaborator, invitee]) {
+    await search.fill("@" + person.user.profileSlug);
+    await author.locator(".essay-suggestions [role=option]").filter({ hasText: person.user.profileSlug }).click();
+  }
   await author.getByText("Concepts principaux", { exact: true }).click();
   await author.locator(".additional-concept-links-editor input[type=search]").fill(prefix);
-  await author.locator(".additional-concept-links-results button").first().click();
+  await author.locator(".additional-concept-links-results button").filter({ hasText: "Entrelacs" }).first().click();
   await author.locator(".essay-form > details > summary").filter({ hasText: "Références" }).click();
   await author.locator(".problem-citation-card textarea").first().fill("Un ouvrage sur les nœuds");
   await submit(author, "draft");
@@ -102,36 +133,73 @@ try {
   const draft = await db.explorationArticle.findFirstOrThrow({ where: { authorId: user.id } });
   const path = "/explorations/" + draft.slug;
   assert.equal(draft.publishedAt, null);
+  assert.equal(draft.thumbnail, null);
+  const firstImage = draft.draftThumbnail;
+  assert.match(firstImage, /^data:image\/webp;base64,/);
+  assert.equal(draft.draft.thumbnail, firstImage);
+  await collaborator.page.goto("/explorations?scope=mine");
+  await expect(collaborator.page.locator(".essay-row img.essay-thumbnail")).toHaveAttribute("src", firstImage);
   assert.ok(draft.draft.bodyMarkdown.includes("diagramme"));
   assert.equal(draft.draft.citations.length, 1);
   assert.equal(draft.draft.topics.length, 1);
   for (const route of [path, path + "/history", path + "/edit", path + "/preview", "/explorations"]) {
     const res = await mod.goto(route);
-    assert.ok(!(await res.text()).includes(title), "draft leaked to moderator on " + route);
+    const html = await res.text();
+    assert.ok(!html.includes(title) && !html.includes(firstImage), "draft leaked to moderator on " + route);
   }
   await editor(collaborator.page, path + "/edit");
+  await expect(collaborator.page.locator(".essay-collaborators")).toHaveCount(0);
   await expect(collaborator.page.locator("[value=publish]")).toHaveCount(0);
-  await collaborator.page.locator("textarea[name=summary]").fill("Peut-on toujours défaire un nœud sans couper la corde ?");
+  const summary = "Peut-on toujours défaire un nœud sans couper la corde ?";
+  await collaborator.page.locator("textarea[name=summary]").fill(summary);
   await submit(collaborator.page, "preview");
-  await expect(collaborator.page.locator(".essay-paper")).toContainText("toujours");
+  await expect(collaborator.page.locator(".essay-paper")).toContainText("Le diagramme");
+  await expect(collaborator.page.locator(".essay-reader")).not.toContainText(summary);
+  await expect(collaborator.page.locator(".essay-toolbar")).toHaveCount(0);
+  await expect(collaborator.page.locator(".essay-rail .essay-pre")).toContainText("Connaître les");
+  await expect(collaborator.page.locator(".essay-paper")).not.toContainText("Connaître les");
   await author.locator("button[value=publish]").click();
   await expect(author.locator(".essay-actions [role=alert]")).toContainText("changé");
   console.log("Private drafts, collaboration, preview and stale write protection OK");
   await editor(author, path + "/edit");
+  await expect(author.locator("textarea[name=summary]")).toHaveValue(summary);
   await submit(author, "publish");
-  await expect(author.locator(".essay-paper")).toContainText("toujours");
+  await expect(author.locator(".essay-paper")).toContainText("Le diagramme");
+  await expect(author.locator(".essay-reader")).not.toContainText(summary);
   await expect(author.locator(".essay-problem")).toContainText("Résolu");
   const published = await db.explorationArticle.findUniqueOrThrow({ where: { id: draft.id } });
   assert.equal(await db.explorationArticle.count({ where: { id: draft.id, contributors: { some: { id: invitee.user.id } } } }), 0);
   assert.equal(await db.explorationArticle.count({ where: { id: draft.id, contributors: { some: { id: collaborator.user.id } } } }), 1);
-  assert.deepEqual(published.problemGroups, [problem.translationGroupId]);
+  assert.deepEqual(published.problemGroups.sort(), [problem.translationGroupId, exercise.translationGroupId].sort());
   assert.deepEqual(published.conceptGroups, [concept.translationGroupId]);
+  assert.equal(published.thumbnail, firstImage);
+  assert.equal(published.draftThumbnail, null);
+  await expect(author.locator(".essay-rail .essay-pre .katex")).toBeVisible();
+  await expect(author.locator(".essay-paper")).not.toContainText("Connaître les");
+  const actions = author.locator(".essay-rail .problem-rail-actions");
+  await expect(actions.getByRole("link", { name: "Modifier" })).toHaveAttribute("href", path + "/edit");
+  await expect(actions.getByRole("link", { name: "Versions" })).toHaveAttribute("href", path + "/history");
+  await expect(actions.getByRole("button", { name: /J’aime|Marquer.*relue/ })).toHaveCount(0);
+  await author.getByRole("button", { name: "Non relu", exact: true }).click();
+  await expect(author.locator(".content-status-panel .concept-review-requirement")).toBeVisible();
+  await expect(author.locator(".content-status-panel form")).toHaveCount(0);
+  await author.keyboard.press("Escape");
+  await expect(author.locator(".content-status-panel")).toHaveCount(0);
+  const paper = await author.locator(".essay-paper").boundingBox();
+  assert.ok((await actions.boundingBox()).x >= paper.x + paper.width);
+  await author.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await author.bringToFront();
+  await actions.getByRole("button", { name: "Copier le lien" }).click();
+  await expect(actions.getByText("Lien copié")).toBeVisible();
+  assert.equal(await author.evaluate(() => navigator.clipboard.readText()), baseURL + path + "?viewLanguage=fr");
+  const api = "/api/explorations/preview?type=problem&slug=" + prefix;
   for (const { page } of [visitor, member, moderator]) {
+    assert.equal((await page.request.get(api + "&language=fr")).status(), 404);
     for (const route of ["/explorations", "/explorations/new", path, path + "/history", path + "/preview", path + "/edit",
       "/profile/" + user.profileSlug, "/search?q=Initiation", "/concepts/" + prefix]) {
       const response = await page.goto(route);
       const html = await response.text();
-      assert.ok(!html.includes(title) && !html.includes("toujours défaire"), "content disclosed on " + route);
+      assert.ok(!html.includes(title) && !html.includes("toujours défaire") && !html.includes(firstImage), "content disclosed on " + route);
       await expect(page.locator('a[href^="/explorations"], .essay-shell')).toHaveCount(0);
     }
   }
@@ -139,11 +207,93 @@ try {
   assert.equal(sitemap.status(), 200);
   assert.ok(!(await sitemap.text()).includes("/explorations"));
   console.log("Admin-only navigation, pages, search, profiles, backlinks and sitemap OK");
+  const translated = await author.request.get(api + "&language=en");
+  assert.match(translated.headers()["cache-control"], /no-store/);
+  assert.equal((await translated.json()).titleHtml, "A projection");
+  await db.problem.update({ where: { id: exercise.id }, data: { listed: false } });
+  assert.equal((await author.request.get(api + "-exercise&language=fr")).status(), 404);
+  await db.problem.update({ where: { id: exercise.id }, data: { listed: true } });
+  let requests = 0;
+  author.on("request", r => { if (r.url().includes("/api/explorations/preview?")) requests++; });
+  const word = author.locator(".essay-paper p a").filter({ hasText: "entrelacs" }).first();
+  const popover = author.locator(".essay-concept-preview");
+  await word.hover();
+  await expect(popover).toHaveCount(0);
+  assert.equal(requests, 0);
+  await word.click();
+  await expect(popover.locator(".katex").first()).toBeVisible();
+  await expect(popover).not.toContainText("Partie à masquer");
+  await expect(popover.locator(".essay-preview-open")).toHaveAttribute("href", new RegExp("/concepts/" + prefix));
+  await author.screenshot({ path: "runtime/xa-concept.png" });
+  await popover.getByText("nœuds", { exact: true }).click();
+  await expect(popover).toHaveCount(1);
+  await expect(popover).toContainText("Un cercle");
+  await popover.getByRole("button", { name: "Retour" }).click();
+  await expect(popover).toContainText("Une réunion");
+  await author.keyboard.press("Escape");
+  await expect(popover).toHaveCount(0);
+  await expect(word).toBeFocused();
+  await word.click();
+  await expect(popover).toContainText("Une réunion");
+  await author.mouse.click(4, 420);
+  await expect(popover).toHaveCount(0);
+  assert.equal(requests, 2);
+  console.log("Concept navigation, cache, access and language checks OK");
   await guest.goto(path);
+  const review = guest.locator(".forest-page-title-strip .content-status-trigger");
+  await expect(review).toHaveText("Non relu");
+  await review.click();
+  await expect(guest.locator(".content-status-panel button[type=submit]")).toBeVisible();
+  await fits(guest);
+  await guest.screenshot({ path: "runtime/xa-review-mobile.png" });
+  await guest.keyboard.press("Escape");
+  await expect(review).toBeFocused();
   await expect(guest.locator(".essay-problem")).toContainText("projection");
+  await expect(guest.locator(".essay-reader")).not.toContainText(summary);
   await expect(guest.locator(".essay-problem")).not.toContainText("Résolu");
   await expect(guest.locator(".essay-paper .katex").first()).toBeVisible();
   await expect(guest.locator(".essay-paper .problem-citations-reading")).toContainText("ouvrage");
+  const firstItem = guest.locator(".essay-paper ol > li").first();
+  await firstItem.locator("a").first().click();
+  const statement = guest.locator(".essay-statement");
+  await expect(firstItem.locator(".essay-statement")).toContainText("Dessiner un cercle");
+  await expect(statement.locator(".essay-preview-open")).toHaveText("Ouvrir l’exercice");
+  await expect(statement.locator(".essay-preview-body .katex")).toBeVisible();
+  await fits(guest);
+  await guest.screenshot({ path: "runtime/xa-exercise.png" });
+  await statement.getByRole("button", { name: "Fermer" }).click();
+  await guest.locator(".essay-problem").click();
+  await expect(statement).toContainText("Considérer");
+  await expect(statement.locator(".essay-preview-open")).toHaveText("Ouvrir le problème");
+  await statement.locator("a").first().click();
+  const sheet = guest.locator(".essay-concept-preview:modal");
+  await expect(sheet).toContainText("Une réunion");
+  await fits(guest);
+  await guest.screenshot({ path: "runtime/xa-sheet.png", animations: "disabled" });
+  await sheet.getByRole("button", { name: "Fermer" }).click();
+  await expect(statement).toBeVisible();
+  await guest.keyboard.press("Escape");
+  await expect(statement).toHaveCount(0);
+  await expect(guest.locator(".essay-problem")).toBeFocused();
+  assert.equal(await db.problemAttempt.count({ where: { userId: mobileUser.id } }), 0);
+  console.log("Mobile sheet, inline list exercises and no problem attempts OK");
+  const menu = guest.getByRole("button", { name: "Actions et prérequis" });
+  const prerequisites = guest.locator(".essay-rail .essay-pre");
+  await expect(prerequisites).toBeHidden();
+  await expect(guest.locator(".essay-toolbar")).toBeHidden();
+  await menu.click();
+  await expect(guest.locator(".essay-toolbar")).toBeVisible();
+  await expect(guest.locator(".essay-toolbar a[href$='/edit']")).toHaveCount(0);
+  await fits(guest);
+  await guest.screenshot({ path: "runtime/xa-actions.png", fullPage: true });
+  await expect(prerequisites).toBeVisible();
+  await prerequisites.getByRole("link", { name: "entrelacs" }).click();
+  await expect(sheet).toContainText("Une réunion");
+  await sheet.getByRole("button", { name: "Fermer" }).click();
+  await guest.locator(".essay-toolbar").getByRole("link", { name: "Proposer une correction" }).click();
+  await expect(guest.locator("input[name=correction]")).toBeChecked();
+  await expect(guest.locator(".essay-discussion")).toBeInViewport();
+  await menu.click();
   await expect(guest.locator(".essay-toc-mobile summary")).toBeVisible();
   await guest.locator(".essay-toc-mobile summary").click();
   await guest.locator(".essay-toc-mobile a").last().click();
@@ -154,12 +304,28 @@ try {
   await author.screenshot({ path: "runtime/xa-read.png" });
   await guest.goto("/explorations");
   await expect(guest.locator(".essay-list")).toContainText(title);
+  await expect(guest.locator(".forest-page-hero h1")).toHaveText("Explorations");
+  await expect(guest.locator('.forest-page-hero a[href="/explorations/new"]')).toHaveAccessibleName("Écrire une exploration");
+  await expect(guest.locator(".forest-page-hero-kicker, .essay-row .essay-eyebrow")).toHaveCount(0);
+  await expect(guest.locator(".essay-row .concept-ledger-meta")).toContainText("Topologie");
   await fits(guest);
+  await expect(guest.locator(".essay-row > p")).toHaveText(summary);
+  await expect(guest.locator(".essay-list .concept-status-usable")).toHaveText("Non relu");
+  await expect(guest.locator(".essay-list img.essay-thumbnail")).toHaveAttribute("src", firstImage);
   await guest.screenshot({ path: "runtime/xa-catalogue.png" });
+  await guest.locator(".essay-thumbnail-link").click();
+  await expect(guest.locator(".essay-reader .forest-page-title-strip h1")).toHaveText(title);
+  await expect(guest.locator('.forest-page-hero-kicker, .forest-page-hero-description a[href="/explorations"]')).toHaveCount(0);
+  await expect(guest.locator(".forest-page-title-strip .translation-menu")).toBeVisible();
   console.log("Publication, math, references, problem cards, mobile layout OK");
   await mod.goto(path);
-  await mod.getByRole("button", { name: "Marquer comme relue" }).click();
-  await expect(mod.locator(".essay-reviewed")).toBeVisible();
+  await mod.getByRole("button", { name: "Non relu", exact: true }).click();
+  const confirmReview = mod.getByRole("button", { name: "Marquer cette exploration comme relue" });
+  await expect(confirmReview).toBeVisible();
+  await mod.screenshot({ path: "runtime/xa-review.png" });
+  await confirmReview.click();
+  await expect(mod.locator(".forest-page-title-strip .concept-status-reviewed")).toHaveText("Relu");
+  await expect(mod.locator(".content-status-panel")).toHaveCount(0);
   for (const name of ["J’aime", "Favoris"]) {
     const button = mod.getByRole("button", { name: new RegExp(name) });
     await button.click();
@@ -171,16 +337,34 @@ try {
   await expect(mod.locator(".essay-discussion article")).toContainText("Correction proposée");
   await mod.goto("/explorations?scope=saved");
   await expect(mod.locator(".essay-list")).toContainText(title);
+  await expect(mod.locator("img.essay-thumbnail")).toHaveAttribute("src", firstImage);
+  await expect(mod.locator(".essay-row > p")).toHaveText(summary);
+  await expect(mod.locator(".essay-list .concept-status-reviewed")).toHaveText("Relu");
+  await mod.screenshot({ path: "runtime/xa-catalogue-wide.png" });
+  await mod.setViewportSize({ width: 1024, height: 900 });
+  await fits(mod);
+  await mod.setViewportSize({ width: 1280, height: 900 });
   await editor(author, path + "/edit");
   await author.locator("[name=title]").fill("Confidentiel " + prefix);
+  await imagePicker.setInputFiles("public/art/rye.jpg");
   await submit(author, "draft");
   await expect(author.locator(".essay-actions [role=status]")).toContainText("enregistré");
+  const pending = await db.explorationArticle.findUniqueOrThrow({ where: { id: draft.id } });
+  assert.equal(pending.thumbnail, firstImage);
+  assert.ok(pending.draftThumbnail && pending.draftThumbnail !== firstImage);
   for (const route of [path, path + "/history", "/explorations", "/profile/" + user.profileSlug, "/search?q=Initiation"]) {
     const res = await guest.goto(route);
-    assert.ok(!(await res.text()).includes("Confidentiel"), "pending edits leaked on " + route);
+    const html = await res.text();
+    assert.ok(!html.includes("Confidentiel") && !html.includes(pending.draftThumbnail), "pending edits leaked on " + route);
+    if (route === "/explorations") {
+      await expect(guest.locator("img.essay-thumbnail")).toHaveAttribute("src", firstImage);
+    }
     await expect(guest.locator("body")).toContainText(title);
   }
   await guest.goto("/concepts/" + prefix);
+  await review.click();
+  await expect(guest.locator(".content-status-panel button[type=submit]")).toBeVisible();
+  await guest.keyboard.press("Escape");
   await expect(guest.locator('a[href*="' + path + '"]').first()).toBeVisible();
   await guest.goto("/problems/" + prefix);
   await expect(guest.locator('a[href*="' + path + '"]')).toHaveCount(0);
@@ -188,10 +372,20 @@ try {
   await author.locator("[name=title]").fill(title + " II");
   await submit(author, "publish");
   await expect(author.locator(".essay-reader h1")).toContainText(title + " II");
-  await expect(author.locator(".essay-reviewed")).toHaveCount(0);
+  await expect(author.locator(".forest-page-title-strip .concept-status-reviewed")).toHaveText("Relu");
+  await guest.goto(path + "/history");
+  await expect(guest.locator(".essay-review-history .concept-status-reviewed")).toHaveText("Relu");
+  await expect(guest.locator(".essay-review-history a").first()).toHaveText("v1");
   await guest.goto(path + "/history?version=1");
   await expect(guest.locator(".essay-reader h1")).toHaveText(title);
+  await expect(guest.locator(".essay-reader")).not.toContainText(summary);
+  await expect(guest.locator(".essay-review-history a")).toHaveAttribute("href", "/profile/" + prefix + "review");
+  await guest.getByRole("button", { name: "Prérequis" }).click();
+  await expect(prerequisites).toBeVisible();
+  await expect(guest.locator(".essay-paper")).not.toContainText("Connaître les");
   await editor(collaborator.page, "/explorations/new?translate=" + draft.slug);
+  await expect(collaborator.page.locator(".essay-image-field img")).toHaveAttribute("src", pending.draftThumbnail);
+  await collaborator.page.locator(".essay-image-field").getByRole("button", { name: "Retirer" }).click();
   await collaborator.page.locator("input[name=title]").fill("An introduction to knots");
   await submit(collaborator.page, "publish");
   await expect(collaborator.page.locator(".essay-reader h1")).toHaveText("An introduction to knots");
@@ -201,8 +395,11 @@ try {
   await author.setViewportSize({ width: 375, height: 800 });
   await editor(author, path + "/edit");
   await fits(author);
-  console.log("Republishing, review reset, history, translations and narrow editor OK");
+  console.log("Republishing, retained review, history, translations and narrow editor OK");
+  await author.locator(".essay-image-field").scrollIntoViewIfNeeded();
+  await author.screenshot({ path: "runtime/xa-image-field.png" });
   await author.locator("input[name=title]").fill("Temporary changes");
+  await author.locator(".essay-image-field").getByRole("button", { name: "Retirer" }).click();
   await submit(author, "draft");
   await author.locator(".essay-discard summary").click();
   await author.locator(".essay-discard button").click();
@@ -210,8 +407,25 @@ try {
   const afterDiscard = await db.explorationArticle.findUniqueOrThrow({ where: { id: draft.id } });
   assert.equal(afterDiscard.draft, null);
   assert.equal(afterDiscard.revision, 2);
+  assert.equal(afterDiscard.thumbnail, pending.draftThumbnail);
+  assert.equal(afterDiscard.draftThumbnail, null);
   await mod.goto(path);
-  await mod.locator(".essay-toolbar details summary").click();
+  const change = mod.locator(".concept-status-controls");
+  await change.locator("summary").click();
+  await expect(change.locator("option")).toHaveText("Non relu");
+  const reason = "La preuve doit être précisée.";
+  await change.locator("textarea").fill(reason);
+  await mod.screenshot({ path: "runtime/xa-downgrade.png", fullPage: true });
+  mod.once("dialog", dialog => dialog.accept());
+  await change.locator("button[type=submit]").click();
+  await expect(mod.locator(".content-status-trigger")).toHaveText("Non relu");
+  await guest.goto(path + "/history");
+  await expect(guest.locator(".essay-review-history")).toContainText(reason);
+  await expect(guest.locator(".essay-review-history .concept-status-usable")).toHaveText("Non relu");
+  await guest.goto(path + "/history?version=1");
+  await expect(guest.locator(".essay-review-history")).not.toContainText(reason);
+  await expect(guest.locator(".essay-review-history .concept-status-reviewed")).toHaveText("Relu");
+  await mod.locator(".essay-moderation summary").click();
   await mod.getByRole("button", { name: "Masquer l’exploration" }).click();
   await expect(mod.locator(".essay-list")).toBeVisible();
   for (const route of [path, path + "/history", "/profile/" + user.profileSlug, "/search?q=Initiation"]) {
@@ -224,7 +438,18 @@ try {
   await guest.context().addCookies([{ name: "math-woods-language", value: "en", url: baseURL }]);
   await guest.goto("/explorations");
   await expect(guest.locator(".essay-list")).toContainText("An introduction to knots");
+  await expect(guest.locator('.forest-page-hero a[href="/explorations/new"]')).toHaveAccessibleName("Write an exploration");
   await expect(guest.locator(".essay-row")).toHaveCount(1);
+  await fits(guest);
+  await expect(guest.locator(".essay-thumbnail")).toHaveCount(0);
+  await guest.locator(".essay-row h2 a").click();
+  await expect(review).toHaveText("Unreviewed");
+  await review.click();
+  await expect(guest.locator(".content-status-panel")).toContainText("Mark this exploration as reviewed");
+  await guest.keyboard.press("Escape");
+  await guest.getByRole("button", { name: "Actions and prerequisites" }).click();
+  await expect(prerequisites.locator("strong")).toHaveText("Prerequisites");
+  await expect(guest.getByRole("button", { name: "Copy link" })).toBeVisible();
   await fits(guest);
   console.log("Discard, moderation, restore and English navigation OK");
   assert.deepEqual(errors, []);
@@ -234,8 +459,8 @@ try {
   await db.explorationArticle.deleteMany({ where: { ...where, originalId: { not: null } } });
   await db.explorationArticle.deleteMany({ where });
   await db.problem.deleteMany({ where: { slug: prefix + "-en" } });
-  await db.problem.deleteMany({ where: { slug: prefix } });
-  await db.concept.deleteMany({ where: { slug: prefix } });
+  await db.problem.deleteMany({ where: { slug: { in: [prefix, prefix + "-exercise"] } } });
+  await db.concept.deleteMany({ where: { slug: { in: [prefix, prefix + "-two"] } } });
   await db.user.deleteMany({ where: { id: { in: ids } } });
   await db.$disconnect();
 }

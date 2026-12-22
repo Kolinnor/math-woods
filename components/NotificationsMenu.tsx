@@ -11,7 +11,7 @@ import { prisma } from "@/lib/db";
 import { EXPLORATIONS_ENABLED } from "@/lib/feature-flags";
 import { getInterfaceLocale, getTranslations } from "@/lib/i18n/server";
 import { localizeNotification } from "@/lib/notification-copy";
-import { RETIRED_LIBRARY_NOTIFICATION_TYPES, restrictedForumNotificationTypes } from "@/lib/notification-policy";
+import { RETIRED_LIBRARY_NOTIFICATION_TYPES, restrictedArticleNotificationTypes, restrictedForumNotificationTypes } from "@/lib/notification-policy";
 import { cleanupNotificationsForUser, notificationOpenHref } from "@/lib/notification-lifecycle";
 import { getRequestTimeZone } from "@/lib/server-time-zone";
 import {
@@ -29,8 +29,8 @@ export async function NotificationsMenu({ userId }: { userId: number }) {
   const hiddenNotificationTypes = EXPLORATIONS_ENABLED
     ? [NotificationType.CHAT_MESSAGE, ...RETIRED_LIBRARY_NOTIFICATION_TYPES]
     : [NotificationType.CHAT_MESSAGE, NotificationType.EXPLORATION_PUBLISHED, ...RETIRED_LIBRARY_NOTIFICATION_TYPES];
-  const recipient = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
-  hiddenNotificationTypes.push(...restrictedForumNotificationTypes(recipient));
+  const recipient = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, role: true } });
+  hiddenNotificationTypes.push(...restrictedForumNotificationTypes(recipient), ...restrictedArticleNotificationTypes(recipient));
   const [unreadNotifications, unreadCount] = await Promise.all([
     prisma.notification.findMany({
       where: { userId, readAt: null, dismissedFromMenuAt: null, type: { notIn: hiddenNotificationTypes } },
@@ -101,9 +101,9 @@ export async function NotificationsMenu({ userId }: { userId: number }) {
               return <DailyTaskNotification key={notification.id} id={notification.id} {...localizedNotification} muteLabel={t.contributionTasks.muteDaily} />;
             }
             return (
-              <Link
+              <a
                 key={notification.id}
-                href={notificationOpenHref(notification.id) as never}
+                href={notificationOpenHref(notification.id)}
                 className="notification-item notification-unread"
               >
                 <div className="notification-item-main">
@@ -116,7 +116,7 @@ export async function NotificationsMenu({ userId }: { userId: number }) {
                     <p><AsyncMarkdownInline markdown={localizedNotification.body} /></p>
                   </div>
                 </div>
-              </Link>
+              </a>
             );
           })}
           {unreadNotifications.length === 0 && <p className="notification-empty">{t.notifications.noUnread}</p>}

@@ -379,6 +379,11 @@ enum NotificationType {
   CONCEPT_SHARED
   PROBLEM_OF_THE_DAY
   EXPLORATION_PUBLISHED
+  ARTICLE_PUBLISHED
+  ARTICLE_COLLABORATION
+  ARTICLE_COMMENTED
+  ARTICLE_REVIEWED
+  ARTICLE_LIKED
   DAILY_CONCEPT_REVIEW
   DAILY_CONTENT_TASK
   CONTEST_UPDATE
@@ -492,6 +497,7 @@ model User {
   articleCollaborations           ExplorationArticle[] @relation("ArticleEditors")
   articleCredits                  ExplorationArticle[] @relation("ArticleCredits")
   articleReviews                  ExplorationArticle[] @relation("ArticleReviewer")
+  articleReviewEvents             ExplorationArticleReviewEvent[]
   savedArticles                   ExplorationArticle[] @relation("SavedArticles")
   likedArticles                   ExplorationArticle[] @relation("LikedArticles")
   articleComments                 ExplorationComment[]
@@ -2161,7 +2167,8 @@ model Vote {
   @@index([targetType, targetId])
 }
 
-// Signed, single-page articles. The legacy Playlist graph remains independent.
+// Signed articles. Drafts and revisions retain page boundaries, while
+// bodyMarkdown contains the complete published text for search.
 model ExplorationArticle {
   id                 Int       @id @default(autoincrement())
   slug               String    @unique
@@ -2178,7 +2185,9 @@ model ExplorationArticle {
   version            Int       @default(1)
   draft              Json?
   draftTitle         String?
+  draftThumbnail     String?
   // Only a publication copies the draft into the public fields.
+  thumbnail          String?
   title              String    @default("")
   summary            String    @default("")
   bodyMarkdown       String    @default("")
@@ -2214,7 +2223,23 @@ model ExplorationArticleRevision {
   publishedAt DateTime @default(now())
   article     ExplorationArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
 
+  reviewEvents ExplorationArticleReviewEvent[]
+
   @@id([articleId, version])
+}
+
+model ExplorationArticleReviewEvent {
+  id        Int      @id @default(autoincrement())
+  articleId Int
+  version   Int
+  actorId   Int?
+  reviewed  Boolean
+  reason    String?
+  createdAt DateTime? @default(now())
+  revision  ExplorationArticleRevision @relation(fields: [articleId, version], references: [articleId, version], onDelete: Cascade)
+  actor     User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([articleId, version, id])
 }
 
 model ExplorationComment {

@@ -18,6 +18,7 @@ import {
 import { resetLatexPreferencesAction, updateLatexPreferencesAction } from "@/lib/actions/latex-preference-actions";
 import { updateNotificationPreferencesAction } from "@/lib/actions/notification-actions";
 import { notificationPreferenceDefault } from "@/lib/notification-preference-defaults";
+import { restrictedArticleNotificationTypes } from "@/lib/notification-policy";
 import { disconnectExternalIdentityAction, setInitialPasswordAction } from "@/lib/actions/oauth-actions";
 import { getCurrentSession, requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -243,6 +244,31 @@ const notificationOptions = [
       }]
     : []),
   {
+    type: NotificationType.ARTICLE_PUBLISHED,
+    title: "New explorations",
+    description: "When someone publishes a new exploration."
+  },
+  {
+    type: NotificationType.ARTICLE_COLLABORATION,
+    title: "Exploration collaborations",
+    description: "Invitations, changes to your drafts, publication of your contributions and translations of your explorations."
+  },
+  {
+    type: NotificationType.ARTICLE_COMMENTED,
+    title: "Exploration discussions",
+    description: "Comments and suggested corrections on explorations you write or edit."
+  },
+  {
+    type: NotificationType.ARTICLE_REVIEWED,
+    title: "Exploration reviews and moderation",
+    description: "When one of your explorations is reviewed, hidden or restored."
+  },
+  {
+    type: NotificationType.ARTICLE_LIKED,
+    title: "Likes on your explorations",
+    description: "When someone likes one of your explorations."
+  },
+  {
     type: NotificationType.DAILY_CONTENT_TASK,
     title: "Daily task",
     description: "A shared suggestion for improving the site each day."
@@ -466,6 +492,7 @@ export default async function SettingsPage({
   const params = searchParams ? await searchParams : {};
   const canManageRoles = canManageUserRoles(user);
   const canUseTranslationsDashboard = canUseOwnerTools(user);
+  const restrictedArticles = restrictedArticleNotificationTypes(user);
   const requestedTab =
     params.tab === "notifications" || params.tab === "admin" || params.tab === "latex" || params.tab === "translations"
       ? params.tab
@@ -866,6 +893,7 @@ export default async function SettingsPage({
           <form action={updateNotificationPreferencesAction} className="grid gap-3">
             {notificationOptions.filter(option => option.type !== NotificationType.SITE_IMPROVEMENT_REMINDER
               || (canUseOwnerTools(user) && user.username.toLowerCase() === "ancient-tree"))
+              .filter(option => !restrictedArticles.includes(option.type))
               .filter(option => option.type !== NotificationType.DAILY_CONTENT_TASK || canUseModerationTools(user))
               .filter(option => (option.type !== NotificationType.FORUM_REPLIED && option.type !== NotificationType.FORUM_TOPIC_CREATED) || canAccessForum(user)).map((option) => {
               const enabled = notificationPreferenceMap.get(option.type)

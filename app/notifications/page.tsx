@@ -18,7 +18,7 @@ import { prisma } from "@/lib/db";
 import { EXPLORATIONS_ENABLED } from "@/lib/feature-flags";
 import { getInterfaceLocale, getTranslations } from "@/lib/i18n/server";
 import { localizeNotification } from "@/lib/notification-copy";
-import { RETIRED_LIBRARY_NOTIFICATION_TYPES, restrictedForumNotificationTypes } from "@/lib/notification-policy";
+import { RETIRED_LIBRARY_NOTIFICATION_TYPES, restrictedArticleNotificationTypes, restrictedForumNotificationTypes } from "@/lib/notification-policy";
 import { cleanupNotificationsForUser, notificationOpenHref } from "@/lib/notification-lifecycle";
 import { getRequestTimeZone } from "@/lib/server-time-zone";
 import {
@@ -39,7 +39,7 @@ export default async function NotificationsPage() {
   const hiddenNotificationTypes = EXPLORATIONS_ENABLED
     ? [NotificationType.CHAT_MESSAGE, ...RETIRED_LIBRARY_NOTIFICATION_TYPES]
     : [NotificationType.CHAT_MESSAGE, NotificationType.EXPLORATION_PUBLISHED, ...RETIRED_LIBRARY_NOTIFICATION_TYPES];
-  hiddenNotificationTypes.push(...restrictedForumNotificationTypes(user));
+  hiddenNotificationTypes.push(...restrictedForumNotificationTypes(user), ...restrictedArticleNotificationTypes(user));
   const [unreadNotifications, readNotifications] = await Promise.all([
     prisma.notification.findMany({
       where: { userId: user.id, readAt: null, type: { notIn: hiddenNotificationTypes } },
@@ -139,12 +139,12 @@ export default async function NotificationsPage() {
                 className={`${className} notification-action-item`}
               >
                 {content}
-                <Link
-                  href={notificationOpenHref(notification.id) as never}
+                <a
+                  href={notificationOpenHref(notification.id)}
                   className="notification-review-profile-link"
                 >
                   {t.notifications.siteImprovementReview.viewSuggestion}
-                </Link>
+                </a>
                 {improvementReview.status === SiteImprovementCompletionReviewStatus.PENDING ? (
                   <div className="notification-decision-actions">
                     <form action={respondToSiteImprovementCompletionAction.bind(null, improvementReview.id, "confirm")}>
@@ -171,13 +171,13 @@ export default async function NotificationsPage() {
 
           if (!recommendation) {
             return (
-              <Link
+              <a
                 key={notification.id}
-                href={notificationOpenHref(notification.id) as never}
+                href={notificationOpenHref(notification.id)}
                 className={className}
               >
                 {content}
-              </Link>
+              </a>
             );
           }
 

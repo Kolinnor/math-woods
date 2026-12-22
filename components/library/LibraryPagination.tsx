@@ -17,6 +17,7 @@ export function LibraryPagination({
   page,
   totalPages,
   label,
+  anchor,
   locale
 }: {
   pathname: string;
@@ -24,16 +25,18 @@ export function LibraryPagination({
   page: number;
   totalPages: number;
   label?: string;
+  anchor?: string;
   locale: "en" | "fr";
 }) {
   if (totalPages <= 1) return null;
+  const href = (number: number) => pageHref(pathname, query, number) + (anchor ? "#" + anchor : "");
   const previousLabel = locale === "fr" ? "Page précédente" : "Previous page";
   const nextLabel = locale === "fr" ? "Page suivante" : "Next page";
 
   return (
     <nav className="pagination" aria-label={label ?? (locale === "fr" ? "Pagination de la bibliothèque" : "Library pagination")}>
       {page > 1 ? (
-        <Link href={pageHref(pathname, query, page - 1) as never} aria-label={previousLabel}>
+        <Link href={href(page - 1) as never} aria-label={previousLabel}>
           <ChevronLeft size={17} aria-hidden="true" />
         </Link>
       ) : <span aria-disabled="true"><ChevronLeft size={17} aria-hidden="true" /></span>}
@@ -41,7 +44,7 @@ export function LibraryPagination({
         {locale === "fr" ? `Page ${page} sur ${totalPages}` : `Page ${page} of ${totalPages}`}
       </span>
       {page < totalPages ? (
-        <Link href={pageHref(pathname, query, page + 1) as never} aria-label={nextLabel}>
+        <Link href={href(page + 1) as never} aria-label={nextLabel}>
           <ChevronRight size={17} aria-hidden="true" />
         </Link>
       ) : <span aria-disabled="true"><ChevronRight size={17} aria-hidden="true" /></span>}

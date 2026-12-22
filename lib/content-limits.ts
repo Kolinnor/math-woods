@@ -6,6 +6,9 @@ export const CONTENT_LIMITS = {
   longNote: 4000,
   markdown: 60000,
   discussionPost: 10000,
+  articleEditors: 8,
+  articlePages: 50,
+  articleImageBytes: 5 * 1024 * 1024,
   importMarkdown: 100000,
   tagList: 1000,
   relationGroups: 12000
