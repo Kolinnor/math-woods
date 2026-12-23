@@ -1,5 +1,4 @@
-import { contentWithHistory } from "@/lib/content-history";
-import { AdditionalConceptLinks } from "@/components/AdditionalConceptLinks";
+import { LinkedConcepts } from "@/components/AdditionalConceptLinks";
 import { ContentHistory } from "@/components/ContentHistory";
 import { StatusDisclosure } from "@/components/StatusDisclosure";
 import { redirectHistoricalContentSlug } from "@/lib/content-slug-redirect";
@@ -92,8 +91,6 @@ import { getPreferredContentLanguage } from "@/lib/server-language";
 import { solutionConcernIsPublic } from "@/lib/solution-reports";
 import {
   renderMarkdownCollectionForContentLanguage,
-  resolveConceptLinksForLanguage,
-  resolveConceptTitlesForLanguage,
   resolveProblemLinksForLanguage
 } from "@/lib/translated-markdown";
 import { problemTranslationFreshness } from "@/lib/translation-freshness";
@@ -104,20 +101,12 @@ import {
   TRANSLATION_VIEW_LANGUAGE_PARAM
 } from "@/lib/translation-routing";
 import { displayNameForUser } from "@/lib/user-display";
-import { missingConceptHref } from "@/lib/wikilinks";
 
 export const dynamic = "force-dynamic";
 
 const DESKTOP_SOLVER_AVATAR_LIMIT = 16;
 const MOBILE_SOLVER_AVATAR_LIMIT = 10;
 const SOLVER_NAME_LIMIT = 3;
-
-function titleFromConceptSlug(slug: string) {
-  return slug
-    .split("-")
-    .filter(Boolean)
-    .join(" ");
-}
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
@@ -778,23 +767,13 @@ export default async function ProblemPage({
   }
   const [
     renderedProblemContent,
-    translationFreshness,
-    linkedConceptLinkBySlug,
-    linkedConceptTitleBySlug
+    translationFreshness
   ] = await Promise.all([
     renderMarkdownCollectionForContentLanguage(
       [problem.bodyMarkdown, ...problem.proofs.map((proof) => proof.bodyMarkdown)],
       problem.language
     ),
     problemTranslationFreshness(problem.translatedFromProblem, problem.translatedFromRevisionId),
-    resolveConceptLinksForLanguage(
-      links.filter((link) => link.exists).map((link) => link.targetSlug),
-      problem.language
-    ),
-    resolveConceptTitlesForLanguage(
-      links.filter((link) => link.exists).map((link) => link.targetSlug),
-      problem.language
-    )
   ]);
   const [problemBodyHtml, ...proofBodyHtml] = renderedProblemContent;
   const proofBodyHtmlById = new Map(
@@ -1414,7 +1393,6 @@ export default async function ProblemPage({
         )}
         <ProblemCitations pageLinks={await readerPageLinks(prisma, user, readableCitations, interfaceLocale)} citations={withCitationImages(readableCitations, problem.libraryReferences)} isOriginal={problem.isOriginal} locale={interfaceLocale} exportHref={`/problems/${problem.slug}/export`} />
 
-        <AdditionalConceptLinks markdown={contentWithHistory(problem.bodyMarkdown, problem)} slugs={problem.additionalConceptSlugs} language={problem.language} locale={interfaceLocale} />
         <ContentHistory content={problem} locale={interfaceLocale} />
 
         {problem.showRelatedProblems && (
@@ -1965,30 +1943,7 @@ export default async function ProblemPage({
           </section>
         )}
 
-        {links.length > 0 && (
-          <section className="sidebar-section">
-            <h2 className="mb-3 font-semibold">{t.problemDetail.linkedConcepts}</h2>
-            <div className="grid gap-2 text-sm">
-              {links.map((link) => {
-                const title = link.exists
-                  ? (linkedConceptTitleBySlug.get(link.targetSlug) ?? titleFromConceptSlug(link.targetSlug))
-                  : (link.label ?? titleFromConceptSlug(link.targetSlug));
-                const resolvedLink = linkedConceptLinkBySlug.get(link.targetSlug);
-
-                return (
-                  <Link
-                    key={link.id}
-                    href={(link.exists ? (resolvedLink?.href ?? `/concepts/${link.targetSlug}`) : missingConceptHref(title)) as never}
-                    className={link.exists ? "wiki-link" : "wiki-link missing"}
-                  >
-                    <AsyncMarkdownInline markdown={title} />
-                    {link.exists && resolvedLink && <ContentLanguageFallback language={resolvedLink.language} expectedLanguage={problem.language} />}
-                  </Link>
-                );
-              })}
-            </div>
-          </section>
-        )}
+        <LinkedConcepts className="sidebar-section" source={problem} links={links} heading={t.problemDetail.linkedConcepts} />
 
         {(attempt?.status === "SOLVED" || user?.id === problem.authorId) &&
           <RelatedArticles problemGroup={problem.translationGroupId} language={preferredLanguage} />}

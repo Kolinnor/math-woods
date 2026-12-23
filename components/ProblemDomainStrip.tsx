@@ -10,6 +10,7 @@ import { ProgressTicks } from "@/components/ProgressTicks";
 import { TopologyBlobGlyph } from "@/components/TopologyBlobGlyph";
 import type { ProblemDomainFamily, ProblemDomainOption } from "@/lib/domains";
 import type { Dictionary, InterfaceLocale } from "@/lib/i18n/types";
+import type { ProgressEntry } from "@/lib/progress";
 import { searchFilterHref } from "@/lib/search-filters";
 
 type SortKey = "count" | "family" | "name" | "diff" | "date";
@@ -20,9 +21,8 @@ type ProblemDomainStripProps = {
   initiallyExpanded?: boolean;
   labels: Dictionary["problems"]["domainBrowser"];
   locale: InterfaceLocale;
-  problemCounts?: Record<string, number>;
-  contentTypeCounts?: Record<string, { problems: number; exercises: number }>;
-  progress?: Record<string, { done: number; total: number }>;
+  showContentTypes: boolean;
+  progress: Record<string, ProgressEntry>;
   selectedDomain?: string;
 };
 
@@ -44,8 +44,7 @@ export function ProblemDomainStrip({
   initiallyExpanded = false,
   labels,
   locale,
-  problemCounts,
-  contentTypeCounts,
+  showContentTypes,
   progress,
   selectedDomain
 }: ProblemDomainStripProps) {
@@ -61,14 +60,14 @@ export function ProblemDomainStrip({
       if ((a.value === "other") !== (b.value === "other")) return a.value === "other" ? 1 : -1;
       const byName = a.label.localeCompare(b.label, locale, { sensitivity: "base" });
       if (sort === "count") {
-        return (problemCounts?.[b.value] ?? 0) - (problemCounts?.[a.value] ?? 0) || byName;
+        return (progress[b.value]?.total ?? 0) - (progress[a.value]?.total ?? 0) || byName;
       }
       if (sort === "name") return byName;
       if (sort === "diff") return a.diff - b.diff || byName;
       if (sort === "date") return a.year - b.year || byName;
       return families[a.family].order - families[b.family].order || byName;
     });
-  }, [domains, families, locale, problemCounts, sort]);
+  }, [domains, families, locale, progress, sort]);
   const activeSortLabel =
     sort === "count"
       ? labels.sortLabels.problemCount
@@ -174,7 +173,7 @@ export function ProblemDomainStrip({
                   )}
                 </span>
                 <span>{domain.label}</span>
-                {progress?.[domain.value] && (
+                {progress[domain.value] && (
                   <>
                     <ProgressTicks
                       done={progress[domain.value].done}
@@ -187,12 +186,12 @@ export function ProblemDomainStrip({
                         String(progress[domain.value].total)
                       )}
                     </span>
-                    {contentTypeCounts?.[domain.value] && (
+                    {showContentTypes && (
                       <span className="problem-domain-tile-types">
                         {template(
-                          template(labels.contentTypeCount, "problems", String(contentTypeCounts[domain.value].problems)),
+                          template(labels.contentTypeCount, "problems", String(progress[domain.value].problems)),
                           "exercises",
-                          String(contentTypeCounts[domain.value].exercises)
+                          String(progress[domain.value].exercises)
                         )}
                       </span>
                     )}

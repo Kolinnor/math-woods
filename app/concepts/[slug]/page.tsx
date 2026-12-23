@@ -1,10 +1,8 @@
 import { conceptDomainCodes } from "@/lib/concept-domains";
 import { ConceptProofs } from "@/components/ConceptProofs";
-import { contentWithProofs } from "@/lib/concept-proofs";
 import { ConceptBacklinks } from "@/components/ConceptBacklinks";
 import { RelatedArticles } from "@/components/articles/RelatedArticles";
-import { contentWithHistory } from "@/lib/content-history";
-import { AdditionalConceptLinks } from "@/components/AdditionalConceptLinks";
+import { LinkedConcepts } from "@/components/AdditionalConceptLinks";
 import { ContentHistory } from "@/components/ContentHistory";
 import { redirectHistoricalContentSlug } from "@/lib/content-slug-redirect";
 import type { Metadata, Route } from "next";
@@ -70,7 +68,7 @@ import {
   selectExactContentTranslationsByGroup,
   TRANSLATION_VIEW_LANGUAGE_PARAM
 } from "@/lib/translation-routing";
-import { cleanWikiLinkTarget, missingConceptHref } from "@/lib/wikilinks";
+import { cleanWikiLinkTarget } from "@/lib/wikilinks";
 import { readerPageLinks } from "@/lib/citation-pages-db";
 import { ProblemCitations } from "@/components/ProblemCitations";
 import { withCitationImages } from "@/lib/citation-images";
@@ -88,15 +86,6 @@ function titleFromConceptSlug(slug: string) {
     .split("-")
     .filter(Boolean)
     .join(" ");
-}
-
-function uniqueLinksByTargetSlug<T extends { targetSlug: string }>(links: T[]) {
-  const seen = new Set<string>();
-  return links.filter((link) => {
-    if (seen.has(link.targetSlug)) return false;
-    seen.add(link.targetSlug);
-    return true;
-  });
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -379,25 +368,16 @@ export default async function ConceptPage({
       : "";
     redirect(`/concepts/${selectedTranslation.slug}${viewLanguageQuery}`);
   }
-  const uniqueOutgoingLinks = uniqueLinksByTargetSlug(outgoingLinks);
   const { note, body } = splitConceptNote(concept.bodyMarkdown);
-  const existingOutgoingSlugs = uniqueOutgoingLinks.filter((link) => link.exists).map((link) => link.targetSlug);
   const [
     [conceptBodyHtml, noteHtml],
     conceptTitleHtml,
     translationFreshness,
-    outgoingConceptLinkBySlug,
-    outgoingConceptTitleBySlug,
     practiceExercises
   ] = await Promise.all([
     renderMarkdownCollectionForContentLanguage(note ? [body, note] : [body], concept.language),
     renderInlineMarkdown(concept.title),
     conceptTranslationFreshness(concept.translatedFromConcept, concept.translatedFromRevisionId),
-    resolveConceptLinksForLanguage(
-      existingOutgoingSlugs,
-      concept.language
-    ),
-    resolveConceptTitlesForLanguage(existingOutgoingSlugs, concept.language),
     Promise.all(
       [...concept.practiceExercises]
         .map(({ position, problem }) => ({
@@ -670,7 +650,6 @@ export default async function ConceptPage({
         </section>
 
         <ConceptProofs value={concept.proofs} language={concept.language} locale={interfaceLocale} />
-        <AdditionalConceptLinks markdown={contentWithProofs(contentWithHistory(concept.bodyMarkdown, concept), concept)} slugs={concept.additionalConceptSlugs} language={concept.language} locale={interfaceLocale} />
         <ContentHistory kind="concept" content={concept} locale={interfaceLocale} />
 
         {practiceExercises.length > 0 && (
@@ -833,28 +812,7 @@ export default async function ConceptPage({
           ))}
         </ConceptBacklinks>
 
-        {uniqueOutgoingLinks.length > 0 && (
-        <section className="concept-rail-section">
-          <h2 className="mb-3 font-semibold">{t.conceptDetail.outgoingLinks}</h2>
-          <div className="grid gap-2 text-sm">
-            {uniqueOutgoingLinks.map((link) => {
-              const title = outgoingConceptTitleBySlug.get(link.targetSlug) ?? titleFromConceptSlug(link.targetSlug);
-              const resolvedLink = outgoingConceptLinkBySlug.get(link.targetSlug);
-
-              return (
-                <Link
-                  key={link.id}
-                  href={(link.exists ? (resolvedLink?.href ?? `/concepts/${link.targetSlug}`) : missingConceptHref(title)) as never}
-                  className={link.exists ? "wiki-link" : "wiki-link missing"}
-                >
-                  <AsyncMarkdownInline markdown={title} />
-                  {link.exists && resolvedLink && <ContentLanguageFallback language={resolvedLink.language} expectedLanguage={concept.language} />}
-                </Link>
-              );
-            })}
-          </div>
-        </section>
-        )}
+        <LinkedConcepts className="concept-rail-section" source={concept} links={outgoingLinks} heading={t.problemDetail.linkedConcepts} />
       </aside>
     </div>
     </ForestPageLayout>

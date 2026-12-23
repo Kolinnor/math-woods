@@ -827,9 +827,9 @@ export const en = {
   problems: {
     title: "Problems",
     mixedTitle: "Problems and exercises",
-    heroMeta: (count: number) => `${count} ${count === 1 ? "problem" : "problems"} / 21 domains`,
-    exerciseHeroMeta: (count: number) => `${count} ${count === 1 ? "exercise" : "exercises"} / 21 domains`,
-    mixedHeroMeta: (count: number) => `${count} problems and exercises / 21 domains`,
+    heroMeta: (count: number, domainCount: number) => `${count} ${count === 1 ? "problem" : "problems"} / ${domainCount} domains`,
+    exerciseHeroMeta: (count: number, domainCount: number) => `${count} ${count === 1 ? "exercise" : "exercises"} / ${domainCount} domains`,
+    mixedHeroMeta: (count: number, domainCount: number) => `${count} problems and exercises / ${domainCount} domains`,
     solvedProgress: (solved: number, scope: string, percent: number) => `You solved ${solved} in ${scope} (${percent}%).`,
     signInProgress: (scope: string) => `Sign in to track solved problems across ${scope}.`,
     addProblem: "Add a problem",

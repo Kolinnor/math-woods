@@ -1,4 +1,4 @@
-import { parseAdditionalConceptSlugs } from "./additional-concept-links.ts";
+import { additionalLinkLabels, parseAdditionalConceptNotations, parseAdditionalConceptSlugs } from "./additional-concept-links.ts";
 import { contentHistory, HISTORY_FIELDS, type ContentHistory } from "./content-history.ts";
 import {
   MathDomain,
@@ -18,6 +18,7 @@ export type ProblemRevisionSnapshot = Partial<ContentHistory> & {
   language: string;
   bodyMarkdown: string;
   additionalConceptSlugs?: string[];
+  additionalConceptNotations?: Record<string, string>;
   difficulty: number | null;
   domains: Array<{ domain: MathDomain; mscCode: string; spoiler: boolean }>;
   origin: string;
@@ -49,6 +50,7 @@ export type ProblemSnapshotSource = Partial<ContentHistory> & {
   language: string;
   bodyMarkdown: string;
   additionalConceptSlugs?: string[];
+  additionalConceptNotations?: unknown;
   difficulty: number | null;
   editorialDifficulty?: number | null;
   domains: Array<{ domain: MathDomain; mscCode: string; spoiler: boolean }>;
@@ -127,6 +129,7 @@ export function buildProblemRevisionSnapshot(source: ProblemSnapshotSource): Pro
     language: source.language,
     bodyMarkdown: source.bodyMarkdown,
     additionalConceptSlugs: source.additionalConceptSlugs ?? [],
+    additionalConceptNotations: parseAdditionalConceptNotations(source.additionalConceptNotations, source.additionalConceptSlugs ?? []),
     ...contentHistory(source),
     difficulty: source.editorialDifficulty ?? source.difficulty,
     domains: source.domains.map((domain) => ({
@@ -170,12 +173,18 @@ export function problemRevisionSnapshotJson(snapshot: ProblemRevisionSnapshot): 
 
 export function parseProblemRevisionSnapshot(value: Prisma.JsonValue | null): ProblemRevisionSnapshot | null {
   if (!value || Array.isArray(value) || typeof value !== "object") return null;
-  const candidate = value as Record<string, unknown>;
+  const candidate = { ...value } as Record<string, unknown>;
   if (candidate.schemaVersion !== 1) return null;
   if (typeof candidate.title !== "string" || typeof candidate.bodyMarkdown !== "string") return null;
   if (!Array.isArray(candidate.domains) || !Array.isArray(candidate.tags) || !Array.isArray(candidate.spoilerTags)) return null;
   if (!Array.isArray(candidate.relatedProblemGroups)) return null;
-  try { if (candidate.additionalConceptSlugs !== undefined) parseAdditionalConceptSlugs(candidate.additionalConceptSlugs); } catch { return null; }
+  try {
+    if (candidate.additionalConceptSlugs !== undefined) {
+      const slugs = parseAdditionalConceptSlugs(candidate.additionalConceptSlugs);
+      candidate.additionalConceptSlugs = slugs;
+      candidate.additionalConceptNotations = parseAdditionalConceptNotations(candidate.additionalConceptNotations, slugs);
+    }
+  } catch { return null; }
   const legacyQualityStatus = String(candidate.qualityStatus ?? "");
   const qualityStatus = Object.values(QualityStatus).includes(legacyQualityStatus as QualityStatus)
     ? (legacyQualityStatus as QualityStatus)
@@ -215,7 +224,9 @@ export function changedProblemSnapshotFields(
   return PROBLEM_SNAPSHOT_FIELDS.filter((field) =>
     !(HISTORY_FIELDS.some(key => key === field) && (before[field] === undefined || after[field] === undefined)) &&
     !((field === "citations" || field === "isOriginal") && (before[field] === undefined || after[field] === undefined)) &&
-    !sameValue(field === "additionalConceptSlugs" ? before[field] ?? [] : before[field], field === "additionalConceptSlugs" ? after[field] ?? [] : after[field]));
+    (field === "additionalConceptSlugs"
+      ? !sameValue(additionalLinkLabels(before), additionalLinkLabels(after))
+      : !sameValue(before[field], after[field])));
 }
 
 export function formatProblemSnapshotFieldValue(
@@ -257,7 +268,17 @@ export function mergeProblemRevisionSnapshots(
   const conflicts: ProblemSnapshotField[] = [];
 
   for (const field of PROBLEM_SNAPSHOT_FIELDS) {
-    if (field === "additionalConceptSlugs" && submitted.additionalConceptSlugs === undefined) { merged.additionalConceptSlugs = current.additionalConceptSlugs; continue; }
+    if (field === "additionalConceptSlugs") {
+      // Changing a notation and removing its concept are competing edits to the same field.
+      const original = additionalLinkLabels(base);
+      const proposed = additionalLinkLabels(submitted);
+      const latest = additionalLinkLabels(current);
+      if (submitted.additionalConceptSlugs === undefined || sameValue(original, proposed)) {
+        merged.additionalConceptSlugs = current.additionalConceptSlugs;
+        merged.additionalConceptNotations = current.additionalConceptNotations;
+      } else if (!sameValue(original, latest) && !sameValue(latest, proposed)) conflicts.push(field);
+      continue;
+    }
     if (HISTORY_FIELDS.some(key => key === field) && submitted[field] === undefined) {
       (merged as unknown as Record<string, unknown>)[field] = current[field]; continue;
     }
@@ -269,7 +290,7 @@ export function mergeProblemRevisionSnapshots(
       continue;
     }
     const baseValue = field === "historyMarkdown" || field === "historyEnabled" || field === "historySpoiler"
-      ? contentHistory(base)[field] : field === "additionalConceptSlugs" ? base[field] ?? [] : base[field];
+      ? contentHistory(base)[field] : base[field];
     const currentChanged = !sameValue(baseValue, current[field]);
     const submittedChanged = !sameValue(baseValue, submitted[field]);
 

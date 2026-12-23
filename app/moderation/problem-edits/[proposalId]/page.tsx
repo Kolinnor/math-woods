@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { additionalLinkLabels } from "@/lib/additional-concept-links";
 import { notFound } from "next/navigation";
 import { ForestPageLayout } from "@/components/ForestPageLayout";
 import { AsyncMarkdownInline } from "@/components/AsyncMarkdownInline";
@@ -131,7 +132,7 @@ export default async function ProblemEditProposalPage({
                   <span className="break-words">
                     {field === "title"
                       ? <AsyncMarkdownInline markdown={formatProblemSnapshotFieldValue(field, current[field])} />
-                      : formatProblemSnapshotFieldValue(field, current[field])}
+                      : formatProblemSnapshotFieldValue(field, field === "additionalConceptSlugs" ? additionalLinkLabels(current) : current[field])}
                   </span>
                 </div>
                 <div>
@@ -139,7 +140,7 @@ export default async function ProblemEditProposalPage({
                   <span className="break-words">
                     {field === "title"
                       ? <AsyncMarkdownInline markdown={formatProblemSnapshotFieldValue(field, proposed[field])} />
-                      : formatProblemSnapshotFieldValue(field, proposed[field])}
+                      : formatProblemSnapshotFieldValue(field, field === "additionalConceptSlugs" ? additionalLinkLabels(proposed) : proposed[field])}
                   </span>
                 </div>
               </div>

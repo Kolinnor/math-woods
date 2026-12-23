@@ -1,6 +1,7 @@
 import { ConceptProofsRevision } from "@/components/ConceptProofsRevision";
 import { dictionaryForLocale } from "@/lib/i18n/dictionary";
 import Link from "next/link";
+import { additionalLinkLabels } from "@/lib/additional-concept-links";
 import { notFound } from "next/navigation";
 import { AsyncMarkdownInline } from "@/components/AsyncMarkdownInline";
 import { ForestPageLayout } from "@/components/ForestPageLayout";
@@ -123,7 +124,7 @@ export default async function ConceptEditProposalPage({
                   <span className="break-words">
                     {field === "title"
                       ? <AsyncMarkdownInline markdown={formatConceptSnapshotFieldValue(field, current[field])} />
-                      : formatConceptSnapshotFieldValue(field, current[field])}
+                      : formatConceptSnapshotFieldValue(field, field === "additionalConceptSlugs" ? additionalLinkLabels(current) : current[field])}
                   </span>
                 </div>
                 <div>
@@ -131,7 +132,7 @@ export default async function ConceptEditProposalPage({
                   <span className="break-words">
                     {field === "title"
                       ? <AsyncMarkdownInline markdown={formatConceptSnapshotFieldValue(field, proposed[field])} />
-                      : formatConceptSnapshotFieldValue(field, proposed[field])}
+                      : formatConceptSnapshotFieldValue(field, field === "additionalConceptSlugs" ? additionalLinkLabels(proposed) : proposed[field])}
                   </span>
                 </div>
               </div>

@@ -811,6 +811,19 @@ button.content-status-close:hover {
   overflow-wrap: anywhere;
 }
 .additional-concept-links-selection button { flex-shrink: 0; }
+.additional-concept-links-selection li:has(.additional-concept-notation) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(7rem, 11rem) auto;
+}
+.additional-concept-links-selection .additional-concept-notation { min-width: 0; width: 100%; }
+@media (max-width: 600px) {
+  .additional-concept-links-selection li:has(.additional-concept-notation) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .4rem .75rem;
+  }
+  .additional-concept-links-selection li > span { grid-column: 1 / -1; }
+}
+.linked-concept-notation { display: inline-block; max-width: 100%; overflow-x: auto; vertical-align: middle; }
 .additional-concept-links-results { max-height: 16rem; overflow-y: auto; }
 .additional-concept-links-results button { text-align: left; width: 100%; }
 .additional-concept-links { margin: 1.25rem 0; }

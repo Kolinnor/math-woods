@@ -6,7 +6,7 @@ import { assertProblemClassification, ProblemClassificationError } from "@/lib/p
 export type { ProblemCreateMissingField } from "@/lib/problem-create-validation";
 import type { ProblemCreateMissingField } from "@/lib/problem-create-validation";
 import { ConceptLinkReminderError } from "@/lib/problem-link-reminder";
-import { submittedAdditionalConceptSlugs } from "@/lib/additional-concept-links";
+import { submittedAdditionalConceptLinks } from "@/lib/additional-concept-links";
 
 import { contentHistory, contentWithHistory, submittedContentHistory, historyFormData } from "@/lib/content-history";
 import { EditSummaryValidationError, editSummaryValidationMessage, parseEditSummary } from "@/lib/form-feedback";
@@ -551,7 +551,7 @@ export async function createProblemAction(formData: FormData) {
   const bodyMarkdown =
     boundedText(formData.get("bodyMarkdown"), CONTENT_LIMITS.markdown, "Statement") || "Statement to be written.";
   const history = submittedContentHistory(formData, undefined, true);
-  const additionalConceptSlugs = submittedAdditionalConceptSlugs(formData);
+  const { additionalConceptSlugs, additionalConceptNotations } = submittedAdditionalConceptLinks(formData);
   const difficulty = parseProblemDifficulty(formData.get("difficulty"));
   const domains = parseProblemDomains(formData.getAll("domains"), formData.get("domain"), formData.getAll("domainSpoilers"));
   const domain = domains.find((item) => !item.spoiler)?.domain ?? MathDomain.OTHER;
@@ -736,6 +736,7 @@ export async function createProblemAction(formData: FormData) {
         bodyMarkdown,
         ...history,
         additionalConceptSlugs,
+        additionalConceptNotations,
         bodyHtml,
         difficulty: sharedSnapshot?.difficulty ?? difficulty,
         editorialDifficulty: sharedSnapshot?.difficulty ?? difficulty,
@@ -898,7 +899,7 @@ export async function createProblemAction(formData: FormData) {
         await linkSpecificProblem(tx, parentProblem.id, created.id);
       }
     }
-    await syncInternalLinks(SourceType.PROBLEM, created.id, contentWithHistory(bodyMarkdown, history), tx, language, additionalConceptSlugs);
+    await syncInternalLinks(SourceType.PROBLEM, created.id, contentWithHistory(bodyMarkdown, history), tx, language, additionalConceptSlugs, additionalConceptNotations);
     await syncProblemDomains(tx, created.id, sharedSnapshot?.domains ?? domains);
     await syncProblemRelationGroups(
       tx,
@@ -1217,7 +1218,7 @@ export async function updateProblemAction(
     boundedText(formData.get("bodyMarkdown"), CONTENT_LIMITS.markdown, "Statement") || previous.bodyMarkdown;
   const approvingProposal = Number.isInteger(approvedProposalId) && approvedProposalId > 0;
   const history = submittedContentHistory(formData, previous, true);
-  const additionalConceptSlugs = submittedAdditionalConceptSlugs(formData, previous.additionalConceptSlugs);
+  const { additionalConceptSlugs, additionalConceptNotations } = submittedAdditionalConceptLinks(formData, previous);
   const difficulty = parseProblemDifficulty(formData.get("difficulty"));
   const domains = parseProblemDomains(formData.getAll("domains"), formData.get("domain"), formData.getAll("domainSpoilers"));
   const origin = formData.has("origin")
@@ -1308,7 +1309,8 @@ export async function updateProblemAction(
     language,
     bodyMarkdown,
     ...history,
-        additionalConceptSlugs,
+    additionalConceptSlugs,
+    additionalConceptNotations,
     difficulty,
     domains,
     origin,
@@ -1502,6 +1504,7 @@ export async function updateProblemAction(
           bodyMarkdown: resolvedSnapshot.bodyMarkdown,
           ...contentHistory(resolvedSnapshot),
           additionalConceptSlugs: resolvedSnapshot.additionalConceptSlugs ?? current.additionalConceptSlugs,
+          additionalConceptNotations: resolvedSnapshot.additionalConceptNotations ?? {},
           bodyHtml,
           difficulty: difficultyChanged ? resolvedSnapshot.difficulty : current.difficulty,
           editorialDifficulty: difficultyChanged
@@ -1597,7 +1600,7 @@ export async function updateProblemAction(
         await recalculateProblemDifficulty(tx, current.translationGroupId);
       }
 
-      await syncInternalLinks(SourceType.PROBLEM, problemId, contentWithHistory(resolvedSnapshot.bodyMarkdown, resolvedSnapshot), tx, resolvedSnapshot.language, resolvedSnapshot.additionalConceptSlugs ?? current.additionalConceptSlugs);
+      await syncInternalLinks(SourceType.PROBLEM, problemId, contentWithHistory(resolvedSnapshot.bodyMarkdown, resolvedSnapshot), tx, resolvedSnapshot.language, resolvedSnapshot.additionalConceptSlugs ?? current.additionalConceptSlugs, resolvedSnapshot.additionalConceptNotations);
       await syncProblemDomains(tx, problemId, resolvedSnapshot.domains);
       if (resolvedSnapshot.citations !== undefined) {
         await syncProblemCitations(tx, problemId, resolvedSnapshot.citations);
@@ -1745,7 +1748,10 @@ export async function approveProblemEditProposalAction(proposalId: number) {
   formData.set("language", snapshot.language);
   formData.set("bodyMarkdown", snapshot.bodyMarkdown);
   historyFormData(formData, snapshot);
-  if (snapshot.additionalConceptSlugs !== undefined) formData.set("additionalConceptSlugs", JSON.stringify(snapshot.additionalConceptSlugs));
+  if (snapshot.additionalConceptSlugs !== undefined) {
+    formData.set("additionalConceptSlugs", JSON.stringify(snapshot.additionalConceptSlugs));
+    formData.set("additionalConceptNotations", JSON.stringify(snapshot.additionalConceptNotations ?? {}));
+  }
   if (snapshot.difficulty !== null) formData.set("difficulty", String(snapshot.difficulty));
   for (const domain of snapshot.domains) {
     formData.append("domains", domain.mscCode);
@@ -2239,7 +2245,7 @@ export async function rollbackProblemRevisionAction(problemId: number, revisionI
           ? {
               title: snapshot.title,
               ...(snapshot.historyMarkdown !== undefined ? contentHistory(snapshot) : {}),
-              ...(snapshot.additionalConceptSlugs !== undefined ? { additionalConceptSlugs: snapshot.additionalConceptSlugs } : {}),
+              ...(snapshot.additionalConceptSlugs !== undefined ? { additionalConceptSlugs: snapshot.additionalConceptSlugs, additionalConceptNotations: snapshot.additionalConceptNotations ?? {} } : {}),
               language: snapshot.language,
               difficulty: snapshot.difficulty,
               domain: snapshot.domains.find((item) => !item.spoiler)?.domain ?? MathDomain.OTHER,
@@ -2271,7 +2277,7 @@ export async function rollbackProblemRevisionAction(problemId: number, revisionI
     });
     if (updateResult.count !== 1) throw new Error("This problem changed while the rollback was being applied.");
 
-    await syncInternalLinks(SourceType.PROBLEM, problemId, contentWithHistory(markdown, snapshot?.historyMarkdown !== undefined ? snapshot : current), tx, snapshot?.language ?? current.language, snapshot?.additionalConceptSlugs ?? current.additionalConceptSlugs);
+    await syncInternalLinks(SourceType.PROBLEM, problemId, contentWithHistory(markdown, snapshot?.historyMarkdown !== undefined ? snapshot : current), tx, snapshot?.language ?? current.language, snapshot?.additionalConceptSlugs ?? current.additionalConceptSlugs, snapshot?.additionalConceptSlugs === undefined ? current.additionalConceptNotations : snapshot.additionalConceptNotations);
     if (snapshot) {
       if (snapshot.citations !== undefined) await syncProblemCitations(tx, problemId, snapshot.citations, { historical: snapshot.citations.flatMap((item) => item.referenceId === null ? [] : [item.referenceId]) });
       await syncProblemDomains(tx, problemId, snapshot.domains);

@@ -1,6 +1,7 @@
 import { ContentHistoryRevision } from "@/components/ContentHistoryRevision";
 import { redirectHistoricalContentSlug } from "@/lib/content-slug-redirect";
 import Link from "next/link";
+import { additionalLinkLabels } from "@/lib/additional-concept-links";
 import { notFound } from "next/navigation";
 import { RevisionDiff } from "@/components/RevisionDiff";
 import { AsyncMarkdownInline } from "@/components/AsyncMarkdownInline";
@@ -119,6 +120,8 @@ export default async function ProblemHistoryPage({ params }: { params: Promise<{
                 {difficultyText(difficulty)}
               </p>
           );
+          const previousLinks = additionalLinkLabels(parseProblemRevisionSnapshot(previousRevision?.problemSnapshot ?? null)).join(", ");
+          const currentLinks = additionalLinkLabels(parseProblemRevisionSnapshot(revision.problemSnapshot)).join(", ");
           const referencesChanged = Boolean(previousRevision && citationHistoryText(revision.problemSnapshot) !== citationHistoryText(previousRevision.problemSnapshot));
           const referenceInfo = (
             <details className="mt-3" open={referencesChanged}><summary>{interfaceLocale === "fr" ? "Références de cette révision" : "References in this revision"}</summary>
@@ -160,12 +163,12 @@ export default async function ProblemHistoryPage({ params }: { params: Promise<{
                 {!difficultyChanged && difficultyInfo}
                 {!referencesChanged && referenceInfo}
               </details>
-              {previousRevision && JSON.stringify(parseProblemRevisionSnapshot(previousRevision.problemSnapshot)?.additionalConceptSlugs ?? []) !== JSON.stringify(parseProblemRevisionSnapshot(revision.problemSnapshot)?.additionalConceptSlugs ?? []) && (
+              {previousRevision && previousLinks !== currentLinks && (
                 <div className="revision-field-diff mt-3">
                   <strong>{t.historyPage.fields.additionalConceptSlugs}</strong>
-                  <del>{parseProblemRevisionSnapshot(previousRevision.problemSnapshot)?.additionalConceptSlugs?.join(", ") || t.historyPage.none}</del>
+                  <del>{previousLinks || t.historyPage.none}</del>
                   <span aria-hidden="true">→</span>
-                  <ins>{parseProblemRevisionSnapshot(revision.problemSnapshot)?.additionalConceptSlugs?.join(", ") || t.historyPage.none}</ins>
+                  <ins>{currentLinks || t.historyPage.none}</ins>
                 </div>
               )}
               <ContentHistoryRevision before={parseProblemRevisionSnapshot(previousRevision?.problemSnapshot ?? null)} after={parseProblemRevisionSnapshot(revision.problemSnapshot)} revisionId={revision.id} beforeRevisionId={previousRevision?.id} locale={interfaceLocale} labels={t.historyPage} />

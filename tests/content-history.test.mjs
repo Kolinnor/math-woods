@@ -116,7 +116,7 @@ test('the preview API renders history only when enabled and rejects oversized in
     '@/lib/auth': { getCurrentUser: async () => ({ id: 1 }) },
     '@/lib/concept-proofs': conceptProofs,
     '@/lib/content-limits': limits,
-    '@/lib/additional-concept-links': additionalLinks, '@/lib/additional-concept-links-db': { uncitedAdditionalConceptLinks: async (...args) => { resolvedLinks.push(args); return args[0].map(slug => ({ slug, title: slug })); } }, '@/lib/content-history': history,
+    '@/lib/additional-concept-links': additionalLinks, '@/lib/additional-concept-links-db': { uncitedAdditionalConceptLinks: async (...args) => { resolvedLinks.push(args); return args[0].map(slug => ({ slug, title: slug, ...(args[4]?.[slug] && { notation: args[4][slug] }) })); } }, '@/lib/content-history': history,
     '@/lib/rate-limit': { assertRateLimit: async () => {} },
     '@/lib/problem-citations': { parseProblemCitations: value => value },
     '@/lib/markdown': { renderInlineMarkdown: async value => value, renderMarkdown: async value => { rendered.push(value); return `<p>${value}</p>`; } }
@@ -130,8 +130,9 @@ test('the preview API renders history only when enabled and rejects oversized in
   assert.equal((await preview({ historyMarkdown: {} })).status, 400);
   const linked = await preview({ additionalConceptSlugs: ['integrale'], language: 'fr', historyEnabled: true });
   assert.deepEqual(linked.body.additionalLinks, [{ slug: 'integrale', title: 'integrale' }]);
-  assert.deepEqual(resolvedLinks.at(-1), [['integrale'], 'Body\n\nHistory', 'fr']);
-  await preview({ additionalConceptSlugs: ['integrale'], language: 'fr', historyEnabled: true, historySpoiler: true });
-  assert.deepEqual(resolvedLinks.at(-1), [['integrale'], 'Body', 'fr']);
+  assert.deepEqual(resolvedLinks.at(-1), [['integrale'], 'Body\n\nHistory', 'fr', undefined, {}]);
+  const annotated = await preview({ additionalConceptSlugs: ['integrale'], additionalConceptNotations: { integrale: '\\int' }, language: 'fr', historyEnabled: true, historySpoiler: true });
+  assert.deepEqual(resolvedLinks.at(-1), [['integrale'], 'Body', 'fr', undefined, { integrale: '\\int' }]);
+  assert.equal(annotated.body.additionalLinks[0].notationHtml, '$\\int$');
   assert.equal((await preview({ additionalConceptSlugs: ['../unsafe'] })).status, 400);
 });

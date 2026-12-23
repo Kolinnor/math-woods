@@ -15,18 +15,64 @@ export function submittedAdditionalConceptSlugs(form: FormData, previous: string
   return parseAdditionalConceptSlugs(JSON.parse(raw));
 }
 
+export const MAX_LINK_NOTATION = 120;
+
+type AdditionalLinks = {
+  additionalConceptSlugs?: string[];
+  additionalConceptNotations?: unknown;
+};
+
+export function parseAdditionalConceptNotations(value: unknown, slugs: string[]): Record<string, string> {
+  if (value === undefined) return {};
+  if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length > MAX_ADDITIONAL_CONCEPT_LINKS) {
+    throw new Error("Invalid concept notations.");
+  }
+  const entries = Object.entries(value).filter(([slug]) => slugs.includes(slug));
+  return Object.fromEntries(entries.flatMap(([slug, raw]) => {
+    if (typeof raw !== "string" || raw.length > MAX_LINK_NOTATION || /[\u0000-\u001f]/.test(raw)) {
+      throw new Error("Invalid concept notation.");
+    }
+    const notation = raw.trim();
+    return notationMarkdown(notation) ? [[slug, notation]] : [];
+  }));
+}
+
+export function submittedAdditionalConceptLinks(form: FormData, previous?: AdditionalLinks) {
+  const additionalConceptSlugs = submittedAdditionalConceptSlugs(form, previous?.additionalConceptSlugs);
+  const raw = form.get("additionalConceptNotations");
+  if (raw !== null && (typeof raw !== "string" || raw.length > 16000)) throw new Error("Invalid concept notations.");
+  const additionalConceptNotations = parseAdditionalConceptNotations(
+    raw === null ? previous?.additionalConceptNotations : JSON.parse(raw), additionalConceptSlugs
+  );
+  return { additionalConceptSlugs, additionalConceptNotations };
+}
+
+export function additionalLinkLabels(source?: AdditionalLinks | null) {
+  const slugs = source?.additionalConceptSlugs ?? [];
+  const notations = parseAdditionalConceptNotations(source?.additionalConceptNotations, slugs);
+  return slugs.map(slug => Object.hasOwn(notations, slug) ? notations[slug] + " : " + slug : slug);
+}
+
+export function notationMarkdown(notation: string) {
+  const formula = notation.trim().replace(/^\$\$(.*)\$\$$|^\$(.*)\$$|^\\\((.*)\\\)$/, "$1$2$3").trim();
+  // Keep a single inline formula, even when a pasted label contains extra dollar signs.
+  return formula ? "$" + formula.replace(/(?<!\\)\$/g, "\\$") + "$" : "";
+}
+
 export function additionalLinksCopy(locale: string) {
   return locale === "fr" ? {
     title: "Liens complémentaires", add: "Ajouter des liens à la page", search: "Rechercher un concept…",
-    help: "Privilégiez les liens directement sur les mots du texte. Cette section permet de relier un concept qui n’y est pas explicitement mentionné. À l’enregistrement, un lien complémentaire est retiré si le même concept est déjà cité dans le contenu. Ces liens sont publics : n’y ajoutez pas d’indice dévoilant la solution d’un problème.",
+    notation: "Notation LaTeX (facultative)",
+    help: "Ces liens publics apparaissent en premier dans le menu latéral. Vous pouvez préciser une notation comme $\\ell_1$. Un concept déjà cité dans le texte est retiré de cette liste à l’enregistrement. Évitez les indices qui dévoilent la solution.",
     remove: "Retirer", empty: "Aucun concept trouvé.", loading: "Recherche…", error: "La recherche a échoué. Réessayez.",
     limit: "30 liens maximum.",
   } : {
     title: "Additional links", add: "Add links to this page", search: "Search for a concept…",
-    help: "Prefer links directly on words in the text. Use this section to link a concept that is not explicitly mentioned. On saving, an additional link is removed if the same concept is already cited in the content. These links are public: do not add clues that reveal a problem’s solution.",
+    notation: "LaTeX notation (optional)",
+    help: "These public links appear first in the sidebar. You can give each concept a notation such as $\\ell_1$. Links already included in the text are removed from this list when you save. Avoid giving away the solution.",
     remove: "Remove", empty: "No concepts found.", loading: "Searching…", error: "Search failed. Please try again.",
     limit: "Up to 30 links.",
   };
 }
 
-export type AdditionalConceptLink = { slug: string; title: string; language?: string };
+export type AdditionalConceptLink = { slug: string; title: string; language?: string; notation?: string };

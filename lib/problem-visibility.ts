@@ -1,5 +1,11 @@
 import { Prisma, QualityStatus } from "@prisma/client";
-import type { PermissionUser } from "@/lib/permissions";
+import { hasTrustedPrivileges, type PermissionUser } from "./permissions.ts";
+
+export function defaultProblemQualityWhere(user: PermissionUser | null): Prisma.ProblemWhereInput | undefined {
+  if (user && hasTrustedPrivileges(user.role)) return undefined;
+  const reviewed = { qualityStatus: QualityStatus.REVIEWED };
+  return user ? { OR: [reviewed, { authorId: user.id }] } : reviewed;
+}
 
 type ProblemVisibilityTarget = {
   authorId: number;

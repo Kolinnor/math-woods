@@ -23,12 +23,12 @@ import { getCurrentUser } from "@/lib/auth";
 import { createContributionRequestAction } from "@/lib/actions/contribution-request-actions";
 import { prisma } from "@/lib/db";
 import { hasTrustedPrivileges } from "@/lib/permissions";
+import { defaultProblemQualityWhere } from "@/lib/problem-visibility";
 import {
   domainCodeAliases,
   domainDescription,
   domainLabel,
   parseDomainCode,
-  parentProblemDomainForCode,
   PROBLEM_DOMAIN_FAMILIES,
   PROBLEM_DOMAINS,
   translatedDomainLabel as translatedDomainOptionLabel,
@@ -51,7 +51,7 @@ import {
 } from "@/lib/problem-content-types";
 import { problemDifficultyBars, problemDifficultyTone } from "@/lib/problem-difficulty";
 import { avatarAchievementFromStats, contestAchievementStatsByUser, publicContestAchievementWhere } from "@/lib/problem-contests";
-import { buildProgressMap } from "@/lib/progress";
+import { buildProblemProgress, problemProgressSelect } from "@/lib/progress";
 import { recommendationBatchView } from "@/lib/recommendation-presentation";
 import { RecommendationBatchReader } from "@/components/RecommendationBatchReader";
 import { recommendationsForUser } from "@/lib/recommendation-engine";
@@ -491,11 +491,7 @@ export default async function ProblemsPage({
   const hasExplicitStatusFilter = Boolean(qualityValue) || advancedFilters.some((filter) => filter.field === "status");
   const qualityWhereClause: Prisma.ProblemWhereInput | undefined = qualityValue
     ? { qualityStatus: qualityValue }
-    : hasExplicitStatusFilter || isTrustedViewer || inProgressView
-      ? undefined
-      : user
-        ? { OR: [{ qualityStatus: QualityStatus.REVIEWED }, { authorId: user.id }] }
-        : { qualityStatus: QualityStatus.REVIEWED };
+    : hasExplicitStatusFilter || inProgressView ? undefined : defaultProblemQualityWhere(user);
   const requestedPage = Math.max(1, Number.parseInt(page, 10) || 1);
   const orderBy: Prisma.ProblemOrderByWithRelationInput | Prisma.ProblemOrderByWithRelationInput[] =
     sortValue === "reviewed"
@@ -539,7 +535,6 @@ export default async function ProblemsPage({
     ...(tagSlug ? [tagWhere(tagSlug, showSpoilerTags)].filter((item): item is Prisma.ProblemWhereInput => Boolean(item)) : []),
     ...(styleValue ? [{ styles: { has: styleValue } }] : []),
     ...(difficultyWhere ? [difficultyWhere] : []),
-    ...(domainValue ? [domainWhere(domainValue, showSpoilerTags)] : []),
     ...(qualityWhereClause ? [qualityWhereClause] : []),
     ...(progressFilterWhere ? [progressFilterWhere] : []),
     ...(ownershipWhere ? [ownershipWhere] : []),
@@ -550,44 +545,13 @@ export default async function ProblemsPage({
       ? [{ [advancedLogic]: advancedClauses } satisfies Prisma.ProblemWhereInput]
       : [])
   ];
-  const where: Prisma.ProblemWhereInput = combineSearchFilters<Prisma.ProblemWhereInput>(baseWhereClauses);
-  const progressWhere: Prisma.ProblemWhereInput = {
-    status: "PUBLISHED",
-    listed: true,
-    ...(contentTypeWhere ?? {}),
-    ...languageWhere,
-    ...(ownershipWhere ?? {}),
-    ...(authorWhere ?? {}),
-    ...(domainValue ? domainWhere(domainValue, showSpoilerTags) : {})
-  };
-  const domainProgressWhere: Prisma.ProblemWhereInput = {
-    status: "PUBLISHED",
-    listed: true,
-    ...(contentTypeWhere ?? {}),
-    ...languageWhere,
-    ...(ownershipWhere ?? {})
-  };
-
-  const [progressProblemGroups, domainProgressProblemGroups, problemCandidateKeys] = await Promise.all([
-    prisma.problem.findMany({
-      where: progressWhere,
-      distinct: ["translationGroupId"],
-      select: { translationGroupId: true }
-    }),
-    prisma.problem.findMany({
-      where: domainProgressWhere,
-      distinct: ["translationGroupId"],
-      select: {
-        translationGroupId: true,
-        isExercise: true,
-        domain: true,
-        domains: {
-          where: { spoiler: false },
-          orderBy: { position: "asc" },
-          select: { domain: true, mscCode: true }
-        }
-      }
-    }),
+  // A tile replaces only the selected domain. Keep every other active filter.
+  const domainProgressWhere = combineSearchFilters<Prisma.ProblemWhereInput>(baseWhereClauses);
+  const where = domainValue
+    ? combineSearchFilters<Prisma.ProblemWhereInput>([...baseWhereClauses, domainWhere(domainValue, showSpoilerTags)])
+    : domainProgressWhere;
+  const [domainRows, problemCandidateKeys] = await Promise.all([
+    prisma.problem.findMany({ where: domainProgressWhere, select: problemProgressSelect }),
     prisma.problem.findMany({
       where,
       orderBy,
@@ -606,34 +570,7 @@ export default async function ProblemsPage({
       }
     })
   ]);
-  const progressTotal = progressProblemGroups.length;
-  const progressSolved = progressProblemGroups.filter((problem) =>
-    solvedTranslationGroupIdSet.has(problem.translationGroupId)
-  ).length;
-  const domainProgress = Object.fromEntries(
-    buildProgressMap(
-      domainProgressProblemGroups,
-      solvedTranslationGroupIdSet,
-      (problem) =>
-        parentProblemDomainForCode(problem.domains[0]?.mscCode ?? problem.domains[0]?.domain ?? problem.domain)?.value ?? "other"
-    )
-  );
-  const domainProblemCounts = Object.fromEntries(
-    Object.entries(domainProgress).map(([domain, entry]) => [domain, entry.total])
-  );
-  const domainContentTypeCounts = Object.fromEntries(
-    Object.entries(
-      domainProgressProblemGroups.reduce<Record<string, { problems: number; exercises: number }>>((counts, problem) => {
-        const domain = parentProblemDomainForCode(problem.domains[0]?.mscCode ?? problem.domains[0]?.domain ?? problem.domain)?.value
-          ?? "other";
-        const entry = counts[domain] ?? { problems: 0, exercises: 0 };
-        if (problem.isExercise) entry.exercises += 1;
-        else entry.problems += 1;
-        counts[domain] = entry;
-        return counts;
-      }, {})
-    )
-  );
+  const { byDomain: domainProgress } = buildProblemProgress(domainRows, solvedTranslationGroupIdSet, showSpoilerTags);
   if (sortValue === "recentActivity") {
     problemCandidateKeys.sort((a, b) =>
       (inProgressActivityByGroup.get(b.translationGroupId) ?? 0) -
@@ -824,7 +761,8 @@ export default async function ProblemsPage({
     contentType: contentTypeValues,
     showAll: showAllProblems ? "1" : undefined
   };
-  const progressPercent = progressTotal ? Math.round((progressSolved / progressTotal) * 100) : 0;
+  const progressSolved = dedupedProblems.filter(problem => solvedTranslationGroupIdSet.has(problem.translationGroupId)).length;
+  const progressPercent = totalProblems ? Math.round((progressSolved / totalProblems) * 100) : 0;
   const progressScope = domainValue ? translatedDomainLabel(domainValue, t) : t.common.allDomains;
   const difficultyRanges = t.problems.difficultyRanges;
   const sortOptions = inProgressView
@@ -836,10 +774,10 @@ export default async function ProblemsPage({
       ? t.problems.mixedTitle
       : t.problems.title;
   const heroMeta = inProgressView ? t.problems.inProgressListDescription : showsExercises && !showsProblems
-    ? t.problems.exerciseHeroMeta(progressTotal)
+    ? t.problems.exerciseHeroMeta(totalProblems, PROBLEM_DOMAINS.length)
     : showsExercises
-      ? t.problems.mixedHeroMeta(progressTotal)
-      : t.problems.heroMeta(progressTotal);
+      ? t.problems.mixedHeroMeta(totalProblems, PROBLEM_DOMAINS.length)
+      : t.problems.heroMeta(totalProblems, PROBLEM_DOMAINS.length);
   const resultSummary = showsExercises && !showsProblems
     ? t.problems.showingExercises(totalProblems)
     : showsExercises
@@ -1088,8 +1026,7 @@ export default async function ProblemsPage({
           initiallyExpanded={domainView === "all"}
           labels={t.problems.domainBrowser}
           locale={interfaceLocale}
-          problemCounts={domainProblemCounts}
-          contentTypeCounts={showsProblems && showsExercises ? domainContentTypeCounts : undefined}
+          showContentTypes={showsProblems && showsExercises}
           progress={domainProgress}
           selectedDomain={domainValue}
         />

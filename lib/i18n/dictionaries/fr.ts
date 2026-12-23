@@ -830,9 +830,9 @@ export const fr = {
   problems: {
     title: "Problèmes",
     mixedTitle: "Problèmes et exercices",
-    heroMeta: (count: number) => `${count} problème${count > 1 ? "s" : ""} / 21 domaines`,
-    exerciseHeroMeta: (count: number) => `${count} exercice${count > 1 ? "s" : ""} / 21 domaines`,
-    mixedHeroMeta: (count: number) => `${count} problèmes et exercices / 21 domaines`,
+    heroMeta: (count: number, domainCount: number) => `${count} problème${count > 1 ? "s" : ""} / ${domainCount} domaines`,
+    exerciseHeroMeta: (count: number, domainCount: number) => `${count} exercice${count > 1 ? "s" : ""} / ${domainCount} domaines`,
+    mixedHeroMeta: (count: number, domainCount: number) => `${count} problèmes et exercices / ${domainCount} domaines`,
     solvedProgress: (solved: number, scope: string, percent: number) =>
       `Vous avez résolu ${solved} problème${solved > 1 ? "s" : ""} dans ${scope} (${percent} %).`,
     signInProgress: (scope: string) => `Connectez-vous pour suivre vos problèmes résolus dans ${scope}.`,

@@ -919,6 +919,7 @@ model Problem {
   title                    String
   bodyMarkdown             String
   additionalConceptSlugs String[] @default([])
+  additionalConceptNotations Json @default("{}")
   bodyHtml                 String
   authorId                 Int
   difficulty               Int?
@@ -1380,6 +1381,7 @@ model Concept {
   title                     String
   bodyMarkdown              String
   additionalConceptSlugs String[] @default([])
+  additionalConceptNotations Json @default("{}")
   bodyHtml                  String
   domain                    MathDomain                @default(OTHER)
   domainCode                String                    @default("other")

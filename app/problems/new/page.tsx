@@ -104,6 +104,7 @@ export default async function NewProblemPage({
           bodyMarkdown: true,
           historyMarkdown: true,
           additionalConceptSlugs: true,
+          additionalConceptNotations: true,
           historyEnabled: true,
           historySpoiler: true,
           language: true,
@@ -383,7 +384,7 @@ export default async function NewProblemPage({
             </button>
             <ContentPreviewButton contentType="problem" locale={interfaceLocale} />
             <ProblemDetailsDisclosure label={t.contentEditor.addDetails}>
-                <AdditionalConceptLinksEditor locale={interfaceLocale} initial={await resolveAdditionalConceptLinks(sourceProblem?.additionalConceptSlugs ?? [], initialLanguage)} />
+                <AdditionalConceptLinksEditor locale={interfaceLocale} initial={await resolveAdditionalConceptLinks(sourceProblem?.additionalConceptSlugs ?? [], initialLanguage, undefined, sourceProblem?.additionalConceptNotations)} />
         <ContentHistoryEditor locale={interfaceLocale} allowSpoiler={true}
           initial={sourceProblem ? { ...contentHistory(sourceProblem), historyMarkdown: await prepareHistoryForTranslation(sourceProblem.historyMarkdown, initialLanguage) } : undefined}
           draftKey={`problem:new:${draftSession}:history`} />

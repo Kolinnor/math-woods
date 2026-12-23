@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
 import { fr } from '../lib/i18n/dictionaries/fr.ts';
 import { en } from '../lib/i18n/dictionaries/en.ts';
+import * as additionalLinks from '../lib/additional-concept-links.ts';
 import * as revisionSnapshots from '../lib/problem-revisions.ts';
 import * as revisionDiff from '../lib/revision-diff.ts';
 
@@ -113,7 +114,7 @@ test('problem history shows title-only changes, unchanged statements and missing
         } },
         '@/lib/i18n/server': { getInterfaceLocale: async () => locale, getTranslations: async () => dictionary },
         '@/lib/permissions': { canRollbackProblem: () => false, canEditProblem: () => false },
-        '@/lib/problem-revisions': revisionSnapshots,
+        '@/lib/problem-revisions': revisionSnapshots, '@/lib/additional-concept-links': additionalLinks,
         '@/lib/problem-history': { recordedProblemDifficulty, recordedProblemTitle }
       };
       const { default: Page } = load('app/problems/[slug]/history/page.tsx', modules);

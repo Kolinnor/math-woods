@@ -34,7 +34,8 @@ export async function syncInternalLinks(
   markdown: string,
   tx: Prisma.TransactionClient = prisma,
   sourceLanguage?: string,
-  additionalConceptSlugs: string[] = []
+  additionalConceptSlugs: string[] = [],
+  additionalConceptNotations?: unknown
 ) {
   const links = extractConceptReferences(markdown);
   const resolvedKeys = new Set<string>();
@@ -93,7 +94,7 @@ export async function syncInternalLinks(
     });
   }
   if (additionalConceptSlugs.length && (sourceType === SourceType.CONCEPT || sourceType === SourceType.PROBLEM)) {
-    const additional = await resolveAdditionalConceptLinks(additionalConceptSlugs, sourceLanguage ?? "en", tx);
+    const additional = await resolveAdditionalConceptLinks(additionalConceptSlugs, sourceLanguage ?? "en", tx, additionalConceptNotations);
     const self = sourceType === SourceType.CONCEPT
       ? await tx.concept.findUnique({ where: { id: sourceId }, select: { translationGroupId: true } }) : null;
     const retained = additional.filter(concept => !citedGroups.has(concept.translationGroupId) && concept.translationGroupId !== self?.translationGroupId);
@@ -103,7 +104,10 @@ export async function syncInternalLinks(
     }
     const slugs = retained.map(concept => concept.slug);
     if (JSON.stringify(slugs) !== JSON.stringify(additionalConceptSlugs)) {
-      const data = { additionalConceptSlugs: slugs };
+      const data = {
+        additionalConceptSlugs: slugs,
+        additionalConceptNotations: Object.fromEntries(retained.filter(item => item.notation).map(item => [item.slug, item.notation!]))
+      };
       if (sourceType === SourceType.CONCEPT) await tx.concept.update({ where: { id: sourceId }, data });
       else await tx.problem.update({ where: { id: sourceId }, data });
     }
@@ -281,11 +285,11 @@ async function refreshLinksForConceptRecord(
   const [impactedProblems, impactedConcepts, impactedProofs] = await Promise.all([
     tx.problem.findMany({
       where: { id: { in: impactedProblemIds } },
-      select: { id: true, bodyMarkdown: true, historyMarkdown: true, historyEnabled: true, historySpoiler: true, language: true, additionalConceptSlugs: true }
+      select: { id: true, bodyMarkdown: true, historyMarkdown: true, historyEnabled: true, historySpoiler: true, language: true, additionalConceptSlugs: true, additionalConceptNotations: true }
     }),
     tx.concept.findMany({
       where: { id: { in: impactedConceptIds } },
-      select: { id: true, bodyMarkdown: true, proofs: true, historyMarkdown: true, historyEnabled: true, historySpoiler: true, language: true, additionalConceptSlugs: true }
+      select: { id: true, bodyMarkdown: true, proofs: true, historyMarkdown: true, historyEnabled: true, historySpoiler: true, language: true, additionalConceptSlugs: true, additionalConceptNotations: true }
     }),
     tx.problemProof.findMany({
       where: { id: { in: impactedProofIds } },
@@ -293,10 +297,10 @@ async function refreshLinksForConceptRecord(
     })
   ]);
   for (const problem of impactedProblems) {
-    await syncInternalLinks(SourceType.PROBLEM, problem.id, contentWithHistory(problem.bodyMarkdown, problem), tx, problem.language, problem.additionalConceptSlugs);
+    await syncInternalLinks(SourceType.PROBLEM, problem.id, contentWithHistory(problem.bodyMarkdown, problem), tx, problem.language, problem.additionalConceptSlugs, problem.additionalConceptNotations);
   }
   for (const sourceConcept of impactedConcepts) {
-    await syncInternalLinks(SourceType.CONCEPT, sourceConcept.id, contentWithProofs(contentWithHistory(sourceConcept.bodyMarkdown, sourceConcept), sourceConcept), tx, sourceConcept.language, sourceConcept.additionalConceptSlugs);
+    await syncInternalLinks(SourceType.CONCEPT, sourceConcept.id, contentWithProofs(contentWithHistory(sourceConcept.bodyMarkdown, sourceConcept), sourceConcept), tx, sourceConcept.language, sourceConcept.additionalConceptSlugs, sourceConcept.additionalConceptNotations);
   }
   for (const proof of impactedProofs) {
     await syncInternalLinks(SourceType.PROOF, proof.id, proof.bodyMarkdown, tx, concept.language);

@@ -4,7 +4,7 @@ import { conceptEditNotificationTitle } from "@/lib/content-edit-notification-co
 
 import { conceptDomainCodes, conceptDomainData, isUnclassifiedConcept, requiredConceptDomains, submittedConceptDomains, ConceptDomainsValidationError } from "@/lib/concept-domains";
 
-import { submittedAdditionalConceptSlugs } from "@/lib/additional-concept-links";
+import { submittedAdditionalConceptLinks } from "@/lib/additional-concept-links";
 
 import { ConceptProofValidationError, contentWithProofs, parseConceptProofs, submittedConceptProofs } from "@/lib/concept-proofs";
 import { contentHistory, contentWithHistory, submittedContentHistory, historyFormData } from "@/lib/content-history";
@@ -247,7 +247,7 @@ export async function createConceptAction(formData: FormData) {
   const bodyMarkdown = boundedText(formData.get("bodyMarkdown"), CONTENT_LIMITS.markdown, "Concept content");
   const history = submittedContentHistory(formData);
   const proofs = submittedConceptProofs(formData);
-  const additionalConceptSlugs = submittedAdditionalConceptSlugs(formData);
+  const { additionalConceptSlugs, additionalConceptNotations } = submittedAdditionalConceptLinks(formData);
   const kind = parseConceptKind(formData.get("kind"));
   const domainCodes = translationGroupId ? submittedConceptDomains(formData) : requiredConceptDomains(formData);
   const { domainCode, domain } = conceptDomainData(domainCodes);
@@ -356,6 +356,7 @@ export async function createConceptAction(formData: FormData) {
         ...history,
         proofs,
         additionalConceptSlugs,
+        additionalConceptNotations,
         bodyHtml,
         domain: sharedConcept?.domain ?? domain,
         domainCode: sharedConcept?.domainCode ?? domainCode,
@@ -369,7 +370,7 @@ export async function createConceptAction(formData: FormData) {
         lastEditedById: user.id
       }
     });
-    await syncInternalLinks(SourceType.CONCEPT, created.id, contentWithProofs(contentWithHistory(bodyMarkdown, history), { proofs }), tx, language, additionalConceptSlugs);
+    await syncInternalLinks(SourceType.CONCEPT, created.id, contentWithProofs(contentWithHistory(bodyMarkdown, history), { proofs }), tx, language, additionalConceptSlugs, additionalConceptNotations);
     await syncConceptAliases(created.id, aliases, tx);
     await syncConceptReferences(
       created.id,
@@ -518,7 +519,7 @@ export async function updateConceptAction(conceptId: number, formData: FormData)
   const bodyMarkdown = boundedText(formData.get("bodyMarkdown"), CONTENT_LIMITS.markdown, "Concept content");
   const history = submittedContentHistory(formData, existingConcept);
   const proofs = submittedConceptProofs(formData, existingConcept.proofs);
-  const additionalConceptSlugs = submittedAdditionalConceptSlugs(formData, existingConcept.additionalConceptSlugs);
+  const { additionalConceptSlugs, additionalConceptNotations } = submittedAdditionalConceptLinks(formData, existingConcept);
   const kind = parseConceptKind(formData.get("kind"), existingConcept.kind);
   submittedConceptDomains(formData, existingConcept); // Validate before rendering; read again under the transaction lock.
   const aliases = parseAliases(boundedText(formData.get("aliases"), CONTENT_LIMITS.mediumText, "Aliases"));
@@ -605,6 +606,7 @@ export async function updateConceptAction(conceptId: number, formData: FormData)
           ...history,
           proofs: formData.has("conceptProofs") ? proofs : parseConceptProofs(current.proofs ?? []),
           additionalConceptSlugs,
+          additionalConceptNotations,
           ...conceptDomainData(submittedConceptDomains(formData, current)),
           kind,
           needsReviewAfterEdit,
@@ -755,6 +757,7 @@ export async function updateConceptAction(conceptId: number, formData: FormData)
         ...history,
         proofs: formData.has("conceptProofs") ? proofs : parseConceptProofs(currentSnapshotSource.proofs ?? []),
         additionalConceptSlugs,
+        additionalConceptNotations,
         bodyHtml,
         ...conceptDomainData(submittedConceptDomains(formData, currentSnapshotSource)),
         kind,
@@ -765,7 +768,7 @@ export async function updateConceptAction(conceptId: number, formData: FormData)
       }
     });
 
-    await syncInternalLinks(SourceType.CONCEPT, updated.id, contentWithProofs(contentWithHistory(bodyMarkdown, history), updated), tx, language, additionalConceptSlugs);
+    await syncInternalLinks(SourceType.CONCEPT, updated.id, contentWithProofs(contentWithHistory(bodyMarkdown, history), updated), tx, language, additionalConceptSlugs, additionalConceptNotations);
     await syncConceptAliases(updated.id, aliases, tx);
     await syncConceptReferences(updated.id, references, tx);
     if (citationMerge.merged !== undefined) await syncConceptCitations(tx, updated.id, citationMerge.merged);
@@ -948,7 +951,10 @@ export async function approveConceptEditProposalAction(proposalId: number) {
   formData.set("bodyMarkdown", snapshot.bodyMarkdown);
   historyFormData(formData, snapshot);
   if (snapshot.proofs !== undefined) formData.set("conceptProofs", JSON.stringify(snapshot.proofs));
-  if (snapshot.additionalConceptSlugs !== undefined) formData.set("additionalConceptSlugs", JSON.stringify(snapshot.additionalConceptSlugs));
+  if (snapshot.additionalConceptSlugs !== undefined) {
+    formData.set("additionalConceptSlugs", JSON.stringify(snapshot.additionalConceptSlugs));
+    formData.set("additionalConceptNotations", JSON.stringify(snapshot.additionalConceptNotations ?? {}));
+  }
   formData.set("kind", snapshot.kind);
   if (snapshot.domainCodes !== undefined) for (const code of conceptDomainCodes(snapshot)) formData.append("domains", code);
   else formData.set("domain", snapshot.domainCode);
@@ -1408,7 +1414,7 @@ export async function rollbackConceptRevisionAction(conceptId: number, revisionI
         ...(restoredSnapshot?.domainCodes !== undefined ? conceptDomainData(conceptDomainCodes(restoredSnapshot)) : {}),
         ...(restoredSnapshot?.proofs !== undefined ? { proofs: restoredSnapshot.proofs } : {}),
         ...(restoredSnapshot?.historyMarkdown !== undefined ? contentHistory(restoredSnapshot) : {}),
-        ...(restoredSnapshot?.additionalConceptSlugs !== undefined ? { additionalConceptSlugs: restoredSnapshot.additionalConceptSlugs } : {}),
+        ...(restoredSnapshot?.additionalConceptSlugs !== undefined ? { additionalConceptSlugs: restoredSnapshot.additionalConceptSlugs, additionalConceptNotations: restoredSnapshot.additionalConceptNotations ?? {} } : {}),
         bodyHtml: await renderMarkdownContent(revision.markdown),
         ...(revision.conceptKind ? { kind: revision.conceptKind } : {}),
         needsReviewAfterEdit:
@@ -1422,7 +1428,7 @@ export async function rollbackConceptRevisionAction(conceptId: number, revisionI
       }
     });
 
-    await syncInternalLinks(SourceType.CONCEPT, conceptId, contentWithProofs(contentWithHistory(revision.markdown, updated), updated), tx, updated.language, updated.additionalConceptSlugs);
+    await syncInternalLinks(SourceType.CONCEPT, conceptId, contentWithProofs(contentWithHistory(revision.markdown, updated), updated), tx, updated.language, updated.additionalConceptSlugs, updated.additionalConceptNotations);
     if (restoredSnapshot?.citations !== undefined || restoredSnapshot?.domainCodes !== undefined) {
       const historical = (restoredSnapshot.citations ?? []).flatMap(c => c.referenceId === null ? [] : [c.referenceId]);
       if (restoredSnapshot.citations !== undefined) await syncConceptCitations(tx, conceptId, restoredSnapshot.citations, historical);

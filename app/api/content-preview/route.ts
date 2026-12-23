@@ -5,7 +5,7 @@ import { CONTENT_LIMITS } from "@/lib/content-limits";
 import { renderInlineMarkdown, renderMarkdown } from "@/lib/markdown";
 import { assertRateLimit } from "@/lib/rate-limit";
 import { parseProblemCitations } from "@/lib/problem-citations";
-import { parseAdditionalConceptSlugs } from "@/lib/additional-concept-links";
+import { notationMarkdown, parseAdditionalConceptNotations, parseAdditionalConceptSlugs } from "@/lib/additional-concept-links";
 import { uncitedAdditionalConceptLinks } from "@/lib/additional-concept-links-db";
 import { contentWithHistory } from "@/lib/content-history";
 
@@ -48,9 +48,13 @@ export async function POST(request: Request) {
     const rawProofs = parseConceptProofs((payload as { proofs?: unknown }).proofs ?? []);
     const proofs = await Promise.all(rawProofs.filter(proof => proof.markdown.trim()).map(async proof => ({ id: proof.id, title: proof.title, html: await renderMarkdown(proof.markdown) })));
     const citations = parseProblemCitations((payload as { citations?: unknown }).citations ?? []);
-    const extras = payload as { additionalConceptSlugs?: unknown; language?: unknown };
+    const extras = payload as { additionalConceptSlugs?: unknown; additionalConceptNotations?: unknown; language?: unknown };
     const slugs = parseAdditionalConceptSlugs(extras.additionalConceptSlugs ?? []);
-    const additionalLinks = await uncitedAdditionalConceptLinks(slugs, contentWithProofs(contentWithHistory(bodyMarkdown, { historyMarkdown, historyEnabled: historyEnabled === true, historySpoiler: historySpoiler === true }), { proofs: rawProofs }), typeof extras.language === "string" && extras.language.length <= 10 ? extras.language : "en");
+    const notations = parseAdditionalConceptNotations(extras.additionalConceptNotations, slugs);
+    const resolved = await uncitedAdditionalConceptLinks(slugs, contentWithProofs(contentWithHistory(bodyMarkdown, { historyMarkdown, historyEnabled: historyEnabled === true, historySpoiler: historySpoiler === true }), { proofs: rawProofs }), typeof extras.language === "string" && extras.language.length <= 10 ? extras.language : "en", undefined, notations);
+    const additionalLinks = await Promise.all(resolved.map(async link => link.notation
+      ? { ...link, notationHtml: await renderInlineMarkdown(notationMarkdown(link.notation)) }
+      : link));
     return NextResponse.json({ titleHtml, bodyHtml, proofs, historyHtml, historySpoiler: historySpoiler === true, additionalLinks, citations, isOriginal: (payload as { isOriginal?: unknown }).isOriginal === true });
   } catch {
     return NextResponse.json({ error: "Invalid proofs, links or references." }, { status: 400 });

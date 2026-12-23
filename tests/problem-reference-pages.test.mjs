@@ -17,6 +17,7 @@ import * as conceptDomains from '../lib/concept-domains.ts';
 import * as permissions from '../lib/permissions.ts';
 import * as difficulty from '../lib/problem-difficulty.ts';
 import * as progress from '../lib/progress.ts';
+import * as visibility from '../lib/problem-visibility.ts';
 import * as slug from '../lib/slug.ts';
 import * as contests from '../lib/problem-contests.ts';
 import { fr } from '../lib/i18n/dictionaries/fr.ts';
@@ -45,7 +46,7 @@ function matches(row,where) {
   return row[key]===value;
  });
 }
-async function render(file,query,viewer=null) {
+async function render(file,query,viewer=null,problemRows=rows) {
  const calls=[],referenceCalls=[];
  const modules={
   '@/lib/articles':articles,
@@ -61,12 +62,12 @@ async function render(file,query,viewer=null) {
   '@/lib/problem-contests':contests, '@/lib/concept-domains':conceptDomains,
   '@/lib/concept-reference-search':{matchingConceptReferences:async(_db,q)=>q==='Source auteur'?conceptRows.map(row=>({id:row.id,label:'Source auteur'})):[]},
   '@/lib/user-display':{displayNameForUser:user=>user.displayName},'@/lib/problem-link':{problemLinkClass:value=>value},
-  '@/lib/problem-visibility':{visibleProblemWhere:()=>({})},'@/lib/feature-flags':{EXPLORATIONS_ENABLED:false},
+  '@/lib/problem-visibility':visibility,'@/lib/feature-flags':{EXPLORATIONS_ENABLED:false},
   '@/lib/actions/contribution-request-actions':{createContributionRequestAction:()=>{}},
   '@/lib/problem-reference-search':{matchingProblemReferences:async(_db,q,_user,exact=false)=>{
    referenceCalls.push({q,exact});return q.includes('Euclide')||q.includes('Proposition') ? rows.map(row=>({id:row.id,translationGroupId:row.translationGroupId,label:'Euclide — Éléments — Livre I — Proposition 24'})):[];
   }},
-  '@/lib/db':{prisma:{problemContestSubmission:{findMany:async()=>[]},problem:{findMany:async args=>{calls.push(args);const result=rows.filter(row=>matches(row,args.where));return args.take?result.slice(0,args.take):result;}},concept:{findMany:async args=>conceptRows.filter(row=>matches(row,args.where))},quote:{findMany:async()=>[]},problemAttempt:{findMany:async()=>[]},problemFavorite:{findMany:async()=>[]}}}
+  '@/lib/db':{prisma:{problemContestSubmission:{findMany:async()=>[]},problem:{findMany:async args=>{calls.push(args);const result=problemRows.filter(row=>matches(row,args.where));return args.take?result.slice(0,args.take):result;}},concept:{findMany:async args=>conceptRows.filter(row=>matches(row,args.where))},quote:{findMany:async()=>[]},problemAttempt:{findMany:async()=>[]},problemFavorite:{findMany:async()=>[]}}}
  };
  modules['@/lib/db'].prisma.conceptAlias={findMany:async({where})=>conceptRows.flatMap(concept=>concept.aliases.map(alias=>({...alias,concept}))).filter(row=>matches(row,where))};
  modules['@/lib/db'].prisma.explorationArticle={findMany:async({where,select})=>{
@@ -88,6 +89,38 @@ async function render(file,query,viewer=null) {
  const visit=node=>{if(Array.isArray(node))node.forEach(visit);else if(node?.props){elements.push(node);visit(node.props.children);}};visit(tree);
  return {elements,calls,referenceCalls,ids:elements.filter(node=>node.props.problemId).map(node=>node.props.problemId)};
 }
+
+test('domain tiles count the filtered results, including secondary subjects, without leaking hidden domains',async()=>{
+ const history='history-of-mathematics';
+ const domain=(mscCode,spoiler=false)=>({mscCode,spoiler});
+ const examples=[
+  {...rows[0],domains:[domain('geometry'),domain(history)]},
+  {...rows[1],domains:[domain('01-XX')]}, // English translation of the same problem.
+  {...rows[2],domain:'OTHER',domains:[domain('enigma',true)]},
+  {...rows[4],domains:[domain(history)],qualityStatus:'UNREVIEWED'},
+  {...rows[6],domain:'OTHER',domains:[]}
+ ];
+ const catalogue=async query=>{
+  const {elements,ids}=await render('app/problems/page.tsx',query,null,examples);
+  const {progress}=elements.find(node=>node.type==='ProblemDomainStrip').props;
+  return {progress,ids};
+ };
+ const all=await catalogue({});
+ assert.equal(all.ids.length,3);
+ assert.equal(all.progress[history].total,1);
+ assert.equal(all.progress.other.total,1);
+ assert.equal(all.progress.enigma,undefined);
+ for(const domain of ['geometry',history,'other']){
+  const filtered=await catalogue({domain});
+  assert.equal(filtered.ids.length,all.progress[domain].total);
+ }
+ const revealed=await catalogue({domain:'enigma',includeSpoilerTags:'1'});
+ assert.equal(revealed.progress.enigma.total,1);
+ assert.deepEqual(revealed.ids,[rows[2].id]);
+ const english=await catalogue({language:'en',domain:history});
+ assert.equal(english.progress.other,undefined);
+ assert.equal(english.progress[history].total,english.ids.length);
+});
 
 test('actual problem list searches references before grouping and pagination without displaying a reference line',async()=>{
  const pages=await Promise.all([1,2,3].map(page=>render('app/problems/page.tsx',{q:'Euclide Livre 1 Proposition 24',page:String(page)})));

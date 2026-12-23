@@ -236,7 +236,7 @@ export default async function EditConceptPage({
           </details>
         </div>
         <ConceptProofsEditor locale={interfaceLocale} initial={parseConceptProofs(concept.proofs)} draftKey={`concept:${concept.id}:proofs`} />
-        <AdditionalConceptLinksEditor locale={interfaceLocale} initial={await resolveAdditionalConceptLinks(concept.additionalConceptSlugs, concept.language)} excludeSlug={concept.slug} />
+        <AdditionalConceptLinksEditor locale={interfaceLocale} initial={await resolveAdditionalConceptLinks(concept.additionalConceptSlugs, concept.language, undefined, concept.additionalConceptNotations)} excludeSlug={concept.slug} />
         <ContentHistoryEditor locale={interfaceLocale} initial={contentHistory(concept)} allowSpoiler={false}
           draftKey={`concept:${concept.id}:history`} resetSignal={draftResetSignal} sourceUpdatedAt={concept.updatedAt.getTime()} />
         <details className="concept-linked-exercises-editor">

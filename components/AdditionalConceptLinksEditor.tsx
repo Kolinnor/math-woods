@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import { FieldHelp } from "@/components/FieldHelp";
-import { additionalLinksCopy, MAX_ADDITIONAL_CONCEPT_LINKS, type AdditionalConceptLink } from "@/lib/additional-concept-links";
+import { additionalLinksCopy, MAX_ADDITIONAL_CONCEPT_LINKS, MAX_LINK_NOTATION, type AdditionalConceptLink } from "@/lib/additional-concept-links";
 
 export function AdditionalConceptLinksEditor({ initial = [], locale, excludeSlug, articleTopics }: {
   initial?: AdditionalConceptLink[]; locale: string; excludeSlug?: string; articleTopics?: boolean;
@@ -40,8 +40,17 @@ export function AdditionalConceptLinksEditor({ initial = [], locale, excludeSlug
     <div className="grid gap-3 mt-3">
       <label htmlFor={inputId} className="field-label-with-help"><span>{copy.title}</span><FieldHelp text={copy.help} /></label>
       <input type="hidden" name="additionalConceptSlugs" value={JSON.stringify(selected.map(item => item.slug))} />
+      {!articleTopics && <input type="hidden" name="additionalConceptNotations"
+        value={JSON.stringify(Object.fromEntries(selected.filter(item => item.notation).map(item => [item.slug, item.notation])))} />}
       {selected.length > 0 && <ul className="additional-concept-links-selection">
-        {selected.map(item => <li key={item.slug}><span>{item.title}</span><button type="button" className="secondary" aria-label={`${copy.remove} ${item.title}`}
+        {selected.map(item => <li key={item.slug}>
+          <span>{item.title}</span>
+          {!articleTopics && <input type="text" className="additional-concept-notation" spellCheck={false} autoComplete="off"
+            aria-label={copy.notation + " — " + item.title} title={copy.notation} placeholder={fr ? "LaTeX (facultatif)" : "LaTeX (optional)"}
+            maxLength={MAX_LINK_NOTATION} value={item.notation ?? ""}
+            onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }}
+            onChange={event => setSelected(selected.map(row => row.slug === item.slug ? { ...row, notation: event.target.value } : row))} />}
+          <button type="button" className="secondary" aria-label={`${copy.remove} ${item.title}`}
           onClick={() => setSelected(selected.filter(row => row.slug !== item.slug))}>{copy.remove}</button></li>)}
       </ul>}
       {selected.length < (articleTopics ? 5 : MAX_ADDITIONAL_CONCEPT_LINKS) ? <>

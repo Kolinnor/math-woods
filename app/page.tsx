@@ -1,5 +1,6 @@
 import { AttemptStatus, FriendshipStatus } from "@prisma/client";
 import Image from "next/image";
+import { cookies } from "next/headers";
 import Link from "next/link";
 import type { Route } from "next";
 import { Target } from "lucide-react";
@@ -37,9 +38,15 @@ import { getInterfaceLocale, getTranslations } from "@/lib/i18n/server";
 import type { Dictionary } from "@/lib/i18n/types";
 import { ACTIVE_CONTENT_LANGUAGES } from "@/lib/languages";
 import { renderMarkdown } from "@/lib/markdown";
-import { buildProgressMap } from "@/lib/progress";
+import { buildProblemProgress, problemProgressSelect } from "@/lib/progress";
 import { RECOMMENDABLE_PROBLEM_WHERE } from "@/lib/problem-recommendation-eligibility";
-import { visibleProblemWhere } from "@/lib/problem-visibility";
+import { defaultProblemQualityWhere, visibleProblemWhere } from "@/lib/problem-visibility";
+import {
+  defaultProblemContentTypesForMathLevel,
+  problemContentTypesCookieName,
+  problemContentTypeWhere,
+  rememberedProblemContentTypes
+} from "@/lib/problem-content-types";
 import { recommendationBatchView } from "@/lib/recommendation-presentation";
 import { RecommendationBatchCards } from "@/components/RecommendationBatchCards";
 import { recommendationsForUser } from "@/lib/recommendation-engine";
@@ -340,7 +347,7 @@ export default async function HomePage({
     : [];
   const [
     dailySolvers,
-    allProblemGroups,
+    progressRows,
     solvedGroups,
     authoredSolves,
     friendProblems,
@@ -361,16 +368,17 @@ export default async function HomePage({
       : [],
     user
       ? prisma.problem.findMany({
-          where: { status: "PUBLISHED", listed: true, translatedFromProblemId: null },
-          select: {
-            translationGroupId: true,
-            domain: true,
-            domains: {
-              orderBy: { position: "asc" },
-              take: 1,
-              select: { mscCode: true }
-            }
-          }
+          where: {
+            status: "PUBLISHED",
+            listed: true,
+            language: { in: ACTIVE_CONTENT_LANGUAGES.map(({ code }) => code) },
+            ...defaultProblemQualityWhere(user),
+            ...problemContentTypeWhere(rememberedProblemContentTypes(
+              (await cookies()).get(problemContentTypesCookieName(user.id))?.value,
+              defaultProblemContentTypesForMathLevel(user.mathLevel)
+            ))
+          },
+          select: problemProgressSelect
         })
       : [],
     user
@@ -479,10 +487,8 @@ export default async function HomePage({
   const dailyFlashback = user && dailyProblemIsSolved && !dailyProblemIsOwn
     ? await loadDailyProblemFlashback(user.id, todayDateKey, preferredLanguage)
     : null;
-  const progressMap = buildProgressMap(allProblemGroups, solvedSet, (problem) =>
-    parentProblemDomainForCode(problem.domains[0]?.mscCode ?? problem.domain)?.value ?? String(problem.domain)
-  );
-  const progress = [...progressMap.entries()]
+  const { byDomain, done: totalSolved, total: totalProblems } = buildProblemProgress(progressRows, solvedSet);
+  const progress = Object.entries(byDomain)
     .map(([domain, value]) => ({ domain, ...value }))
     .sort((left, right) =>
       right.total - left.total
@@ -492,7 +498,6 @@ export default async function HomePage({
       )
     )
     .slice(0, 5);
-  const totalSolved = allProblemGroups.filter((problem) => solvedSet.has(problem.translationGroupId)).length;
   const friendActivity = [
     ...friendProblems.map((entry) => ({
       date: entry.createdAt,
@@ -866,7 +871,7 @@ export default async function HomePage({
             <section className="mw-card home-progress-card" data-tour-target="progress">
               <header>
                 <h2>{copy.progress}</h2>
-                <span>{copy.solved(totalSolved, allProblemGroups.length)}</span>
+                <span>{copy.solved(totalSolved, totalProblems)}</span>
               </header>
               {progress.map((entry) => (
                 <div key={entry.domain}>

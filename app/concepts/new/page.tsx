@@ -69,6 +69,7 @@ export default async function NewConceptPage({
           historyMarkdown: true,
           proofs: true,
           additionalConceptSlugs: true,
+          additionalConceptNotations: true,
           historyEnabled: true,
           historySpoiler: true,
           domainCode: true,
@@ -218,7 +219,7 @@ export default async function NewConceptPage({
         </div>
         <ConceptProofsEditor locale={interfaceLocale} draftKey={`concept:new:${draftSession}:proofs`}
           initial={await Promise.all(parseConceptProofs(sourceConcept?.proofs ?? []).map(async proof => ({ ...proof, markdown: await prepareMarkdownForTranslation(proof.markdown, initialLanguage) })))} />
-        <AdditionalConceptLinksEditor locale={interfaceLocale} initial={await resolveAdditionalConceptLinks(sourceConcept?.additionalConceptSlugs ?? [], initialLanguage)} />
+        <AdditionalConceptLinksEditor locale={interfaceLocale} initial={await resolveAdditionalConceptLinks(sourceConcept?.additionalConceptSlugs ?? [], initialLanguage, undefined, sourceConcept?.additionalConceptNotations)} />
         <ContentHistoryEditor locale={interfaceLocale} allowSpoiler={false}
           initial={sourceConcept ? { ...contentHistory(sourceConcept), historyMarkdown: await prepareHistoryForTranslation(sourceConcept.historyMarkdown, initialLanguage) } : undefined}
           draftKey={`concept:new:${draftSession}:history`} />

@@ -4,7 +4,7 @@ import { conceptDomainCodes } from "@/lib/concept-domains";
 
 import { contentWithProofs, mergeConceptProofs } from "@/lib/concept-proofs";
 import { contentWithHistory } from "@/lib/content-history";
-import { parseAdditionalConceptSlugs } from "@/lib/additional-concept-links";
+import { parseAdditionalConceptSlugs, parseAdditionalConceptNotations } from "@/lib/additional-concept-links";
 
 import {
   ConceptMergeKind,
@@ -534,11 +534,16 @@ export async function mergeDuplicateConceptsAction(proposalId: number, survivorC
     const survivorSlug = await renamedContentSlug(tx, "concept", survivor, title, admin.id);
     const proofs = mergeConceptProofs(survivor.proofs, duplicate.proofs);
     const additionalConceptSlugs = parseAdditionalConceptSlugs([...new Set([...(survivor.additionalConceptSlugs ?? []), ...(duplicate.additionalConceptSlugs ?? [])])]);
+    const additionalConceptNotations = {
+      ...parseAdditionalConceptNotations(duplicate.additionalConceptNotations, duplicate.additionalConceptSlugs),
+      ...parseAdditionalConceptNotations(survivor.additionalConceptNotations, survivor.additionalConceptSlugs)
+    };
     await tx.concept.update({
       where: { id: survivor.id },
       data: {
         slug: survivorSlug,
         additionalConceptSlugs,
+        additionalConceptNotations,
         proofs,
         title,
         bodyMarkdown,
@@ -592,7 +597,7 @@ export async function mergeDuplicateConceptsAction(proposalId: number, survivorC
         data: exerciseIds.map((problemId, position) => ({ conceptId: survivor.id, problemId, position }))
       });
     }
-    await syncInternalLinks(SourceType.CONCEPT, survivor.id, contentWithProofs(contentWithHistory(bodyMarkdown, survivor), { proofs }), tx, survivor.language, additionalConceptSlugs);
+    await syncInternalLinks(SourceType.CONCEPT, survivor.id, contentWithProofs(contentWithHistory(bodyMarkdown, survivor), { proofs }), tx, survivor.language, additionalConceptSlugs, additionalConceptNotations);
     await tx.pageRevision.create({
       data: {
         pageType: SourceType.CONCEPT,

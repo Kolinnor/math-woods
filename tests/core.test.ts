@@ -143,7 +143,7 @@ import {
   problemContentTypeWhere
 } from "../lib/problem-content-types.ts";
 import { selectProblemHintsForLanguage } from "../lib/problem-hints.ts";
-import { buildProgressMap } from "../lib/progress.ts";
+import { buildProblemProgress } from "../lib/progress.ts";
 import { pickRandomDifferent } from "../lib/random-content.ts";
 import { combineSearchFilters, searchFilterHref } from "../lib/search-filters.ts";
 import { canViewProblem, visibleProblemWhere } from "../lib/problem-visibility.ts";
@@ -1753,18 +1753,18 @@ for (const option of FLAT_PROBLEM_DOMAIN_OPTIONS) {
   assert.ok(fr.home.domainLabels[option.value as keyof typeof fr.home.domainLabels], `Missing FR label: ${option.value}`);
   assert.ok(en.home.domainLabels[option.value as keyof typeof en.home.domainLabels], `Missing EN label: ${option.value}`);
 }
-const regroupedDomainProgress = buildProgressMap(
-  [
-    { translationGroupId: "arithmetic", code: "number-theory" },
-    { translationGroupId: "counting", code: "discrete-mathematics-combinatorics" },
-    { translationGroupId: "physics", code: "mathematical-physics" }
-  ],
-  new Set(["arithmetic"]),
-  (problem) => parentProblemDomainForCode(problem.code)?.value ?? "other"
-);
-assert.deepEqual(regroupedDomainProgress.get("arithmetic"), { done: 1, total: 1 });
-assert.deepEqual(regroupedDomainProgress.get("graphs-discrete-math"), { done: 0, total: 1 });
-assert.deepEqual(regroupedDomainProgress.get("applied-mathematics"), { done: 0, total: 1 });
+const progressProblem = (translationGroupId: string, codes: string[], isExercise = false) => ({
+  translationGroupId, domain: MathDomain.OTHER, isExercise,
+  domains: codes.map(mscCode => ({ mscCode, spoiler: false }))
+});
+const regroupedDomainProgress = buildProblemProgress([
+  progressProblem("arithmetic", ["number-theory"]),
+  progressProblem("counting", ["discrete-mathematics-combinatorics"]),
+  progressProblem("physics", ["mathematical-physics"])
+], new Set(["arithmetic"]));
+assert.deepEqual(regroupedDomainProgress.byDomain.arithmetic, { done: 1, total: 1, problems: 1, exercises: 0 });
+assert.equal(regroupedDomainProgress.byDomain["graphs-discrete-math"].total, 1);
+assert.equal(regroupedDomainProgress.byDomain["applied-mathematics"].total, 1);
 assert.deepEqual(parseProblemDomains(["11-XX", "26-XX"], null, ["26-XX"]), [
   { domain: "ARITHMETIC", mscCode: "number-theory", spoiler: false },
   { domain: "ANALYSIS", mscCode: "real-analysis", spoiler: true }
@@ -4638,17 +4638,25 @@ assert.deepEqual(
   ["solved", "shared", "authored", "dismissed"]
 );
 
-const progressMap = buildProgressMap(
-  [
-    { translationGroupId: "algebra-1", domain: "algebra" },
-    { translationGroupId: "algebra-2", domain: "algebra" },
-    { translationGroupId: "topology-1", domain: "topology" }
-  ],
-  new Set(["algebra-2", "topology-1"]),
-  (problem) => problem.domain
-);
-assert.deepEqual(progressMap.get("algebra"), { done: 1, total: 2 });
-assert.deepEqual(progressMap.get("topology"), { done: 1, total: 1 });
+const hiddenProblem = { ...progressProblem("hidden", []), domains: [{ mscCode: "geometry", spoiler: true }] };
+const domainRows = [
+  progressProblem("first", ["algebra", "algebra-groups", "history-of-mathematics"]),
+  progressProblem("first", ["01-XX", "general-topology"]),
+  progressProblem("second", ["algebra"], true),
+  progressProblem("third", ["TOPOLOGY"]),
+  hiddenProblem
+];
+const domainSolves = new Set(["first", "third", "hidden"]);
+const progress = buildProblemProgress(domainRows, domainSolves);
+assert.equal(progress.total, 4);
+assert.equal(progress.done, 3);
+assert.deepEqual(progress.byDomain.algebra, { done: 1, total: 2, problems: 1, exercises: 1 });
+assert.deepEqual(progress.byDomain["general-topology"], { done: 2, total: 2, problems: 2, exercises: 0 });
+assert.deepEqual(progress.byDomain["history-of-mathematics"], { done: 1, total: 1, problems: 1, exercises: 0 });
+assert.equal(progress.byDomain.other, undefined);
+assert.equal(progress.byDomain.geometry, undefined);
+assert.equal(buildProblemProgress(domainRows, domainSolves, true).byDomain.geometry.done, 1);
+assert.equal(buildProblemProgress([progressProblem("legacy", []), progressProblem("explicit", ["other"])], domainSolves).byDomain.other.total, 2);
 
 assert.equal(dailyProblemDateKey(new Date("2026-08-01T21:30:00.000Z")), "2026-08-01");
 assert.equal(dailyProblemDateKey(new Date("2026-08-01T22:30:00.000Z")), "2026-08-02");

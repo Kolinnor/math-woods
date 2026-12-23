@@ -230,7 +230,7 @@ export default async function EditProblemPage({
               <button type="submit">{publishesImmediately ? t.contentEditor.saveChanges : t.contentEditor.submitForReview}</button>
               <ContentPreviewButton contentType="problem" locale={interfaceLocale} />
               <ProblemDetailsDisclosure label={t.contentEditor.addDetails}>
-                  <AdditionalConceptLinksEditor locale={interfaceLocale} initial={await resolveAdditionalConceptLinks(problem.additionalConceptSlugs, problem.language)} />
+                  <AdditionalConceptLinksEditor locale={interfaceLocale} initial={await resolveAdditionalConceptLinks(problem.additionalConceptSlugs, problem.language, undefined, problem.additionalConceptNotations)} />
         <ContentHistoryEditor locale={interfaceLocale} initial={contentHistory(problem)} allowSpoiler={true}
           draftKey={`problem:${problem.id}:history`} resetSignal={draftResetSignal} sourceUpdatedAt={problem.updatedAt.getTime()} />
         <ProblemCitationEditor allowPages={canLinkLibraryPages(user)} locale={interfaceLocale} initialOriginal={problem.isOriginal} initial={parseProblemCitations(problem.libraryReferences.filter((item) => revealCitations || !item.spoiler))} draftKey={`mw-citations:${user.id}:problem:${problem.id}`} />

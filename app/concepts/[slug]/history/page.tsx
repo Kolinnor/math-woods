@@ -2,6 +2,7 @@ import { ConceptProofsRevision } from "@/components/ConceptProofsRevision";
 import { ContentHistoryRevision } from "@/components/ContentHistoryRevision";
 import { redirectHistoricalContentSlug } from "@/lib/content-slug-redirect";
 import Link from "next/link";
+import { additionalLinkLabels } from "@/lib/additional-concept-links";
 import { notFound, redirect } from "next/navigation";
 import { ForestPageLayout } from "@/components/ForestPageLayout";
 import { AsyncMarkdownInline } from "@/components/AsyncMarkdownInline";
@@ -36,7 +37,7 @@ function conceptSnapshotValue(
 ) {
   switch (field) {
     case "additionalConceptSlugs":
-      return joinedOrNone(snapshot.additionalConceptSlugs ?? [], t.historyPage.none);
+      return joinedOrNone(additionalLinkLabels(snapshot), t.historyPage.none);
     case "title":
       return snapshot.title;
     case "language":

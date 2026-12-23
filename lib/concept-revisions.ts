@@ -1,6 +1,6 @@
 import { conceptDomainCodes, parseConceptDomains } from "./concept-domains.ts";
 import { parseConceptProofs, proofsMarkdown, type ConceptProof } from "./concept-proofs.ts";
-import { parseAdditionalConceptSlugs } from "./additional-concept-links.ts";
+import { additionalLinkLabels, parseAdditionalConceptNotations, parseAdditionalConceptSlugs } from "./additional-concept-links.ts";
 import { contentHistory, HISTORY_FIELDS, type ContentHistory } from "./content-history.ts";
 import { ConceptKind, ConceptStatus, type Prisma } from "@prisma/client";
 import { parseConceptCitations } from "./concept-citations.ts";
@@ -27,6 +27,7 @@ export type ConceptRevisionSnapshot = Partial<ContentHistory> & {
   bodyMarkdown: string;
   proofs?: ConceptProof[];
   additionalConceptSlugs?: string[];
+  additionalConceptNotations?: Record<string, string>;
   domainCode: string;
   domainCodes?: string[];
   kind: ConceptKind;
@@ -77,6 +78,7 @@ export function buildConceptRevisionSnapshot(source: ConceptSnapshotSource): Con
     bodyMarkdown: source.bodyMarkdown,
     proofs: parseConceptProofs(source.proofs ?? []),
     additionalConceptSlugs: source.additionalConceptSlugs ?? [],
+    additionalConceptNotations: parseAdditionalConceptNotations(source.additionalConceptNotations, source.additionalConceptSlugs ?? []),
     ...contentHistory(source),
     domainCode: source.domainCode,
     domainCodes: conceptDomainCodes(source),
@@ -119,7 +121,13 @@ export function parseConceptRevisionSnapshot(value: Prisma.JsonValue | null): Co
   }
   try { if (candidate.domainCodes !== undefined) candidate.domainCodes = parseConceptDomains(candidate.domainCodes); } catch { return null; }
   try { if (candidate.proofs !== undefined) candidate.proofs = parseConceptProofs(candidate.proofs); } catch { return null; }
-  try { if (candidate.additionalConceptSlugs !== undefined) candidate.additionalConceptSlugs = parseAdditionalConceptSlugs(candidate.additionalConceptSlugs); } catch { return null; }
+  try {
+    if (candidate.additionalConceptSlugs !== undefined) {
+      const slugs = parseAdditionalConceptSlugs(candidate.additionalConceptSlugs);
+      candidate.additionalConceptSlugs = slugs;
+      candidate.additionalConceptNotations = parseAdditionalConceptNotations(candidate.additionalConceptNotations, slugs);
+    }
+  } catch { return null; }
   try { if (candidate.citations !== undefined) candidate.citations = parseConceptCitations(candidate.citations); }
   catch { return null; }
   return candidate as unknown as ConceptRevisionSnapshot;
@@ -134,7 +142,7 @@ export function changedConceptSnapshotFields(
     if (field === "domainCode" && before.domainCodes !== undefined && after.domainCodes !== undefined) return false;
     if (field === "domainCodes") return before.domainCodes !== undefined && after.domainCodes !== undefined && !sameValue(before.domainCodes, after.domainCodes);
     if (field === "proofs") return before.proofs !== undefined && after.proofs !== undefined && !sameValue(before.proofs, after.proofs);
-    if (field === "additionalConceptSlugs") return !sameValue(before.additionalConceptSlugs ?? [], after.additionalConceptSlugs ?? []);
+    if (field === "additionalConceptSlugs") return !sameValue(additionalLinkLabels(before), additionalLinkLabels(after));
     if (field === "citations" && (before.citations === undefined || after.citations === undefined)) return false;
     if (field === "references" && before.citations !== undefined && after.citations !== undefined) return false;
     if (field === "practiceExercises") {
