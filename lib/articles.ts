@@ -1,20 +1,22 @@
-import type { ExplorationArticle, Prisma } from "@prisma/client";
+import { Role, type ExplorationArticle, type Prisma } from "@prisma/client";
 import { atArticlePage } from "./article-pages.ts";
-import { canDowngradeConceptStatus, canReviewConcept, canUseAdminTools, type PermissionUser } from "./permissions.ts";
+import { canDowngradeConceptStatus, canReviewConcept, canUseAdminTools, hasTrustedPrivileges, type PermissionUser } from "./permissions.ts";
 import { parseConceptCitations } from "./concept-citations.ts";
 import type { ProblemCitation } from "./problem-citations.ts";
 import { parseAdditionalConceptSlugs } from "./additional-concept-links.ts";
 import { parseHikeSteps, type HikeStep } from "./hike.ts";
 
-// During the admin preview, "published" means visible to the admin audience only.
 export function canAccessArticles(user: PermissionUser | null) {
-  return Boolean(user && canUseAdminTools(user));
+  return Boolean(user && hasTrustedPrivileges(user.role));
 }
 
+// Invitations and notifications follow the same access rule as the reader.
+export const articleAudience = {
+  role: { in: Object.values(Role).filter(hasTrustedPrivileges) }, deletedAt: null
+} satisfies Prisma.UserWhereInput;
+
 export function articleEditorFilter(authorId: number) {
-  return {
-    role: { in: ["ADMIN", "OWNER"] }, deletedAt: null, id: { not: authorId }
-  } satisfies Prisma.UserWhereInput;
+  return { ...articleAudience, id: { not: authorId } } satisfies Prisma.UserWhereInput;
 }
 
 export type ArticleText = {
@@ -43,8 +45,22 @@ export function articleAccess(userId: number) {
   return { OR: [{ authorId: userId }, { editors: { some: { id: userId } } }] };
 }
 
-export function canWriteArticle(userId: number, entry: { authorId: number; editors: { id: number }[] }) {
+type ArticleAuthors = { authorId: number; editors: { id: number }[] };
+
+export function canEditArticleDraft(userId: number, entry: ArticleAuthors) {
   return entry.authorId === userId || entry.editors.some(person => person.id === userId);
+}
+
+export function canWriteArticle(user: PermissionUser, entry: ArticleAuthors & { publishedAt: Date | null }) {
+  return canAccessArticles(user) && (entry.publishedAt !== null || canEditArticleDraft(user.id, entry));
+}
+
+export function canDeleteArticle(user: PermissionUser, entry: { authorId: number }) {
+  return canAccessArticles(user) && (entry.authorId === user.id || canUseAdminTools(user));
+}
+
+export function draftMetadata(draft: Prisma.JsonValue | undefined) {
+  return draft && typeof draft === "object" && !Array.isArray(draft) ? draft : {};
 }
 
 type ReviewTarget = { authorId: number; editors: { id: number }[]; contributors: { id: number }[] };

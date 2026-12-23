@@ -9,7 +9,7 @@ import { articleDate, articlePerson, publicArticle } from "@/lib/articles";
 import { requireArticleAccess } from "@/lib/article-access";
 import { CONTENT_LIMITS } from "@/lib/content-limits";
 import { prisma } from "@/lib/db";
-import { canUseModerationTools, isVerifiedContributor } from "@/lib/permissions";
+import { canUseAdminTools, isVerifiedContributor } from "@/lib/permissions";
 
 export async function ArticleDiscussion({ id, revision, fr, before, href, steps, general = false }: {
   id: number; revision: number; fr: boolean; before?: string; href: string;
@@ -39,7 +39,7 @@ export async function ArticleDiscussion({ id, revision, fr, before, href, steps,
         {comment.correction && <strong>{fr ? "Correction proposée" : "Suggested correction"}</strong>}
         {steps && stepName(comment.stepId)}
         {articleDate(comment.createdAt, fr)} · v{comment.revision}
-        {user && (user.id === comment.authorId || canUseModerationTools(user)) &&
+        {user && (user.id === comment.authorId || canUseAdminTools(user)) &&
           <form action={deleteArticleComment.bind(null, comment.id)}><button className="secondary">{fr ? "Supprimer" : "Delete"}</button></form>}
       </div>
       <MarkdownBlock html={comment.bodyHtml} />

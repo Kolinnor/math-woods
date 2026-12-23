@@ -1,6 +1,6 @@
 import type { ExplorationArticle, Prisma } from "@prisma/client";
 import { articleEventTypes, type ArticleEvent } from "./article-notification-copy.ts";
-import { articleUrl } from "./articles.ts";
+import { articleAudience, articleUrl } from "./articles.ts";
 import { ARTICLE_NOTIFICATION_TYPES } from "./notification-policy.ts";
 
 type Tx = Prisma.TransactionClient;
@@ -22,12 +22,12 @@ export async function clearArticleNotices(tx: Tx, id: number, event?: ArticleEve
 
 // Check both access and the individual preference in the recipient query.
 // A saved article is private and is never treated as a subscription.
-async function recipients(tx: Tx, event: ArticleEvent, ids: number[] | "admins", exclude: number[]) {
-  if (ids !== "admins" && !ids.length) return [];
+async function recipients(tx: Tx, event: ArticleEvent, ids: number[] | "audience", exclude: number[]) {
+  if (ids !== "audience" && !ids.length) return [];
   return tx.user.findMany({
     where: {
-      id: { ...(ids !== "admins" && { in: ids }), notIn: exclude },
-      role: { in: ["ADMIN", "OWNER"] }, deletedAt: null,
+      id: { ...(ids !== "audience" && { in: ids }), notIn: exclude },
+      ...articleAudience,
       notificationPreferences: { none: { type: articleEventTypes[event], enabled: false } }
     }, select: { id: true }
   });
@@ -46,7 +46,7 @@ function target(article: Article, event: ArticleEvent, commentId?: number) {
 // so a burst of edits never buries a separate correction or invitation.
 export async function notifyArticle(
   tx: Tx, article: Article, actorId: number, event: Exclude<ArticleEvent, "like">,
-  ids: number[] | "admins", options: { exclude?: number[]; commentId?: number; version?: number } = {}
+  ids: number[] | "audience", options: { exclude?: number[]; commentId?: number; version?: number } = {}
 ) {
   const people = await recipients(tx, event, ids, [actorId, ...(options.exclude ?? [])]);
   if (!people.length) return [];
@@ -77,7 +77,7 @@ export async function notifyArticleSave(tx: Tx, article: Article, actorId: numbe
   publish: boolean; firstPublication: boolean; originalAuthorId?: number; changedByEditor: boolean;
 }) {
   if (actorId !== article.authorId) {
-    if (save.changedByEditor) await notifyArticle(tx, article, actorId, "draft", [article.authorId]);
+    if (save.changedByEditor) await notifyArticle(tx, article, actorId, save.publish ? "edit" : "draft", [article.authorId]);
     return;
   }
   const removed = save.previousEditors.filter(id => !save.editors.includes(id));
@@ -88,7 +88,7 @@ export async function notifyArticleSave(tx: Tx, article: Article, actorId: numbe
 
   await clearArticleNotices(tx, article.id, "draft");
   if (save.firstPublication && !save.originalAuthorId) {
-    await notifyArticle(tx, article, actorId, "publication", "admins", { exclude: notified });
+    await notifyArticle(tx, article, actorId, "publication", "audience", { exclude: notified });
     return;
   }
   if (save.firstPublication && save.originalAuthorId) {

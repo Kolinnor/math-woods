@@ -153,7 +153,10 @@
 .essay-toolbar .concept-status-controls :is(select, textarea, button) { max-width: 100%; }
 .essay-moderation { margin-top: .7rem; font-size: .9rem; color: var(--muted); }
 .essay-moderation summary { cursor: pointer; }
-.essay-moderation button { margin-top: .5rem; width: 100%; white-space: normal; }
+.essay-moderation button, .essay-toolbar .essay-delete button { margin-top: .5rem; width: 100%; white-space: normal; }
+.essay-delete button.secondary { color: var(--danger, #ac3434); }
+.essay-form > label.essay-overwrite { grid-template-columns: auto 1fr; align-items: start; font-size: .9rem; }
+.essay-overwrite input { width: auto; margin-top: .25rem; }
 .essay-discussion { scroll-margin-top: 6rem; }
 .essay-history { overflow-wrap: anywhere; }
 .essay-review-history { display: grid; gap: .6rem; }

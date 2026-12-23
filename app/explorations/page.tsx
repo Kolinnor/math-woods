@@ -4,6 +4,7 @@ import { BookOpen, ChevronDown, Clock3, Footprints, PenLine, Search } from "luci
 import { ConceptStatusBadge } from "@/components/ConceptStatusBadge";
 import { AsyncMarkdownInline } from "@/components/AsyncMarkdownInline";
 import { MarkdownBlock } from "@/components/MarkdownBlock";
+import { ArticleDelete } from "@/components/articles/ArticleDelete";
 import { ArticleRowActions } from "@/components/articles/ArticleRowActions";
 import { ForestPageLayout } from "@/components/ForestPageLayout";
 import { UserName } from "@/components/UserName";
@@ -14,7 +15,7 @@ import { prisma } from "@/lib/db";
 import { domainCodeAliases, PROBLEM_DOMAINS, translatedDomainLabel, translatedDomainOptions } from "@/lib/domains";
 import { hikeState } from "@/lib/hike";
 import { getInterfaceLocale, getTranslations } from "@/lib/i18n/server";
-import { canUseModerationTools } from "@/lib/permissions";
+import { canUseAdminTools } from "@/lib/permissions";
 import { renderMarkdownForContentLanguage } from "@/lib/translated-markdown";
 import { getPreferredContentLanguage } from "@/lib/server-language";
 
@@ -26,12 +27,12 @@ export default async function ExplorationsPage({ searchParams }: { searchParams:
     searchParams, requireArticleAccess(), getInterfaceLocale(), getPreferredContentLanguage(), getTranslations()
   ]);
   const fr = locale === "fr";
-  const moderator = user && canUseModerationTools(user);
+  const canModerate = user && canUseAdminTools(user);
   const scopes = [
     { key: "all", label: fr ? "Toutes" : "All" },
     ...(user ? [{ key: "mine", label: fr ? "Mes explorations" : "My explorations" },
       { key: "saved", label: fr ? "À voir plus tard" : "Watch later" }] : []),
-    ...(moderator ? [{ key: "hidden", label: fr ? "Masquées" : "Hidden" }] : [])
+    ...(canModerate ? [{ key: "hidden", label: fr ? "Masquées" : "Hidden" }] : [])
   ];
   const scope = scopes.find(s => s.key === query.scope)?.key ?? "all";
   const mine = scope === "mine", hidden = scope === "hidden";
@@ -50,12 +51,12 @@ export default async function ExplorationsPage({ searchParams }: { searchParams:
   // Only collapse translations that actually match the filters. A saved article
   // or a shared draft should always open in the language selected by its owner.
   const visibility: Prisma.ExplorationArticleWhereInput = mine && user ? { ...articleAccess(user.id), hiddenAt: null }
-    : hidden && moderator ? { publishedAt: { not: null }, hiddenAt: { not: null } }
+    : hidden && canModerate ? { publishedAt: { not: null }, hiddenAt: { not: null } }
     : scope === "saved" && user ? { ...publicArticle, savedBy: { some: { id: user.id } } }
     : { ...publicArticle, translations: { none: preferred }, NOT: { original: { is: preferred } } };
   const rows = await prisma.explorationArticle.findMany({
     where: { AND: [visibility, filters] },
-    select: { ...articleLink, publishedAt: true, domainCodes: true, summary: true, prerequisites: true, reviewedById: true,
+    select: { ...articleLink, version: hidden, publishedAt: true, domainCodes: true, summary: true, prerequisites: true, reviewedById: true,
       thumbnail: true, draftTitle: mine, draftThumbnail: mine,
       authorId: true, likedBy: { where: { id: user.id }, select: { id: true } }, savedBy: { where: { id: user.id }, select: { id: true } },
       author: { select: articlePerson }, _count: { select: { likedBy: true, comments: true } } },
@@ -162,6 +163,7 @@ export default async function ExplorationsPage({ searchParams }: { searchParams:
               : fr ? `Reprendre la randonnée (${hike.done}/${hike.total})` : `Resume the hike (${hike.done}/${hike.total})`}</Link>}
             {mine && row.publishedAt && <Link href={articleUrl(row) as never}>{fr ? "Version publiée" : "Published version"}</Link>}
             {hidden && <form action={moderateArticle.bind(null, row.id, false)}><button className="secondary">{fr ? "Rétablir" : "Restore"}</button></form>}
+            {hidden && <ArticleDelete entry={row} fr={fr} />}
             {row.publishedAt && !hidden && <ArticleRowActions id={row.id} fr={fr} own={row.authorId === user.id} liked={row.likedBy.length > 0} likes={row._count.likedBy}
               later={row.savedBy.length > 0} comments={row._count.comments} />}
           </div>

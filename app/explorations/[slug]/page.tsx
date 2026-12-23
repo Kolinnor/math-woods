@@ -10,16 +10,17 @@ import { ForestPageLayout } from "@/components/ForestPageLayout";
 import { UserName } from "@/components/UserName";
 import { ArticleBody } from "@/components/articles/ArticleBody";
 import { ArticleCorrection, ArticleShare } from "@/components/articles/ArticleMenu";
+import { ArticleDelete } from "@/components/articles/ArticleDelete";
 import { ArticleDiscussion } from "@/components/articles/ArticleDiscussion";
 import { moderateArticle, reactToArticle, setArticleReview } from "@/lib/actions/article-actions";
 import { articleDate, articleLink, articlePerson, articleSnapshot, articleUrl,
-  canReopenArticle, canReviewArticle, canWriteArticle, latestArticleReview, publicArticle } from "@/lib/articles";
+  canDeleteArticle, canReopenArticle, canReviewArticle, canWriteArticle, latestArticleReview, publicArticle } from "@/lib/articles";
 import { articlePageNumber, atArticlePage } from "@/lib/article-pages";
 import { requireArticleAccess } from "@/lib/article-access";
 import { prisma } from "@/lib/db";
 import { translatedDomainLabel } from "@/lib/domains";
 import { getInterfaceLocale, getTranslations } from "@/lib/i18n/server";
-import { canUseModerationTools, isVerifiedContributor } from "@/lib/permissions";
+import { canUseAdminTools, isVerifiedContributor } from "@/lib/permissions";
 import { getPreferredContentLanguage } from "@/lib/server-language";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ viewLanguage?: string; before?: string; page?: string }> };
@@ -40,7 +41,7 @@ export default async function ArticlePage({ params, searchParams }: Props) {
   const viewer = { where: { id: user?.id ?? -1 }, select: { id: true } };
   const entry = await prisma.explorationArticle.findFirst({
     where: { slug, ...publicArticle },
-    select: { ...articleLink, revision: true, publishedAt: true, originalId: true, authorId: true, author: { select: articlePerson },
+    select: { ...articleLink, version: true, revision: true, publishedAt: true, originalId: true, authorId: true, author: { select: articlePerson },
       reviewedById: true, editors: viewer, contributors: { select: articlePerson }, likedBy: viewer, savedBy: viewer,
       _count: { select: { likedBy: true, comments: true } },
       revisions: { orderBy: { version: "desc" }, take: 1, select: { snapshot: true, reviewEvents: latestArticleReview } } }
@@ -59,8 +60,9 @@ export default async function ArticlePage({ params, searchParams }: Props) {
   const href = articleUrl(entry, page);
   const original = entry.originalId && translations.find(other => other.id === entry.originalId);
   const canWrite = user && isVerifiedContributor(user);
-  const edit = canWrite && canWriteArticle(user.id, entry);
-  const moderator = user && canUseModerationTools(user);
+  const edit = canWriteArticle(user, entry);
+  const editPath = pathname + "/edit" + (entry.editors.length ? "?published=1" : "");
+  const canModerate = user && canUseAdminTools(user);
   const reviewed = entry.reviewedById !== null;
   const lastEventId = entry.revisions[0].reviewEvents[0]?.id ?? null;
   const liked = entry.likedBy.length > 0;
@@ -101,7 +103,7 @@ export default async function ArticlePage({ params, searchParams }: Props) {
       <div className="essay-toolbar">
         <form>
           <nav className="problem-rail-actions" aria-label="Exploration">
-            {edit && <Link href={atArticlePage(pathname + "/edit", page) as never}>
+            {edit && <Link href={atArticlePage(editPath, page) as never}>
               <span className="problem-rail-action-label"><Pencil size={16} aria-hidden="true" />{t.conceptDetail.edit}</span>
             </Link>}
             <a href="#discussion">
@@ -112,7 +114,7 @@ export default async function ArticlePage({ params, searchParams }: Props) {
               <span className="problem-rail-action-label"><History size={16} aria-hidden="true" />{t.conceptDetail.history}</span>
             </Link>
             <ArticleShare href={href} fr={fr} />
-            {canWrite && !edit && <ArticleCorrection fr={fr} />}
+            {canWrite && entry.authorId !== user.id && <ArticleCorrection fr={fr} />}
             {canWrite && entry.authorId !== user.id && <button formAction={reactToArticle.bind(null, entry.id, "like", !liked)} aria-pressed={liked}>
               <span className="problem-rail-action-label"><Heart size={16} aria-hidden="true" fill={liked ? "currentColor" : "none"} />{fr ? "J’aime" : "Like"}</span>
               <span className="problem-rail-action-count">{entry._count.likedBy}</span>
@@ -134,9 +136,10 @@ export default async function ArticlePage({ params, searchParams }: Props) {
             </ActionFeedbackForm>
           </details>
         )}
-        {moderator && <details className="essay-moderation"><summary>{fr ? "Modération" : "Moderation"}</summary>
+        {canModerate && <details className="essay-moderation"><summary>{fr ? "Modération" : "Moderation"}</summary>
           <form action={moderateArticle.bind(null, entry.id, true)}><button className="secondary">{fr ? "Masquer l’exploration" : "Hide exploration"}</button></form>
         </details>}
+        {canDeleteArticle(user, entry) && <ArticleDelete entry={entry} fr={fr} />}
       </div>
     } />
     {!hike && discussion}

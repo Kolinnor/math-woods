@@ -57,10 +57,10 @@ async function submit(page, action) {
 
 try {
   const { page: author, user } = await account("author", "OWNER");
-  const collaborator = await account("writer", "ADMIN");
+  const collaborator = await account("writer", "MODERATOR");
   const invitee = await account("reader", "ADMIN");
-  const { page: mod } = await account("review", "ADMIN");
-  const { page: guest, user: mobileUser } = await account("mobile", "ADMIN", 375);
+  const { page: mod, user: admin } = await account("review", "ADMIN");
+  const { page: guest, user: mobileUser } = await account("mobile", "MODERATOR", 375);
   const member = await account("member");
   const moderator = await account("moderator", "MODERATOR");
   const visitor = await account(null);
@@ -112,13 +112,13 @@ try {
   await author.locator("textarea[name=prerequisites]").fill("Connaître les [entrelacs](/concepts/" + prefix + ") dans $S^3$.");
   await author.getByText("Collaborateurs", { exact: true }).click();
   const search = author.locator("input[name=editorSearch]");
-  await search.fill(moderator.user.profileSlug);
+  await search.fill(member.user.profileSlug);
   await expect(author.locator(".essay-suggestions [role=option]")).toHaveCount(0);
   await search.press("Escape");
   // Changing the form outside the picker must not grant editing access.
-  await author.locator("input[name=editors]").evaluate((input, slug) => { input.value = slug; }, moderator.user.profileSlug);
+  await author.locator("input[name=editors]").evaluate((input, slug) => { input.value = slug; }, member.user.profileSlug);
   await author.locator("button[value=draft]").click();
-  await expect(author.locator(".essay-actions [role=alert]")).toContainText("administrateurs");
+  await expect(author.locator(".essay-actions [role=alert]")).toContainText("utilisateurs de confiance");
   for (const person of [collaborator, invitee]) {
     await search.fill("@" + person.user.profileSlug);
     await author.locator(".essay-suggestions [role=option]").filter({ hasText: person.user.profileSlug }).click();
@@ -193,7 +193,19 @@ try {
   await expect(actions.getByText("Lien copié")).toBeVisible();
   assert.equal(await author.evaluate(() => navigator.clipboard.readText()), baseURL + path + "?viewLanguage=fr");
   const api = "/api/explorations/preview?type=problem&slug=" + prefix;
-  for (const { page } of [visitor, member, moderator]) {
+  const trusted = moderator.page;
+  await trusted.goto("/library");
+  await expect(trusted.locator(".library-root")).toBeVisible();
+  for (const href of ["/library", "/explorations"]) {
+    await expect(trusted.locator('header a[href="' + href + '"]').first()).toBeAttached();
+  }
+  await trusted.goto(path);
+  await expect(trusted.locator(".essay-reader h1")).toHaveText(title);
+  await expect(trusted.locator(".essay-moderation")).toHaveCount(0);
+  await expect(trusted.locator(".essay-toolbar a[href$='/edit']")).toHaveAttribute("href", path + "/edit");
+  await expect(trusted.locator(".essay-delete")).toHaveCount(0);
+  assert.equal((await trusted.request.get(api + "&language=fr")).status(), 200);
+  for (const { page } of [visitor, member]) {
     assert.equal((await page.request.get(api + "&language=fr")).status(), 404);
     for (const route of ["/explorations", "/explorations/new", path, path + "/history", path + "/preview", path + "/edit",
       "/profile/" + user.profileSlug, "/search?q=Initiation", "/concepts/" + prefix]) {
@@ -206,7 +218,7 @@ try {
   const sitemap = await visitor.page.request.get("/sitemap.xml");
   assert.equal(sitemap.status(), 200);
   assert.ok(!(await sitemap.text()).includes("/explorations"));
-  console.log("Admin-only navigation, pages, search, profiles, backlinks and sitemap OK");
+  console.log("Trusted navigation, library, pages, search, profiles, backlinks and sitemap OK");
   const translated = await author.request.get(api + "&language=en");
   assert.match(translated.headers()["cache-control"], /no-store/);
   assert.equal((await translated.json()).titleHtml, "A projection");
@@ -283,7 +295,8 @@ try {
   await expect(guest.locator(".essay-toolbar")).toBeHidden();
   await menu.click();
   await expect(guest.locator(".essay-toolbar")).toBeVisible();
-  await expect(guest.locator(".essay-toolbar a[href$='/edit']")).toHaveCount(0);
+  await expect(guest.locator(".essay-toolbar a[href$='/edit']")).toBeVisible();
+  await expect(guest.locator(".essay-delete")).toHaveCount(0);
   await fits(guest);
   await guest.screenshot({ path: "runtime/xa-actions.png", fullPage: true });
   await expect(prerequisites).toBeVisible();
@@ -432,6 +445,9 @@ try {
     const res = await guest.goto(route);
     assert.ok(!(await res.text()).includes(title + " II"), "hidden article on " + route);
   }
+  await trusted.goto("/explorations?scope=hidden");
+  await expect(trusted.locator(".essay-list")).not.toContainText(title + " II");
+  await expect(trusted.getByRole("button", { name: "Rétablir" })).toHaveCount(0);
   await mod.goto("/explorations?scope=hidden");
   await mod.getByRole("button", { name: "Rétablir" }).click();
   await expect(mod.locator(".essay-list")).not.toContainText(title + " II");
@@ -452,6 +468,91 @@ try {
   await expect(guest.getByRole("button", { name: "Copy link" })).toBeVisible();
   await fits(guest);
   console.log("Discard, moderation, restore and English navigation OK");
+
+  // A non-invited trusted reader edits the published text independently of the private draft.
+  const frPath = path + "?viewLanguage=fr";
+  const translatedArticle = await db.explorationArticle.findFirstOrThrow({ where: { originalId: draft.id } });
+  await editor(author, path + "/edit");
+  const confidential = "Privé " + prefix;
+  await author.locator("[name=title]").fill(confidential);
+  await author.locator(".essay-image-field").getByRole("button", { name: "Retirer" }).click();
+  await submit(author, "draft");
+  await expect(author.locator(".essay-actions [role=status]")).toContainText("enregistré");
+  await mod.goto(frPath);
+  await expect(mod.locator(".essay-delete button")).toBeVisible();
+  await trusted.goto(frPath);
+  await trusted.getByRole("link", { name: "Modifier", exact: true }).click();
+  assert.ok(!(await (await trusted.request.get(path + "/edit")).text()).includes(confidential));
+  await expect(trusted.locator("input[name=title]")).toHaveValue(title + " II");
+  await expect(trusted.locator(".essay-image-field img")).toHaveAttribute("src", pending.draftThumbnail);
+  await expect(trusted.locator(".essay-collaborators, .essay-discard, .essay-actions [value=draft], .essay-actions [value=preview]")).toHaveCount(0);
+  assert.ok(!(await (await trusted.request.get(path + "/preview")).text()).includes(confidential));
+  await trusted.locator("textarea[name=summary]").fill("Résumé revu par un autre utilisateur.");
+  await submit(trusted, "publish");
+  await expect(trusted.locator(".essay-reader h1")).toHaveText(title + " II");
+  await expect(trusted.locator(".essay-delete")).toHaveCount(0);
+  const updated = await db.explorationArticle.findUniqueOrThrow({ where: { id: draft.id }, include: { contributors: true, editors: true } });
+  assert.equal(updated.authorId, user.id);
+  assert.equal(updated.summary, "Résumé revu par un autre utilisateur.");
+  assert.equal(updated.revision, 3);
+  assert.equal(updated.thumbnail, pending.draftThumbnail);
+  assert.equal(updated.draft.title, confidential);
+  assert.equal(updated.draftThumbnail, null);
+  assert.ok(updated.contributors.some(p => p.id === moderator.user.id));
+  assert.ok(updated.editors.some(p => p.id === collaborator.user.id));
+  assert.ok(!updated.editors.some(p => p.id === moderator.user.id));
+  assert.equal(await db.notification.count({ where: { userId: user.id, actorId: moderator.user.id,
+    aggregationKey: "article:" + draft.id + ":edit" } }), 1);
+  await author.locator("button[value=publish]").click();
+  await expect(author.locator(".essay-actions [role=alert]")).toContainText("changé ailleurs");
+  await editor(author, path + "/edit");
+  await expect(author.locator("input[name=title]")).toHaveValue(confidential);
+  await expect(author.getByText("Consulter la dernière version")).toBeVisible();
+  await author.locator("button[value=publish]").click();
+  await expect(author.locator(".essay-actions [role=alert]")).toContainText("Vérifiez la version publiée");
+  await author.locator("[name=overwrite]").check();
+  await author.locator("input[name=title]").fill(title + " III");
+  await submit(author, "publish");
+  await expect(author.locator(".essay-reader h1")).toHaveText(title + " III");
+  console.log("Independent publication, private draft, credit, notification and overwrite protection OK");
+
+  // The stale admin form cannot delete a newer revision.
+  mod.once("dialog", dialog => dialog.accept());
+  await mod.locator(".essay-delete button").click();
+  await expect(mod.locator(".essay-delete [role=alert]")).toContainText("Actualisez");
+  await mod.goto(frPath);
+  // A button rendered before a role change never grants permission by itself.
+  await db.user.update({ where: { id: admin.id }, data: { role: "MODERATOR" } });
+  mod.once("dialog", dialog => dialog.accept());
+  await mod.locator(".essay-delete button").click();
+  await expect(mod.locator(".essay-delete [role=alert]")).toContainText("Actualisez");
+  assert.equal(await db.explorationArticle.count({ where: { id: draft.id } }), 1);
+  await db.user.update({ where: { id: admin.id }, data: { role: "ADMIN" } });
+  await mod.goto(frPath);
+  mod.once("dialog", dialog => dialog.dismiss());
+  await mod.locator(".essay-delete button").click();
+  await expect(mod.locator(".essay-reader h1")).toHaveText(title + " III");
+  mod.once("dialog", dialog => dialog.accept());
+  await mod.locator(".essay-delete button").click();
+  await expect(mod.locator(".essay-list")).toBeVisible();
+  assert.equal(await db.explorationArticle.count({ where: { id: draft.id } }), 0);
+  assert.equal(await db.explorationArticleRevision.count({ where: { articleId: draft.id } }), 0);
+  assert.equal(await db.explorationComment.count({ where: { articleId: draft.id } }), 0);
+  assert.equal(await db.notification.count({ where: { aggregationKey: { startsWith: "article:" + draft.id + ":" } } }), 0);
+  const remaining = await db.explorationArticle.findUniqueOrThrow({ where: { id: translatedArticle.id } });
+  assert.equal(remaining.originalId, null);
+  assert.equal(remaining.authorId, collaborator.user.id);
+  const translationAuthor = collaborator.page;
+  await translationAuthor.setViewportSize({ width: 375, height: 850 });
+  await translationAuthor.context().addCookies([{ name: "math-woods-language", value: "en", url: baseURL }]);
+  await translationAuthor.goto("/explorations/" + remaining.slug + "?viewLanguage=en");
+  await translationAuthor.getByRole("button", { name: "Actions and prerequisites" }).click();
+  await fits(translationAuthor);
+  translationAuthor.once("dialog", dialog => dialog.accept());
+  await translationAuthor.getByRole("button", { name: "Delete exploration" }).click();
+  await expect(translationAuthor.locator(".essay-list")).toBeVisible();
+  assert.equal(await db.explorationArticle.count({ where: { id: translatedArticle.id } }), 0);
+  console.log("Admin and author deletion, cancellation, stale version, cleanup and translation survival OK");
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

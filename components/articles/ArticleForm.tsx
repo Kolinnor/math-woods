@@ -13,6 +13,8 @@ type Props = {
   originalId: number | null;
   version: number;
   owner: boolean;
+  direct: boolean;
+  outdated: boolean;
   collaborators: Collaborator[];
   published: boolean;
   saved: boolean;
@@ -20,7 +22,7 @@ type Props = {
   children: ReactNode;
 };
 
-export function ArticleForm({ id, initialThumbnail, creationKey, originalId, version, fr, children, saved, published, owner, collaborators }: Props) {
+export function ArticleForm({ id, initialThumbnail, creationKey, originalId, version, fr, children, saved, published, owner, direct, outdated, collaborators }: Props) {
   const [pending, start] = useTransition();
   const [error, setError] = useState("");
   const [dirty, setDirty] = useState(false);
@@ -59,6 +61,7 @@ export function ArticleForm({ id, initialThumbnail, creationKey, originalId, ver
       }
       const submitter = (event.nativeEvent as SubmitEvent).submitter;
       data.set("intent", submitter?.getAttribute("value") || "draft");
+      if (direct) data.set("direct", "1");
       setError("");
       start(async () => {
         try {
@@ -93,12 +96,19 @@ export function ArticleForm({ id, initialThumbnail, creationKey, originalId, ver
         </div>
       </section>
       {owner && <ArticleCollaborators candidates={collaborators} fr={fr} onChange={() => { setDirty(true); setError(""); }} />}
+      {owner && outdated && <label className="essay-overwrite">
+        <input type="checkbox" name="overwrite" />
+        {fr ? "J’ai vérifié la dernière version et je souhaite la remplacer par ce brouillon."
+          : "I have checked the latest version and want to replace it with this draft."}
+      </label>}
       <footer className="essay-actions">
         {error && <span role="alert">{error}</span>}
         <span role="status">{pending ? "…" : !dirty && saved && !error ? (fr ? "Brouillon enregistré" : "Draft saved") : null}</span>
-        <button type="submit" className="secondary" value="draft" disabled={pending}>{fr ? "Enregistrer le brouillon" : "Save draft"}</button>
-        <button type="submit" className="secondary" value="preview" disabled={pending}>{fr ? "Aperçu" : "Preview"}</button>
-        {owner && <button type="submit" value="publish" disabled={pending}>{published
+        {!direct && <>
+          <button type="submit" className="secondary" value="draft" disabled={pending}>{fr ? "Enregistrer le brouillon" : "Save draft"}</button>
+          <button type="submit" className="secondary" value="preview" disabled={pending}>{fr ? "Aperçu" : "Preview"}</button>
+        </>}
+        {(owner || direct) && <button type="submit" value="publish" disabled={pending}>{published
           ? (fr ? "Publier les modifications" : "Publish changes") : (fr ? "Publier" : "Publish")}</button>}
       </footer>
     </form>

@@ -13,13 +13,13 @@ function copy(event, locale, extra = {}) {
   }, locale);
 }
 
-test("Exploration notices are independent of legacy playlists and only visible to the admin audience", () => {
+test("Exploration notices are independent of legacy playlists and limited to trusted readers", () => {
   const values = [...new Set(Object.values(articleEventTypes))];
   assert.deepEqual(values.sort(), [...ARTICLE_NOTIFICATION_TYPES].sort());
   assert.equal(values.includes(NotificationType.EXPLORATION_PUBLISHED), false);
   assert.deepEqual(restrictedArticleNotificationTypes(null), ARTICLE_NOTIFICATION_TYPES);
   for (const role of ["OWNER", "ADMIN", "MODERATOR", "USER"]) {
-    const allowed = role === "ADMIN" || role === "OWNER";
+    const allowed = role !== "USER";
     assert.deepEqual(restrictedArticleNotificationTypes({ id: 1, role }), allowed ? [] : ARTICLE_NOTIFICATION_TYPES);
     if (allowed) assert.equal(notificationPreferenceDefault(NotificationType.ARTICLE_PUBLISHED, role), true);
   }
@@ -39,6 +39,7 @@ test("Public notices preserve titles and fall back gracefully when an actor disa
     }
   }
   assert.equal(copy("invitation", "fr").body, "Camille vous invite à collaborer à une exploration.");
+  assert.equal(copy("edit", "fr").body, "Camille a modifié votre exploration « " + title + " ».");
   assert.equal(copy("review", "fr").body, "Camille a relu votre exploration « " + title + " ».");
   assert.equal(copy("correction", "fr").body, "Camille a proposé une correction pour « " + title + " ».");
   assert.equal(copy("like", "fr", { reactionActorIds: [4, 6] }).body, "2 personnes ont aimé « " + title + " ».");

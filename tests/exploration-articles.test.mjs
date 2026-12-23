@@ -6,7 +6,7 @@ import { articleStructure, conceptIntroduction, linkedProblems } from "../lib/ar
 import { articleLinkTarget } from "../lib/article-links.ts";
 import { CONTENT_LIMITS } from "../lib/content-limits.ts";
 import { articlePageNumber, articlePages, atArticlePage, submittedArticlePages } from "../lib/article-pages.ts";
-import { articleSnapshot, articleUrl, canAccessArticles, canReopenArticle, canReviewArticle, canWriteArticle, emptyArticle } from "../lib/articles.ts";
+import { articleEditorFilter, articleSnapshot, articleUrl, canAccessArticles, canDeleteArticle, canEditArticleDraft, canReopenArticle, canReviewArticle, canWriteArticle, emptyArticle } from "../lib/articles.ts";
 
 test("Legacy article snapshots have one page and page breaks are independent of Markdown syntax", () => {
   const { additionalPages, ...legacy } = emptyArticle;
@@ -59,10 +59,15 @@ test("Exploration thumbnails fit the list without cropping or exposing the uploa
   assert.equal(articleSnapshot({ ...legacy, thumbnail: url }).thumbnail, url);
 });
 
-test("Only administrators and the owner have access to Explorations during the preview", () => {
+test("Explorations and invitations are limited to trusted users, admins and the owner", () => {
   assert.equal(canAccessArticles(null), false);
+  const filter = articleEditorFilter(5);
+  assert.deepEqual(filter.id, { not: 5 });
+  assert.equal(filter.deletedAt, null);
   for (const role of ["USER", "MODERATOR", "ADMIN", "OWNER"]) {
-    assert.equal(canAccessArticles({ id: 5, role, emailVerifiedAt: new Date() }), ["ADMIN", "OWNER"].includes(role));
+    const allowed = role !== "USER";
+    assert.equal(canAccessArticles({ id: 5, role, emailVerifiedAt: new Date() }), allowed);
+    assert.equal(filter.role.in.includes(role), allowed);
   }
 });
 
@@ -74,10 +79,12 @@ test("Only an independent reviewer with access can validate an exploration", () 
   assert.equal(canReviewArticle({ ...admin, role: "OWNER" }, entry), true);
   assert.equal(canReopenArticle({ ...admin, id: 1 }, entry), true);
   assert.equal(canReopenArticle(admin, entry), true);
-  for (const role of ["USER", "MODERATOR"]) {
-    assert.equal(canReviewArticle({ ...admin, role }, entry), false);
-    assert.equal(canReopenArticle({ ...admin, role }, entry), false);
-  }
+  const trusted = { ...admin, role: "MODERATOR" };
+  assert.equal(canReviewArticle(trusted, entry), true);
+  assert.equal(canReopenArticle(trusted, entry), true);
+  for (const id of [1, 2, 3]) assert.equal(canReviewArticle({ ...trusted, id }, entry), false);
+  assert.equal(canReviewArticle({ ...admin, role: "USER" }, entry), false);
+  assert.equal(canReopenArticle({ ...admin, role: "USER" }, entry), false);
 });
 
 test("A paragraph containing exactly one internal problem link becomes a card", () => {
@@ -141,10 +148,23 @@ test("Backlinks ignore code and foreign sites and coalesce repeated slugs", () =
 });
 
 test("Access is explicit and a draft's private metadata is never part of a public text", () => {
-  const entry = { authorId: 5, editors: [{ id: 8 }] };
-  assert.ok(canWriteArticle(5, entry));
-  assert.ok(canWriteArticle(8, entry));
-  assert.equal(canWriteArticle(1, entry), false);
+  const entry = { authorId: 5, editors: [{ id: 8 }], publishedAt: null };
+  const published = { ...entry, publishedAt: new Date() };
+  for (const role of ["MODERATOR", "ADMIN", "OWNER"]) {
+    const reader = { id: 1, role };
+    assert.ok(canWriteArticle({ ...reader, id: 5 }, entry));
+    assert.ok(canWriteArticle({ ...reader, id: 8 }, entry));
+    assert.ok(canWriteArticle(reader, published));
+    assert.equal(canWriteArticle(reader, entry), false);
+    assert.equal(canEditArticleDraft(reader.id, published), false);
+    assert.equal(canDeleteArticle(reader, published), role !== "MODERATOR");
+    assert.equal(canDeleteArticle({ ...reader, id: 8 }, published), role !== "MODERATOR");
+    assert.ok(canDeleteArticle({ ...reader, id: 5 }, published));
+  }
+  for (const id of [1, 5, 8]) {
+    assert.equal(canWriteArticle({ id, role: "USER" }, published), false);
+    assert.equal(canDeleteArticle({ id, role: "USER" }, published), false);
+  }
   assert.deepEqual(articleSnapshot({ ...emptyArticle, writers: [8] }), emptyArticle);
   assert.throws(() => articleSnapshot(null));
 });

@@ -38,21 +38,25 @@ Dans **Forme de l’exploration**, l’auteur choisit entre **Article** (une ou 
 
 ## Droits et versions
 
-Pendant la phase d’essai, seules les personnes ayant le rôle `ADMIN` ou `OWNER` peuvent accéder aux Explorations. Publier rend le texte visible à ce groupe uniquement. Les modérateurs n’y ont pas accès. La navigation, la recherche, les profils et les liens inverses suivent cette même règle. Le plan du site exclut toutes les explorations.
+Comme la bibliothèque, les explorations sont ouvertes aux utilisateurs de confiance (`MODERATOR`), aux administrateurs (`ADMIN`) et au propriétaire (`OWNER`). Ces personnes peuvent lire, écrire et publier des articles et des randonnées. Publier rend le texte visible à ce groupe uniquement. La navigation, la recherche, les profils et les liens inverses suivent cette même règle. Le plan du site exclut toutes les explorations.
 
-L’auteur choisit les collaborateurs parmi les administrateurs et garde la main sur la publication. Les collaborateurs peuvent enregistrer des modifications. Une contribution est créditée après un enregistrement par son auteur puis une publication. Le retrait d’un accès conserve les crédits déjà acquis.
+L’auteur choisit les collaborateurs et garde la main sur la première publication. Les collaborateurs peuvent modifier le brouillon depuis **Mes explorations**. La publication crédite les personnes qui ont contribué au texte. Le retrait d’une invitation conserve les crédits déjà acquis.
 
-Seuls l’auteur et les collaborateurs actuels ont accès au brouillon, y compris pendant une réécriture. La modération ne donne pas accès aux brouillons. Une écriture concurrente est refusée si la version a changé. Supprimer un brouillon conserve toutes les publications. Le premier enregistrement privé reçoit une adresse aléatoire pour ne jamais révéler un ancien titre.
+Après publication, tout utilisateur de confiance peut choisir **Modifier** dans le menu de lecture, puis **Publier les modifications**. Pour une autre personne que l’auteur, ce parcours part de la dernière version publiée. La nouvelle version conserve l’auteur et ses invitations. La personne qui intervient est créditée et ne peut plus valider la relecture. Une personne invitée peut aussi revenir au brouillon partagé depuis l’éditeur.
+
+Seuls l’auteur et les collaborateurs actuels ont accès au brouillon, y compris pendant une réécriture. La modération ne donne pas accès aux brouillons. Si une autre personne modifie la publication entre-temps, le brouillon reste intact. L’auteur doit vérifier la dernière version avant de confirmer son remplacement. Une écriture concurrente est refusée si la version a changé. Supprimer un brouillon conserve toutes les publications. Le premier enregistrement privé reçoit une adresse aléatoire pour ne jamais révéler un ancien titre.
+
+**Supprimer l’exploration** est réservé à l’auteur, aux administrateurs et au propriétaire du site. La confirmation supprime définitivement cette version linguistique avec son brouillon, son historique, les commentaires, les favoris, la progression et les notifications associées. Les traductions et leurs brouillons deviennent indépendants. Pour retirer temporairement une exploration, les administrateurs peuvent toujours la masquer.
 
 Chaque publication crée une version consultable. Comme sur les concepts, les modifications ordinaires conservent le statut de relecture. Une nouvelle exploration et chacune de ses traductions commencent au statut « Non relu ».
 
-Le badge sous le titre ouvre le même panneau que sur les concepts. Pendant la phase privée, seuls les administrateurs et le propriétaire du site peuvent valider une relecture. L’auteur, les collaborateurs actuels et les contributeurs crédités en sont exclus. Le badge « Relu » est fixe. Le menu « Changer le statut » permet de revenir à « Non relu » avec une raison obligatoire de 240 caractères au maximum et une confirmation.
+Le badge sous le titre ouvre le même panneau que sur les concepts. Les utilisateurs de confiance, les administrateurs et le propriétaire du site peuvent valider une relecture. L’auteur, les collaborateurs actuels et les contributeurs crédités en sont exclus. Le badge « Relu » est fixe. Le menu « Changer le statut » permet de revenir à « Non relu » avec une raison obligatoire de 240 caractères au maximum et une confirmation.
 
-L’historique indique la personne, la version concernée et le motif éventuel. Une décision prise depuis un onglet périmé ne peut pas remplacer une décision plus récente. Les changements de statut ne créent pas de version du texte. Les commentaires indiquent la version discutée. Les administrateurs peuvent masquer ou rétablir une publication et son historique. Les favoris sont privés.
+L’historique indique la personne, la version concernée et le motif éventuel. Une décision prise depuis un onglet périmé ne peut pas remplacer une décision plus récente. Les changements de statut ne créent pas de version du texte. Les commentaires indiquent la version discutée. Seuls les administrateurs et le propriétaire du site peuvent consulter les publications masquées, masquer ou rétablir une publication et supprimer les commentaires d’autrui. Les favoris sont privés.
 
 ## Notifications
 
-La première publication d’une exploration prévient par défaut les autres administrateurs et le propriétaire du site. Chacun peut désactiver **Nouvelles explorations** dans **Paramètres → Notifications**. Une nouvelle version prévient uniquement les collaborateurs actuels qui ont participé à sa rédaction. La première publication d’une traduction prévient aussi l’auteur de l’original, sans annonce générale.
+La première publication d’une exploration prévient par défaut les autres personnes ayant accès aux explorations. Chacun peut désactiver **Nouvelles explorations** dans **Paramètres → Notifications**. Quand l’auteur publie une nouvelle version, les collaborateurs actuels qui ont participé à sa rédaction sont prévenus. Si une autre personne modifie directement la version publiée, l’auteur reçoit une notification de collaboration. La première publication d’une traduction prévient aussi l’auteur de l’original, sans annonce générale.
 
 Quatre autres réglages permettent de choisir les alertes reçues.
 

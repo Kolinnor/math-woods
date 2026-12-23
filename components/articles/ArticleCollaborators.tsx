@@ -101,10 +101,10 @@ export function ArticleCollaborators({ candidates, fr, onChange }: {
       </button>)}
     </div>}
     {expanded && !matches.length && <p role="status" className="muted">
-      {fr ? "Aucun administrateur à ajouter." : "No matching administrators to add."}
+      {fr ? "Aucun utilisateur de confiance à ajouter." : "No matching trusted users to add."}
     </p>}
     <p className="muted">{fr
-      ? "Les collaborateurs peuvent modifier le brouillon. Leur nom apparaît sur l’exploration dès que vous publiez leurs modifications."
-      : "Collaborators can edit the draft. Their names appear on the exploration once you publish their changes."}</p>
+      ? "Les collaborateurs peuvent modifier votre brouillon privé. Vous décidez quand le publier."
+      : "Collaborators can edit your private draft. You decide when to publish it."}</p>
   </details>;
 }

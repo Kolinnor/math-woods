@@ -12,10 +12,10 @@ import { prisma } from "@/lib/db";
 import { getInterfaceLocale } from "@/lib/i18n/server";
 import type { FormFeedbackState } from "@/lib/form-feedback";
 import { assertRateLimit, isRateLimitError } from "@/lib/rate-limit";
-import { canUseModerationTools } from "@/lib/permissions";
+import { canUseAdminTools } from "@/lib/permissions";
 import { acquireTransactionLock } from "@/lib/transaction-lock";
 import {
-  articleEditorFilter, articleSnapshot, articleUrl, canReopenArticle, canReviewArticle, canWriteArticle,
+  articleEditorFilter, articleSnapshot, articleUrl, canDeleteArticle, canEditArticleDraft, canReopenArticle, canReviewArticle, canWriteArticle, draftMetadata,
   latestArticleReview, publicArticle, type ArticleText
 } from "@/lib/articles";
 import {
@@ -36,10 +36,6 @@ class ArticleError extends Error {}
 
 function isId(id: number) {
   return Number.isSafeInteger(id) && id > 0 && id <= 2147483647;
-}
-
-function draftMetadata(draft: Prisma.JsonValue | undefined) {
-  return draft && typeof draft === "object" && !Array.isArray(draft) ? draft : {};
 }
 
 function submittedSteps(data: FormData, fr: boolean): HikeStep[] {
@@ -86,6 +82,7 @@ export async function saveArticleAction(id: number | null, version: number, crea
   const fr = await getInterfaceLocale() === "fr";
   const intent = data.get("intent");
   const publish = intent === "publish";
+  const direct = data.get("direct") === "1";
   const fail = (error: string) => ({ error });
   const denied = fr ? "Vous ne pouvez pas modifier cette exploration." : "You cannot edit this exploration.";
   const conflict = fr ? "Le texte a changé ailleurs. Copiez vos modifications avant de recharger la page."
@@ -138,10 +135,20 @@ export async function saveArticleAction(id: number | null, version: number, crea
           revision: true, originalId: true, thumbnail: true, draftThumbnail: true, editors: { select: { id: true } }, draft: true, citations: true
         }
       }) : null;
-      if (id !== null && (!current || current.hiddenAt || !canWriteArticle(user.id, current))) throw new ArticleError(denied);
+      if (id !== null && (!current || current.hiddenAt || !canWriteArticle(user, current))) throw new ArticleError(denied);
       if (current && current.version !== version) throw new ArticleError(conflict);
       const owner = !current || current.authorId === user.id;
-      if (publish && !owner) throw new ArticleError(denied);
+      // Outside the private draft, a trusted user can only publish a revision
+      // of an already visible article. Never take private fields from the form.
+      if (direct) {
+        if (!publish || !current?.publishedAt || owner) throw new ArticleError(denied);
+      } else if (current && (!canEditArticleDraft(user.id, current) || (publish && !owner))) {
+        throw new ArticleError(denied);
+      }
+      const previous = draftMetadata(direct ? null : current?.draft);
+      if (publish && previous.outdated && data.get("overwrite") !== "on") throw new ArticleError(fr
+        ? "Vérifiez la version publiée avant de la remplacer par ce brouillon."
+        : "Check the published version before replacing it with this draft.");
       const sourceId = current ? current.originalId : originalId;
       const source = sourceId === null ? null : await tx.explorationArticle.findFirst({
         where: { id: sourceId, ...publicArticle, originalId: null },
@@ -150,7 +157,7 @@ export async function saveArticleAction(id: number | null, version: number, crea
       if (sourceId !== null && !source) throw new ArticleError(fr ? "La version originale est indisponible." : "The original is unavailable.");
       // Only a new translation inherits the original's published image. An
       // explicit removal on a shared draft must survive the next editor's save.
-      const existing = current ? (current.draft ? current.draftThumbnail : current.thumbnail) : source?.thumbnail ?? null;
+      const existing = current ? (current.draft && !direct ? current.draftThumbnail : current.thumbnail) : source?.thumbnail ?? null;
       const text: ArticleText = { ...fields, thumbnail: replacement === undefined ? existing : replacement };
       const language = source ? (source.language === "fr" ? "en" : "fr") : current?.language ?? data.get("language");
       if (language !== "fr" && language !== "en") throw new ArticleError(denied);
@@ -162,9 +169,8 @@ export async function saveArticleAction(id: number | null, version: number, crea
         select: { id: true }
       }) : [];
       if (owner && editors.length !== profiles.length) throw new ArticleError(fr
-        ? "Vérifiez les identifiants. Seuls les administrateurs peuvent collaborer pour le moment."
-        : "Check the profile IDs. Only administrators can collaborate for now.");
-      const previous = draftMetadata(current?.draft);
+        ? "Vérifiez les identifiants. Seuls les utilisateurs de confiance peuvent collaborer."
+        : "Check the profile IDs. Only trusted users can collaborate.");
       if (text.citations.length) {
         try {
           // Non-moderators may preserve an existing library page link, including
@@ -187,19 +193,25 @@ export async function saveArticleAction(id: number | null, version: number, crea
       let changedByEditor = false;
       if (!owner && current) {
         // Opening a preview saves the form, even when the editor changed nothing.
-        const baseline = current.draft ?? (await tx.explorationArticleRevision.findUniqueOrThrow({
+        const baseline = (direct ? null : current.draft) ?? (await tx.explorationArticleRevision.findUniqueOrThrow({
           where: { articleId_version: { articleId: id!, version: current.revision } }, select: { snapshot: true }
         })).snapshot;
         changedByEditor = !isDeepStrictEqual(articleSnapshot(baseline), text);
+        if (direct && !changedByEditor) throw new ArticleError(fr
+          ? "Aucune modification à publier." : "There are no changes to publish.");
         if (changedByEditor) writers.add(user.id);
       }
-      const draft = publish ? Prisma.DbNull : { ...snapshot, writers: [...writers] };
+      const draft = publish ? Prisma.DbNull : { ...snapshot, writers: [...writers], ...(previous.outdated && { outdated: true }) };
       const draftTitle = publish ? null : text.title;
       const draftThumbnail = publish ? null : text.thumbnail;
+      // Preserve an independent draft and warn its author before a later publication.
+      const draftChanges = direct
+        ? (current?.draft ? { draft: { ...draftMetadata(current.draft), outdated: true } as Prisma.InputJsonObject } : {})
+        : { draft, draftTitle, draftThumbnail };
       const article = current
         ? await tx.explorationArticle.update({
             where: { id: id!, version, hiddenAt: null }, data: {
-              version: { increment: 1 }, draft, draftTitle, draftThumbnail, ...(owner ? { editors: { set: editors } } : {})
+              version: { increment: 1 }, ...draftChanges, ...(owner ? { editors: { set: editors } } : {})
             }, select: articleNoticeFields
           })
         : await tx.explorationArticle.create({
@@ -357,7 +369,7 @@ export async function setArticleReview(
 
 export async function moderateArticle(id: number, hide: boolean) {
   const user = await requireArticleAccess();
-  if (!canUseModerationTools(user) || !isId(id) || typeof hide !== "boolean") return;
+  if (!canUseAdminTools(user) || !isId(id) || typeof hide !== "boolean") return;
   await prisma.$transaction(async tx => {
     await acquireTransactionLock(tx, "article:" + id);
     const [article] = await tx.explorationArticle.updateManyAndReturn({
@@ -406,13 +418,48 @@ export async function deleteArticleComment(id: number) {
     if (!comment) return;
     await acquireTransactionLock(tx, "article:" + comment.articleId);
     const removed = await tx.explorationComment.deleteMany({
-      where: { id, article: publicArticle, ...(canUseModerationTools(user) ? {} : { authorId: user.id }) }
+      where: { id, article: publicArticle, ...(canUseAdminTools(user) ? {} : { authorId: user.id }) }
     });
     if (removed.count) await tx.notification.deleteMany({
       where: { type: "ARTICLE_COMMENTED", href: { endsWith: "#comment-" + id } }
     });
   });
   revalidatePath("/explorations", "layout");
+}
+
+export async function deleteArticle(id: number, version: number): Promise<FormFeedbackState> {
+  const user = await requireArticleAccess();
+  const fr = await getInterfaceLocale() === "fr";
+  const unavailable = { error: fr ? "Suppression impossible. Actualisez la page et vérifiez la version."
+    : "Unable to delete. Refresh the page and check the version." };
+  if (!isId(id) || !isId(version)) return unavailable;
+  try {
+    await prisma.$transaction(async tx => {
+      await acquireTransactionLock(tx, "article:" + id);
+      const entry = await tx.explorationArticle.findFirst({
+        where: { id, version, publishedAt: { not: null } },
+        select: { authorId: true, hiddenAt: true, translations: { select: { id: true } } }
+      });
+      if (!entry || !canDeleteArticle(user, entry) || (entry.hiddenAt && !canUseAdminTools(user))) {
+        throw new ArticleError(unavailable.error);
+      }
+      // Each translation, including an unpublished draft, becomes independent.
+      for (const translation of entry.translations) {
+        await tx.explorationArticle.update({
+          where: { id: translation.id, originalId: id },
+          data: { originalId: null, translationGroupId: randomUUID(), version: { increment: 1 } }
+        });
+      }
+      await tx.explorationArticle.delete({ where: { id, version } });
+      await clearArticleNotices(tx, id);
+    });
+  } catch (error) {
+    if (error instanceof ArticleError || (error instanceof Prisma.PrismaClientKnownRequestError &&
+        ["P2025", "P2003"].includes(error.code))) return unavailable;
+    throw error;
+  }
+  revalidatePath("/explorations", "layout");
+  redirect("/explorations");
 }
 
 export async function discardArticleDraft(id: number, version: number) {

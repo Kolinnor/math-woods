@@ -156,15 +156,15 @@ test('global search includes problems found only in their references and display
  assert.ok(page.calls[0].where.OR.some(clause=>clause.id?.in.length===62));
 });
 
-test('global search never loads articles for visitors, members or moderators',async()=>{
- for(const viewer of [null,{id:5,role:'USER'},{id:6,role:'MODERATOR'}]){
+test('global search never loads articles for visitors or ordinary members',async()=>{
+ for(const viewer of [null,{id:5,role:'USER'}]){
   const page=await render('app/search/page.tsx',{q:'Nœuds'},viewer);
   assert.ok(!page.elements.some(node=>node.props.id==='results-explorations'));
  }
 });
 
-test('admin search opens one published exploration in the preferred language',async()=>{
- const page=await render('app/search/page.tsx',{q:'Nœuds'},{id:2,role:'ADMIN'});
+test('trusted user search opens one published exploration in the preferred language',async()=>{
+ const page=await render('app/search/page.tsx',{q:'Nœuds'},{id:2,role:'MODERATOR'});
  const links=page.elements.filter(node=>typeof node.props.href==='string'&&node.props.href.startsWith('/explorations/'));
  assert.equal(links.length,1);
  assert.equal(links[0].props.href,'/explorations/article-fr?viewLanguage=fr');

@@ -56,8 +56,8 @@ async function submit(page, action) {
 }
 
 try {
-  const { page: author, user } = await account("author", "OWNER");
-  const { page: guest } = await account("mobile", "ADMIN", 375);
+  const { page: author, user } = await account("author", "MODERATOR");
+  const { page: guest } = await account("mobile", "MODERATOR", 375);
   const { page: other } = await account("reader", "ADMIN", 1440);
   await db.problem.create({ data: {
     slug: prefix, title: "Une projection de $\\mathbb{R}^2$", language: "fr", bodyMarkdown: "Test $y$", bodyHtml: "Test",

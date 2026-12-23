@@ -6,7 +6,7 @@ import { ArticleTextEditor } from "./ArticleTextEditor";
 import { articlePageNumber, articlePages } from "@/lib/article-pages";
 import { ProblemCitationEditor } from "@/components/ProblemCitationEditor";
 import { ProblemDomainPicker } from "@/components/ProblemDomainPicker";
-import { articleAccess, articleEditorFilter, articleSnapshot, articleUrl, emptyArticle, publicArticle } from "@/lib/articles";
+import { articleAccess, articleEditorFilter, articleSnapshot, articleUrl, canEditArticleDraft, draftMetadata, emptyArticle, publicArticle } from "@/lib/articles";
 import { discardArticleDraft } from "@/lib/actions/article-actions";
 import { requireArticleAccess } from "@/lib/article-access";
 import { resolveAdditionalConceptLinks } from "@/lib/additional-concept-links-db";
@@ -26,7 +26,7 @@ export async function ArticleEditor({ slug, query }: { slug?: string; query: Rec
   const creationKey = slug ? "existing-entry" : requireDraftSession("/explorations/new", query);
   const latest = { orderBy: { version: "desc" }, take: 1, select: { snapshot: true } } as const;
   const entry = slug ? await prisma.explorationArticle.findFirst({
-    where: { slug, ...articleAccess(user.id), hiddenAt: null },
+    where: { slug, hiddenAt: null, OR: [{ publishedAt: { not: null } }, articleAccess(user.id)] },
     select: { id: true, slug: true, authorId: true, draft: true, publishedAt: true, language: true, version: true,
       editors: { select: { id: true } }, revisions: latest }
   }) : null;
@@ -39,16 +39,19 @@ export async function ArticleEditor({ slug, query }: { slug?: string; query: Rec
   if (!slug && query.translate && !source) notFound();
   if (source?.translations.length) redirect(articleUrl(source.translations[0]) as never);
   const language = entry?.language ?? (source ? source.language === "fr" ? "en" : "fr" : locale);
-  const text = entry ? articleSnapshot(entry.draft ?? entry.revisions[0].snapshot)
+  const owner = !entry || entry.authorId === user.id;
+  const invited = entry && !owner && canEditArticleDraft(user.id, entry);
+  const direct = !owner && Boolean(entry?.publishedAt) && (!invited || query.published === "1");
+  const draft = direct ? null : entry?.draft;
+  const outdated = draftMetadata(draft).outdated === true;
+  const text = entry ? articleSnapshot(draft ?? entry.revisions[0].snapshot)
     : source ? articleSnapshot(source.revisions[0].snapshot) : emptyArticle;
   const hike = text.steps.length > 0;
   const texts = [text.prerequisites, ...(hike ? text.steps.map(step => step.bodyMarkdown) : articlePages(text))];
   const [prerequisites, ...pages] = source ? await prepareMarkdownCollectionForTranslation(texts, language) : texts;
   const steps = text.steps.map((step, i) => ({ ...step, bodyMarkdown: pages[i] }));
   const page = articlePageNumber(query.page, hike ? 1 : pages.length);
-  const owner = !entry || entry.authorId === user.id;
-  // Only the author can invite people. During the admin preview this is a small
-  // list, so filtering public names locally avoids a request for each keystroke.
+  // Only the author can invite people. Filter public names locally while typing.
   const [topics, candidates] = await Promise.all([
     resolveAdditionalConceptLinks(text.topics, language),
     owner ? prisma.user.findMany({
@@ -61,7 +64,7 @@ export async function ArticleEditor({ slug, query }: { slug?: string; query: Rec
     ...profile, name: displayNameForUser({ username, displayName }),
     selected: Boolean(entry?.editors.some(editor => editor.id === id))
   }));
-  const key = ["article", user.id, entry?.id ?? creationKey, entry?.version ?? 0].join(":");
+  const key = ["article", user.id, entry?.id ?? creationKey, entry?.version ?? 0].join(":") + (direct ? ":published" : "");
   const heading = entry ? (fr ? "Modifier l’exploration" : "Edit exploration")
     : source ? (fr ? "Traduire l’exploration" : "Translate exploration") : (fr ? "Nouvelle exploration" : "New exploration");
   return <ForestPageLayout heroImage="/art/playlists-forest-lodge.webp" titleBelowHero title={heading}
@@ -70,7 +73,19 @@ export async function ArticleEditor({ slug, query }: { slug?: string; query: Rec
       {entry?.publishedAt ? (fr ? "Version publiée" : "Published version") : "Explorations"}
     </Link>}>
     <ArticleForm key={key} initialThumbnail={text.thumbnail} id={entry?.id ?? null} version={entry?.version ?? 0} creationKey={creationKey} collaborators={collaborators}
-      originalId={source?.id ?? null} fr={fr} saved={Boolean(entry?.draft && query.saved)} owner={owner} published={Boolean(entry?.publishedAt)}>
+      originalId={source?.id ?? null} fr={fr} saved={Boolean(draft && query.saved)} owner={owner} direct={direct} outdated={outdated} published={Boolean(entry?.publishedAt)}>
+      {direct && <p className="muted text-sm">{fr
+        ? "Vous modifiez la version publiée. Vos changements seront signés et le brouillon de l’auteur restera intact."
+        : "You are editing the published version. Your changes will be credited to you and the author’s draft will stay intact."}</p>}
+      {invited && entry.publishedAt && <Link href={("/explorations/" + entry.slug + "/edit" + (direct ? "" : "?published=1")) as never}>
+        {direct ? (fr ? "Ouvrir le brouillon partagé" : "Open shared draft") : (fr ? "Modifier la version publiée" : "Edit published version")}
+      </Link>}
+      {outdated && entry && <p className="quality-banner" role="status">
+        {fr ? "Une nouvelle version a été publiée depuis la rédaction de ce brouillon. " : "A newer version has been published since this draft was written. "}
+        <Link href={articleUrl(entry, page) as never} target="_blank" rel="noopener">
+          {fr ? "Consulter la dernière version" : "View the latest version"}
+        </Link>
+      </p>}
       {source && <Link href={articleUrl(source, page) as never}>{source.title}</Link>}
       <div className="essay-fields">
         <label>{fr ? "Titre" : "Title"}<input name="title" defaultValue={text.title} maxLength={CONTENT_LIMITS.title} /></label>

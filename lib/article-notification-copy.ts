@@ -6,6 +6,7 @@ import type { InterfaceLocale } from "./i18n/types.ts";
 export const articleEventTypes = {
   invitation: "ARTICLE_COLLABORATION",
   draft: "ARTICLE_COLLABORATION",
+  edit: "ARTICLE_COLLABORATION",
   contribution: "ARTICLE_COLLABORATION",
   translation: "ARTICLE_COLLABORATION",
   publication: "ARTICLE_PUBLISHED",
@@ -38,6 +39,9 @@ export function articleNotificationCopy(
     case "draft":
       return message("Brouillon modifié", who + " a modifié le brouillon de votre exploration.",
         "Draft updated", who + " edited the draft of your exploration.");
+    case "edit":
+      return message("Exploration modifiée", who + " a modifié votre exploration " + name + ".",
+        "Exploration edited", who + " edited your exploration " + name + ".");
     case "contribution":
       return message("Contribution publiée", who + " a publié votre contribution à " + name + ".",
         "Contribution published", who + " published your contribution to " + name + ".");

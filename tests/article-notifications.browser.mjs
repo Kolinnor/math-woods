@@ -63,9 +63,9 @@ async function toggle(page, name, pressed) {
 
 try {
   const owner = await account("author", "OWNER");
-  const writer = await account("writer", "ADMIN");
+  const writer = await account("writer", "MODERATOR");
   const reviewer = await account("review", "ADMIN");
-  const mobile = await account("mobile", "ADMIN", 375);
+  const mobile = await account("mobile", "MODERATOR", 375);
   const member = await account("member");
   await db.user.update({ where: { id: owner.user.id }, data: { displayName: "Ancient Tree" } });
   await db.user.update({ where: { id: writer.user.id }, data: { displayName: "Élodie du Bois" } });
@@ -84,7 +84,7 @@ try {
   await mobile.page.waitForURL(/updated=notifications/);
   await expect(option).not.toBeChecked();
   await fits(mobile.page);
-  console.log("Admin-only preferences and mobile opt-out OK");
+  console.log("Trusted user preferences and mobile opt-out OK");
 
   await editor(mobile.page, "/explorations/new");
   await mobile.page.getByText("Collaborateurs", { exact: true }).tap();
@@ -173,7 +173,7 @@ try {
   assert.equal(announcement.body, title);
   const audience = (await notices()).filter(n => n.title === "publication" && ids.includes(n.userId));
   assert.deepEqual(audience.map(n => n.userId).sort(), [writer.user.id, reviewer.user.id].sort());
-  await db.user.update({ where: { id: reviewer.user.id }, data: { role: "MODERATOR" } });
+  await db.user.update({ where: { id: reviewer.user.id }, data: { role: "USER" } });
   for (const route of ["/notifications", "/notifications/open/" + announcement.id]) {
     const response = await reader.goto(route);
     assert.ok(!(await response.text()).includes(title));

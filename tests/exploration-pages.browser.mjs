@@ -145,9 +145,9 @@ try {
   await expect(select.locator("option")).toHaveCount(3);
   await page.locator("input[name=title]").fill("Triangular numbers");
   await submit("publish");
-  await expect(pager).toContainText("Page 2 sur 3");
+  // Opening the published translation sets the interface language via viewLanguage.
+  await expect(pager).toContainText("Page 2 of 3");
   await expect(page.locator(".translation-menu-link")).toHaveAttribute("href", path + "?viewLanguage=fr&page=2");
-  await context.addCookies([{ name: "math-woods-language", value: "en", url: baseURL }]);
   await page.reload();
   await expect(pager).toContainText("Page 2 of 3");
   await pager.getByRole("link", { name: "Next page" }).click();
