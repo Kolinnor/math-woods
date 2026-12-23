@@ -1659,6 +1659,7 @@ const renamedProblemDomains: Record<string, string> = {
   "category-theory-categories": "category-theory",
   "topology-algebraic-topology": "algebraic-topology",
   "topology-differential-geometry": "differential-geometry",
+  "multivariable-analysis-functional-analysis": "functional-analysis",
   "topology-general-topology": "general-topology",
   "real-analysis-ordinary-differential-equations": "differential-equations-ordinary",
   "discrete-mathematics-combinatorics": "combinatorics",
@@ -1699,6 +1700,21 @@ for (const code of ["arithmetic", "number-theory", "ARITHMETIC", "11", "11-XX"])
 assert.equal(translatedDomainLabel("arithmetic", fr.home.domainLabels), "Arithmétique");
 assert.equal(translatedDomainLabel("number-theory", fr.home.domainLabels), "Théorie des nombres");
 assert.equal(domainCodeAliases("number-theory").includes("arithmetic"), false);
+for (const [code, parent, coarse, labelFr, labelEn] of [
+  ["functional-analysis-convexity", "functional-analysis", "ANALYSIS", "Convexité", "Convexity"],
+  ["differential-geometry-manifolds", "differential-geometry", "GEOMETRY", "Variétés différentielles", "Differentiable manifolds"]
+]) {
+  assert.equal(translatedDomainLabel(code, fr.home.domainLabels), labelFr);
+  assert.equal(translatedDomainLabel(code, en.home.domainLabels), labelEn);
+  assert.equal(parentProblemDomainForCode(code)?.value, parent);
+  assert.ok(domainCodeAliases(parent).includes(code));
+  assert.deepEqual(parseProblemDomains([code], null, [code]), [{ domain: coarse, mscCode: code, spoiler: true }]);
+}
+// The former subdomain had the name of its parent, which now stands for both.
+assert.equal(parseDomainCode("multivariable-analysis-functional-analysis"), "functional-analysis");
+assert.equal(translatedDomainLabel("multivariable-analysis-functional-analysis", fr.home.domainLabels), "Analyse fonctionnelle");
+assert.ok(domainCodeAliases("functional-analysis").includes("multivariable-analysis-functional-analysis"));
+assert.ok(!FLAT_PROBLEM_DOMAIN_OPTIONS.some(option => option.value === "multivariable-analysis-functional-analysis"));
 assert.equal(translatedDomainLabel("logic", fr.home.domainLabels), "Logique et fondements");
 assert.equal(translatedDomainLabel("logic", en.home.domainLabels), "Logic and foundations");
 const logicDomain = PROBLEM_DOMAINS.find(option => option.value === "logic");

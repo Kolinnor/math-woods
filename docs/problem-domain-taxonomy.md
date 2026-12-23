@@ -50,3 +50,14 @@ stays specific. Topology can be selected independently when relevant.
 Existing content keeps its original codes. An editor can add the new domain
 where definability or the complexity of sets and relations is central to the
 problem. Merely using a Polish space does not determine the subject.
+
+## Convexity and differentiable manifolds · 2026-12-23
+
+Functional analysis gains **Convexity** (*Convexité*), `functional-analysis-convexity`.
+Its former subdomain with the same name as the domain is removed: the code
+`multivariable-analysis-functional-analysis` becomes an alias of
+`functional-analysis`, so existing content stays in the domain without a data migration.
+MSC 52 (convex and discrete geometry) still belongs to geometry.
+
+Differential geometry gains **Differentiable manifolds** (*Variétés différentielles*),
+`differential-geometry-manifolds`.

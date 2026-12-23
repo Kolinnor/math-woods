@@ -256,7 +256,10 @@ export const PROBLEM_DOMAINS: ProblemDomainOption[] = [
   ),
   withSubdomains(
     problemDomain("differential-geometry", "Differential geometry", MathDomain.GEOMETRY, "∂", "geom", 4, 1827, ["53", "53-XX", "58", "58-XX", "topology-differential-geometry"]),
-    [["differential-geometry-de-rham-cohomology", "de Rham cohomology", ["De Rham cohomology"]]]
+    [
+      ["differential-geometry-de-rham-cohomology", "de Rham cohomology", ["De Rham cohomology"]],
+      ["differential-geometry-manifolds", "Differentiable manifolds", ["Differentiable manifold", "Variétés différentielles"]]
+    ]
   ),
   withSubdomains(
     problemDomain("general-topology", "Topology", MathDomain.TOPOLOGY, "∞", "geom", 3, 1895, [MathDomain.TOPOLOGY, "54", "54-XX", "57", "57-XX", "topology-general-topology"]),
@@ -289,10 +292,10 @@ export const PROBLEM_DOMAINS: ProblemDomainOption[] = [
     ]
   ),
   withSubdomains(
-    problemDomain("functional-analysis", "Functional analysis", MathDomain.ANALYSIS, "ƒ", "ana", 4, 1900, ["46", "46-XX", "47", "47-XX"]),
+    problemDomain("functional-analysis", "Functional analysis", MathDomain.ANALYSIS, "ƒ", "ana", 4, 1900, ["46", "46-XX", "47", "47-XX", "multivariable-analysis-functional-analysis"]),
     [
+      ["functional-analysis-convexity", "Convexity", ["Convexité"]],
       ["multivariable-analysis-distributions", "Distributions", ["Distribution"]],
-      ["multivariable-analysis-functional-analysis", "Functional analysis"],
       ["multivariable-analysis-lebesgue-integration", "Lebesgue integration"],
       ["multivariable-analysis-measure-theory", "Measure theory"]
     ]
