@@ -13,7 +13,7 @@ export const DEFAULT_FAQ_SECTIONS_FR = [
         position: 1,
         question: "Comment le site peut-il être financé sans publicité ni abonnement ?",
         answerMarkdown:
-          "Le site fonctionnera grâce aux dons. Merci pour votre soutien, qui permet à Math Woods de continuer à exister !"
+          "Ancient Tree prend en charge les frais de fonctionnement. Vous pouvez [participer aux frais](/support) si vous le souhaitez."
       }
     ]
   },

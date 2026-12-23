@@ -40,7 +40,7 @@ export const DEFAULT_FAQ_SECTIONS: FaqSectionContent[] = [
         position: 1,
         question: "How can the site be funded without ads or subscriptions?",
         answerMarkdown:
-          "The website will work with donations. Thank you for your support, which allows the site to continue existing !"
+          "Ancient Tree covers the running costs. You can [help cover these costs](/support) if you like."
       }
     ]
   },

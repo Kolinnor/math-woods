@@ -1,3 +1,4 @@
+import { Heart } from "lucide-react";
 import Link from "next/link";
 import type { Route } from "next";
 import { AvatarArtworkCredit } from "@/components/AvatarArtworkCredit";
@@ -52,7 +53,13 @@ export default async function AboutPage() {
           </a>{" "}
           {t.about.promiseTitleAfterLink}
         </h1>
-        <p>{t.about.promiseDescription}</p>
+        <p>
+          {t.about.promiseDescription}
+          <Link href="/support" className="mt-3 flex w-fit items-center gap-2 text-base font-semibold text-[var(--accent)] hover:underline">
+            <Heart size={17} aria-hidden="true" />
+            {t.support.title}
+          </Link>
+        </p>
       </section>
 
       {faqSections.map((section) => (

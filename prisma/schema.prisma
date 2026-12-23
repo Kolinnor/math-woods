@@ -443,6 +443,31 @@ enum UserMathLevel {
   RESEARCH
 }
 
+model KofiConnection {
+  id          Int       @id @default(1)
+  tokenDigest String
+  live        Boolean   @default(false)
+  testedAt    DateTime?
+}
+
+model KofiPayment {
+  transactionKey String  @id
+  messageKey     String  @unique
+  donorKey       String?
+  year           Int
+  euroCents      Int?
+
+  @@index([year])
+  @@index([donorKey])
+}
+
+model SupportCredit {
+  userId      Int      @id
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  linkProfile Boolean  @default(false)
+  createdAt   DateTime @default(now())
+}
+
 model User {
   id                              Int                             @id @default(autoincrement())
   // A migration also maintains a case-insensitive unique index on this field.
@@ -455,6 +480,7 @@ model User {
   displayNameChangedAt            DateTime?
   avatarUrl                       String?
   avatarBackground                String?
+  supportCredit                   SupportCredit?
   email                           String?                         @unique
   emailVerifiedAt                 DateTime?
   passwordHash                    String?

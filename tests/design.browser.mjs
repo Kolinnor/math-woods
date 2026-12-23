@@ -134,6 +134,16 @@ try {
     };
     const widths = locale === "fr" ? [390,320,375,430,800,1024,1280] : [390];
     try {
+      await check("support", "/support", async l => {
+        const title = locale === "fr" ? "Soutenir Math Woods" : "Support Math Woods";
+        await expect(l(".forest-page-hero h1")).toHaveText(title);
+        await expect(l(".nav-menu a[href='/support']")).toHaveText(title);
+        await expect(l(".site-footer a[href='/support']")).toHaveText(title);
+        const donate = l(".forest-page-primary a.button");
+        await expect(donate).toHaveAttribute("href", "https://ko-fi.com/mathwoods");
+        await expect(donate).toHaveAttribute("rel", /noreferrer/);
+        await expect(l("script[src*='ko-fi.com'], iframe[src*='ko-fi.com']")).toHaveCount(0);
+      }, widths);
       await check("problems", "/problems", async l => {
         await l(".browse-domains").click();
         await expect(l("#browse-by-domain")).toBeVisible();
