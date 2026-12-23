@@ -49,7 +49,6 @@ export const fr = {
     searchPlaceholder: "Rechercher",
     moreAriaLabel: "Ouvrir le menu de navigation",
     moreTitle: "Plus",
-    announcements: "Annonces",
     recentChanges: "Modifications récentes",
     contributing: "Requêtes",
     contributionTasks: "Contribuer",
