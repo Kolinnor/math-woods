@@ -1,17 +1,21 @@
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import Link from "next/link";
-import { Bookmark, Heart, MessageCircle, PenLine, Search } from "lucide-react";
+import { BookOpen, ChevronDown, Clock3, Footprints, PenLine, Search } from "lucide-react";
 import { ConceptStatusBadge } from "@/components/ConceptStatusBadge";
 import { AsyncMarkdownInline } from "@/components/AsyncMarkdownInline";
+import { MarkdownBlock } from "@/components/MarkdownBlock";
+import { ArticleRowActions } from "@/components/articles/ArticleRowActions";
 import { ForestPageLayout } from "@/components/ForestPageLayout";
 import { UserName } from "@/components/UserName";
-import { articleAccess, articleDate, articleLink, articlePerson, articleUrl, publicArticle } from "@/lib/articles";
+import { articleAccess, articleDate, articleLink, articlePerson, articleSnapshot, articleUrl, publicArticle } from "@/lib/articles";
 import { moderateArticle } from "@/lib/actions/article-actions";
 import { requireArticleAccess } from "@/lib/article-access";
 import { prisma } from "@/lib/db";
 import { domainCodeAliases, PROBLEM_DOMAINS, translatedDomainLabel, translatedDomainOptions } from "@/lib/domains";
+import { hikeState } from "@/lib/hike";
 import { getInterfaceLocale, getTranslations } from "@/lib/i18n/server";
 import { canUseModerationTools } from "@/lib/permissions";
+import { renderMarkdownForContentLanguage } from "@/lib/translated-markdown";
 import { getPreferredContentLanguage } from "@/lib/server-language";
 
 const pageSize = 20;
@@ -26,7 +30,7 @@ export default async function ExplorationsPage({ searchParams }: { searchParams:
   const scopes = [
     { key: "all", label: fr ? "Toutes" : "All" },
     ...(user ? [{ key: "mine", label: fr ? "Mes explorations" : "My explorations" },
-      { key: "saved", label: fr ? "Favoris" : "Bookmarks" }] : []),
+      { key: "saved", label: fr ? "À voir plus tard" : "Watch later" }] : []),
     ...(moderator ? [{ key: "hidden", label: fr ? "Masquées" : "Hidden" }] : [])
   ];
   const scope = scopes.find(s => s.key === query.scope)?.key ?? "all";
@@ -51,13 +55,32 @@ export default async function ExplorationsPage({ searchParams }: { searchParams:
     : { ...publicArticle, translations: { none: preferred }, NOT: { original: { is: preferred } } };
   const rows = await prisma.explorationArticle.findMany({
     where: { AND: [visibility, filters] },
-    select: { ...articleLink, publishedAt: true, domainCodes: true, summary: true, reviewedById: true,
+    select: { ...articleLink, publishedAt: true, domainCodes: true, summary: true, prerequisites: true, reviewedById: true,
       thumbnail: true, draftTitle: mine, draftThumbnail: mine,
+      authorId: true, likedBy: { where: { id: user.id }, select: { id: true } }, savedBy: { where: { id: user.id }, select: { id: true } },
       author: { select: articlePerson }, _count: { select: { likedBy: true, comments: true } } },
     orderBy: mine ? [{ updatedAt: "desc" }, { id: "desc" }] : [
       ...(popular ? [{ likedBy: { _count: "desc" as const } }] : []), { publishedAt: "desc" }, { id: "desc" }
     ], take: pageSize + 1, skip: (page - 1) * pageSize
   });
+  const hikes = new Map((await prisma.explorationProgress.findMany({
+    where: { userId: user.id, articleId: { in: rows.map(row => row.id) }, article: publicArticle },
+    select: { articleId: true, stepId: true, completedStepIds: true,
+      article: { select: { revisions: { orderBy: { version: "desc" }, take: 1, select: { snapshot: true } } } } }
+  })).map(({ articleId, article, ...progress }) => {
+    const steps = articleSnapshot(article.revisions[0].snapshot).steps;
+    const { completed } = hikeState(steps, progress);
+    return [articleId, { total: steps.length, done: completed.length, ended: progress.stepId === null }];
+  }));
+  // Counted by the database: the full texts stay there. Authors see their draft, the others the last publication.
+  const facts = new Map(rows.length ? (await prisma.$queryRaw<{ id: number; steps: number; pages: number; prerequisites: string | null }[]>`
+    SELECT "id", CASE WHEN jsonb_typeof("text"->'steps') = 'array' THEN jsonb_array_length("text"->'steps') ELSE 0 END AS "steps",
+      1 + CASE WHEN jsonb_typeof("text"->'additionalPages') = 'array' THEN jsonb_array_length("text"->'additionalPages') ELSE 0 END AS "pages",
+      "text"->>'prerequisites' AS "prerequisites"
+    FROM (SELECT a."id", COALESCE(CASE WHEN ${mine} THEN a."draft" END,
+      (SELECT r."snapshot" FROM "ExplorationArticleRevision" r WHERE r."articleId" = a."id" ORDER BY r."version" DESC LIMIT 1)) AS "text"
+      FROM "ExplorationArticle" a WHERE a."id" IN (${Prisma.join(rows.map(row => row.id))})) entry`).map(entry => [entry.id, entry]) : []);
+  const requirements = await Promise.all(rows.map(async row => renderMarkdownForContentLanguage(facts.get(row.id)?.prerequisites ?? "", row.language)));
   const href = (target: string, n = 1) => {
     const params = new URLSearchParams();
     if (target !== "all") params.set("scope", target);
@@ -78,7 +101,7 @@ export default async function ExplorationsPage({ searchParams }: { searchParams:
     </Link>}>
     {user && <nav className="essay-scopes">{scopes.map(s =>
       <Link key={s.key} aria-current={scope === s.key ? "page" : undefined} href={href(s.key)}>
-        {s.key === "saved" && <Bookmark size={14} />}{s.label}
+        {s.key === "saved" && <Clock3 size={14} />}{s.label}
       </Link>)}</nav>}
     <form className="essay-search" action="/explorations" key={[q, domain, scope, popular].join(":")}>
       {scope !== "all" && <input type="hidden" name="scope" value={scope} />}
@@ -96,17 +119,19 @@ export default async function ExplorationsPage({ searchParams }: { searchParams:
     <div className="essay-list">
       {!rows.length && <div className="essay-empty">
         {q || domain || page > 1 ? <>{fr ? "Aucun résultat." : "No results."} <Link href={("/explorations?scope=" + scope) as never}>{fr ? "Effacer les filtres" : "Reset filters"}</Link></>
-        : scope === "saved" ? (fr ? "Aucun favori pour le moment." : "No bookmarks yet.")
+        : scope === "saved" ? (fr ? "Aucune exploration à voir plus tard." : "Nothing to watch later yet.")
         : hidden ? (fr ? "Aucune exploration masquée." : "No hidden explorations.")
         : (fr ? "Aucune exploration pour le moment." : "No explorations yet.")}
       </div>}
-      {rows.slice(0, pageSize).map(row => {
+      {rows.slice(0, pageSize).map((row, i) => {
         const draft = mine && row.draftTitle != null;
+        const hike = hikes.get(row.id);
+        const { steps = 0, pages = 1, prerequisites } = facts.get(row.id) ?? {};
         const title = draft ? row.draftTitle : row.title;
         const thumbnail = draft ? row.draftThumbnail : row.thumbnail;
         const target = (mine ? "/explorations/" + row.slug + "/edit" : articleUrl(row)) as never;
         const image = thumbnail && <img className="essay-thumbnail" loading="lazy" decoding="async" src={thumbnail} alt="" />;
-        return <article className="essay-row" key={row.id}>
+        return <article className="essay-row" key={row.id} data-form={steps ? "hike" : "article"}>
           {image && (hidden ? image : <Link className="essay-thumbnail-link" tabIndex={-1} aria-hidden="true" href={target}>{image}</Link>)}
           <div className="concept-ledger-title-row">
             <h2>{hidden ? row.title : <Link href={target}>
@@ -114,6 +139,14 @@ export default async function ExplorationsPage({ searchParams }: { searchParams:
             </Link>}</h2>
             {row.publishedAt && !draft && <ConceptStatusBadge status={row.reviewedById ? "REVIEWED" : "USABLE"}
               label={row.reviewedById ? t.quality.REVIEWED : t.quality.UNREVIEWED} />}
+          </div>
+          <div className="essay-facts">
+            <span className="essay-form-badge">{steps ? <Footprints size={14} aria-hidden /> : <BookOpen size={14} aria-hidden />}{steps ? (fr ? "Randonnée" : "Hike") : "Article"}</span>
+            <span>{steps ? `${steps} ${fr ? "étape" : "step"}${steps > 1 ? "s" : ""}` : `${pages} page${pages > 1 ? "s" : ""}`}</span>
+            {prerequisites?.trim() ? <details>
+              <summary>{fr ? "Prérequis" : "Prerequisites"}<ChevronDown size={14} aria-hidden /></summary>
+              <MarkdownBlock html={requirements[i]} />
+            </details> : <span>{fr ? "Prérequis : aucun" : "Prerequisites: none"}</span>}
           </div>
           <div className="concept-ledger-meta">
             {row.domainCodes.length > 0 && <span>{row.domainCodes.map(code => translatedDomainLabel(code, t.home.domainLabels)).join(" · ")}</span>}
@@ -124,9 +157,13 @@ export default async function ExplorationsPage({ searchParams }: { searchParams:
           <div className="essay-meta">
             <Link href={`/profile/${row.author.profileSlug}`}><UserName user={row.author} /></Link>
             {row.publishedAt && <time>{articleDate(row.publishedAt, fr)}</time>}
+            {hike && <Link className="hike-resume" href={articleUrl(row) as never}><Footprints size={15} />{hike.ended
+              ? (fr ? `Aventure terminée (${hike.done}/${hike.total})` : `Adventure over (${hike.done}/${hike.total})`)
+              : fr ? `Reprendre la randonnée (${hike.done}/${hike.total})` : `Resume the hike (${hike.done}/${hike.total})`}</Link>}
             {mine && row.publishedAt && <Link href={articleUrl(row) as never}>{fr ? "Version publiée" : "Published version"}</Link>}
             {hidden && <form action={moderateArticle.bind(null, row.id, false)}><button className="secondary">{fr ? "Rétablir" : "Restore"}</button></form>}
-            {row.publishedAt && <span className="essay-counts"><Heart size={14} />{row._count.likedBy} <MessageCircle size={14} />{row._count.comments}</span>}
+            {row.publishedAt && !hidden && <ArticleRowActions id={row.id} fr={fr} own={row.authorId === user.id} liked={row.likedBy.length > 0} likes={row._count.likedBy}
+              later={row.savedBy.length > 0} comments={row._count.comments} />}
           </div>
         </article>;
       })}

@@ -1,6 +1,6 @@
 # Explorations
 
-Une exploration est un article mathématique signé. Une initiation à la théorie des nœuds, une promenade autour d’un problème et une étude approfondie d’un théorème ont le même format. L’auteur choisit son plan.
+Une exploration est un article mathématique signé. Une initiation à la théorie des nœuds, une promenade autour d’un problème et une étude approfondie d’un théorème ont le même format. L’auteur choisit son plan. Il écrit un article, lu page après page, ou une randonnée, dont les chemins se séparent et se rejoignent.
 
 ## Rédiger
 
@@ -23,6 +23,18 @@ Quand l’exploration comporte plusieurs pages, les flèches en bas du texte enc
 Sur ordinateur, les prérequis figurent dans la colonne de droite, entre les actions et le sommaire. Sur un écran étroit, ouvrir **Actions et prérequis** ou **Actions de l’exploration** si aucun prérequis n’est renseigné. Dans l’aperçu du brouillon et les anciennes versions, le bouton **Prérequis** donne accès aux mêmes informations. Le menu reste disponible même sans sommaire. Les langues se choisissent dans l’en-tête.
 
 **Copier le lien** conserve la langue de la version affichée et ne change aucun droit d’accès. Les lecteurs sans droit d’édition peuvent choisir **Proposer une correction** pour rejoindre la discussion avec la case correspondante cochée. La proposition est visible dans la discussion une fois envoyée.
+
+## Randonnées
+
+Dans **Forme de l’exploration**, l’auteur choisit entre **Article** (une ou plusieurs pages) et **Randonnée** (150 étapes au plus, reliées par des chemins). En changeant de forme, le texte est repris : chaque titre principal devient une étape, et chaque étape devient une page. Seule la forme choisie est enregistrée. Pour publier une randonnée, donner un titre et un texte à chaque étape.
+
+- Une étape s’ajoute avec **Ajouter une suite** ou **Ajouter un autre chemin**, et se rattache ailleurs avec **Vient après**. La section **Arbre de la randonnée**, sous les étapes, montre l’arbre entier. Cliquer sur une étape permet de la régler, de lui ajouter une suite ou de supprimer un chemin qui y mène. Pour relier deux chemins, tirer le petit rond à droite d’une étape jusqu’à une autre, ou utiliser **Relier à une étape**. Un lien qui formerait une boucle est refusé. Dans la liste en dessous, l’auteur choisit la difficulté (facile en vert, moyen en orange par défaut, difficile en rouge). À un croisement, les chemins difficiles sont dessinés vers le haut et les faciles vers le bas.
+- En haut de l’exploration, le paysage montre environ cinq étapes de front, autour de l’étape en cours. Il couvre toute la randonnée : on le fait glisser vers la droite ou la gauche au doigt, à la souris, au clavier ou avec les flèches, et **Revenir au randonneur** ramène à l’étape en cours. Les rangées se resserrent pour tenir dans la hauteur, jusqu’à une quinzaine ; un titre raccourci s’affiche en entier au survol. **Voir tout l’arbre** affiche l’ensemble sous forme de schéma. Le paysage est calculé à partir des étapes (`lib/hike-scene.ts` et `lib/hike-terrain.ts`), par morceaux de 620 pixels peints dans des workers à mesure qu’on s’en approche : lacs pour les faciles, forêts pour les moyennes, flanc de montagne pour les difficiles, une petite ville au départ et un chalet au bout de chaque chemin. Des panneaux marquent les croisements, avec une pointe à la couleur de chaque chemin. Des ponts, des haltes (`lib/hike-decor.ts`) et des animaux (`lib/hike-animals.ts`) complètent le décor. Un randonneur (`public/art/hike-hiker.webp`) marque l’étape en cours, sans animation, et une coche les étapes terminées. Une étape s’ouvre quand l’une de celles qui y mènent est terminée. Les titres de toutes les étapes sont visibles dès le départ. À la fin d’un chemin, le lecteur peut faire demi-tour jusqu’au dernier croisement ou terminer l’aventure. Après une aventure terminée, la visite suivante part du début en gardant les coches, sauf s’il a choisi **Recommencer l’aventure**. La progression est enregistrée à chaque changement d’étape : on peut reprendre plus tard, relire ou recommencer. L’aperçu et l’historique n’enregistrent rien.
+- Deux chemins qui se croisent sans se rejoindre passent l’un au-dessus de l’autre sur un pont. Sans place pour un pont, un panneau indique les directions. Il n’y a pas d’autre pont (`bridges` et `signs` dans `lib/hike-scene.ts`).
+- La liste des explorations distingue les articles (nombre de pages) et les randonnées (nombre d’étapes), avec une couleur pour chaque forme et une petite boîte **Prérequis** qui se déplie, ou « Prérequis : aucun ».
+- Depuis la liste, on peut aimer une exploration, la garder dans **À voir plus tard** (`savedBy`, liste privée ; l’encadré devient bleuté) et ouvrir sa discussion générale. Pour une randonnée, celle-ci regroupe les commentaires sans étape (`stepId` nul) ; les autres restent sur la page de lecture.
+- La randonnée commence par une page de départ, **Avant de partir**, avec le résumé et les prérequis. Elle est ajoutée à l’affichage (`withHikeStart`), sans numéro, et n’est pas enregistrée avec les étapes. Une randonnée n’a pas de sommaire. Les actions restent dans la colonne de droite.
+- Un commentaire est rattaché à l’étape affichée (`ExplorationComment.stepId`). La discussion montre ceux de l’étape en cours ou ceux de toute la randonnée.
 
 ## Droits et versions
 
@@ -63,9 +75,14 @@ La migration `20261221123000_article_notifications` ajoute cinq types `ARTICLE_*
 - La traduction reprend le texte public comme point de départ. Le traducteur est responsable de sa version. La migration `20261220170000_exploration_articles` ajoute un index unique partiel PostgreSQL par groupe et langue pour les publications. Plusieurs brouillons peuvent coexister, une seule traduction peut être publiée. Un masquage réserve sa place pour permettre le rétablissement.
 - Les anciens parcours et quiz restent désactivés. Leurs pages sont conservées dans le répertoire privé Next.js `app/_legacy-explorations`. Le drapeau `EXPLORATIONS_ENABLED` concerne ce moteur historique. Les tables `Playlist` restent intactes.
 
+- Les étapes sont versionnées dans `snapshot.steps` (`lib/hike.ts`). `bodyMarkdown` en est la concaténation. Sans étapes, l’exploration est un article en pages.
+- `ExplorationProgress` conserve l’étape courante (`null` quand l’aventure est terminée) et les identifiants des étapes franchies. Garder ces identifiants stables lors d’une modification : une étape supprimée est ignorée. `parentId` désigne l’étape précédente principale, toujours placée avant dans la liste, et `joins` les autres étapes qui mènent au même endroit. Les premières randonnées, sans `parentId`, sont lues comme une suite linéaire. L’ancien champ `deadEnd` est ignoré.
+
 ## Vérification locale
 
 `node --experimental-strip-types --test tests/exploration-articles.test.mjs` couvre les liens, le découpage du texte, les ancres et les droits.
+
+`node --experimental-strip-types --test tests/exploration-hikes.test.mjs` et `node tests/exploration-hikes.browser.mjs` couvrent les randonnées, dans le même environnement que les scénarios ci-dessous.
 
 `node tests/exploration-pages.browser.mjs` vérifie l’ajout, la réorganisation, la suppression, la récupération locale, les traductions et la navigation des versions. Il utilise le même environnement de test que le scénario suivant.
 

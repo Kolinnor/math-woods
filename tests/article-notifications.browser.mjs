@@ -202,7 +202,7 @@ try {
   await expect(reader.locator(".forest-page-title-strip .concept-status-reviewed")).toBeVisible();
   assert.equal((await notice(owner, "review")).actorId, reviewer.user.id);
   const count = (await notices()).length;
-  await toggle(reader, /Favoris/, true);
+  await toggle(reader, /À voir plus tard/, true);
   assert.equal((await notices()).length, count);
   await toggle(reader, /J’aime/, true);
   await mobile.page.goto(path);

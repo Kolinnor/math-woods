@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AdditionalConceptLinksEditor } from "@/components/AdditionalConceptLinksEditor";
 import { ForestPageLayout } from "@/components/ForestPageLayout";
-import { ArticlePagesEditor } from "./ArticlePagesEditor";
+import { ArticleTextEditor } from "./ArticleTextEditor";
 import { articlePageNumber, articlePages } from "@/lib/article-pages";
 import { ProblemCitationEditor } from "@/components/ProblemCitationEditor";
 import { ProblemDomainPicker } from "@/components/ProblemDomainPicker";
@@ -41,10 +41,11 @@ export async function ArticleEditor({ slug, query }: { slug?: string; query: Rec
   const language = entry?.language ?? (source ? source.language === "fr" ? "en" : "fr" : locale);
   const text = entry ? articleSnapshot(entry.draft ?? entry.revisions[0].snapshot)
     : source ? articleSnapshot(source.revisions[0].snapshot) : emptyArticle;
-  const [prerequisites, ...pages] = source
-    ? await prepareMarkdownCollectionForTranslation([text.prerequisites, ...articlePages(text)], language)
-    : [text.prerequisites, ...articlePages(text)];
-  const page = articlePageNumber(query.page, pages.length);
+  const hike = text.steps.length > 0;
+  const texts = [text.prerequisites, ...(hike ? text.steps.map(step => step.bodyMarkdown) : articlePages(text))];
+  const [prerequisites, ...pages] = source ? await prepareMarkdownCollectionForTranslation(texts, language) : texts;
+  const steps = text.steps.map((step, i) => ({ ...step, bodyMarkdown: pages[i] }));
+  const page = articlePageNumber(query.page, hike ? 1 : pages.length);
   const owner = !entry || entry.authorId === user.id;
   // Only the author can invite people. During the admin preview this is a small
   // list, so filtering public names locally avoids a request for each keystroke.
@@ -78,7 +79,7 @@ export async function ArticleEditor({ slug, query }: { slug?: string; query: Rec
         </label>
       </div>
       <label>{fr ? "Résumé pour la liste des explorations" : "Summary for the explorations list"}<textarea name="summary" defaultValue={text.summary} maxLength={500} rows={2} /></label>
-      <ArticlePagesEditor initial={pages} start={page} draftKey={key + ":text"} fr={fr} />
+      <ArticleTextEditor pages={hike ? [] : pages} steps={steps} start={page} draftKey={key} fr={fr} />
       <ProblemDomainPicker domains={translatedDomainOptions(PROBLEM_DOMAINS, t.home.domainLabels)}
         initialValues={text.domainCodes} inputName="domains" label={t.problems.domainPicker.domains}
         labels={t.problems.domainPicker} locale={locale} maxDomains={3} showSubdomains allowEmpty helpText={null} showSpoilerToggle={false} />

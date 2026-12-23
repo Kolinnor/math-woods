@@ -5,6 +5,8 @@ export const CONTENT_LIMITS = {
   mediumText: 1200,
   longNote: 4000,
   markdown: 60000,
+  // All the steps of an exploration together.
+  article: 600000,
   discussionPost: 10000,
   articleEditors: 8,
   articlePages: 50,

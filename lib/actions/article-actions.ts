@@ -30,6 +30,7 @@ import { CONTENT_LIMITS, boundedText } from "@/lib/content-limits";
 import { renderMarkdownForContentLanguage } from "@/lib/translated-markdown";
 import { parseDomainCode } from "@/lib/domains";
 import { ensureSlug } from "@/lib/slug";
+import { MAX_HIKE_STEPS, isHikeStepId, parseHikeSteps, stepsToMarkdown, type HikeStep } from "@/lib/hike";
 
 class ArticleError extends Error {}
 
@@ -41,7 +42,25 @@ function draftMetadata(draft: Prisma.JsonValue | undefined) {
   return draft && typeof draft === "object" && !Array.isArray(draft) ? draft : {};
 }
 
-function submittedText(data: FormData, fr: boolean, pages: string[]): Omit<ArticleText, "thumbnail"> {
+function submittedSteps(data: FormData, fr: boolean): HikeStep[] {
+  const ids = data.getAll("stepId"), titles = data.getAll("stepTitle"), bodies = data.getAll("stepBody"),
+    parents = data.getAll("stepParent"), joins = data.getAll("stepJoins");
+  if (ids.length > MAX_HIKE_STEPS) throw new ArticleError(fr
+    ? `Une randonnée compte au plus ${MAX_HIKE_STEPS} étapes.` : `A hike has at most ${MAX_HIKE_STEPS} steps.`);
+  try {
+    if (!ids.length) throw new Error("No steps");
+    if ([titles, bodies, parents, joins].some(values => values.length !== ids.length)) throw new Error("Incomplete steps");
+    return parseHikeSteps(ids.map((id, i) => ({
+      id, parentId: parents[i] || null, joins: String(joins[i]).split(" ").filter(Boolean),
+      title: boundedText(titles[i], CONTENT_LIMITS.title, "Step title"),
+      bodyMarkdown: boundedText(bodies[i], CONTENT_LIMITS.markdown, "Step"), difficulty: data.get("stepDifficulty-" + id)
+    })));
+  } catch {
+    throw new ArticleError(fr ? "Vérifiez les étapes de la randonnée." : "Check the steps of the hike.");
+  }
+}
+
+function submittedText(data: FormData, fr: boolean, pages: string[], steps: HikeStep[]): Omit<ArticleText, "thumbnail"> {
   let citations, topics;
   try {
     citations = submittedConceptCitations(data) ?? [];
@@ -55,7 +74,7 @@ function submittedText(data: FormData, fr: boolean, pages: string[]): Omit<Artic
   return {
     title: boundedText(data.get("title"), CONTENT_LIMITS.title, "Title"),
     summary: boundedText(data.get("summary"), 500, "Summary"),
-    bodyMarkdown: pages[0], additionalPages: pages.slice(1),
+    bodyMarkdown: pages[0], additionalPages: pages.slice(1), steps,
     prerequisites: boundedText(data.get("prerequisites"), CONTENT_LIMITS.longNote, "Prerequisites"),
     domainCodes, topics, citations
   };
@@ -73,9 +92,13 @@ export async function saveArticleAction(id: number | null, version: number, crea
     : "The text changed elsewhere. Copy your edits before reloading the page.";
   if ((id !== null && (!isId(id) || !isId(version))) || (originalId !== null && !isId(originalId)) ||
       !["draft", "preview", "publish"].includes(String(intent)) || !/^[a-zA-Z0-9_-]{8,80}$/.test(creationKey)) return fail(denied);
-  let pages;
+  const hike = data.get("format") === "hike";
+  let pages, steps: HikeStep[] = [];
   try {
-    pages = submittedArticlePages(data, publish, fr);
+    if (hike) {
+      steps = submittedSteps(data, fr);
+      pages = [boundedText(stepsToMarkdown(steps), CONTENT_LIMITS.article, "Article")];
+    } else pages = submittedArticlePages(data, publish, fr);
   } catch (error) {
     if (error instanceof Error) return fail(error.message);
     throw error;
@@ -83,7 +106,12 @@ export async function saveArticleAction(id: number | null, version: number, crea
   const page = articlePageNumber(data.get("activePage"), pages.length);
   let target;
   try {
-    const fields = submittedText(data, fr, pages);
+    const fields = submittedText(data, fr, pages, steps);
+    const incomplete = publish ? steps.findIndex(step => !step.title || !step.bodyMarkdown) + 1 : 0;
+    if (incomplete) {
+      return fail(fr ? `Pour publier, donnez un titre et un texte à l’étape ${incomplete}.`
+        : `To publish, give step ${incomplete} a title and some text.`);
+    }
     if (publish && (!fields.title || !fields.summary || !fields.bodyMarkdown || !fields.domainCodes.length)) {
       return fail(fr ? "Pour publier, indiquez un titre, un résumé, un texte et au moins un domaine."
         : "To publish, add a title, a summary, the article text and at least one subject.");
@@ -247,6 +275,27 @@ export async function reactToArticle(id: number, kind: "like" | "save", active: 
   revalidatePath("/explorations", "layout");
 }
 
+export async function saveHikeProgress(id: number, stepId: string | null, completedStepIds: string[]) {
+  const user = await requireArticleAccess();
+  if (!isId(id) || (stepId !== null && !isHikeStepId(stepId)) || !Array.isArray(completedStepIds) ||
+      completedStepIds.length > MAX_HIKE_STEPS + 1 || !completedStepIds.every(isHikeStepId)) throw new Error("Invalid progress");
+  await assertRateLimit("article:progress:" + user.id, 120, 60_000);
+  await prisma.explorationArticle.findFirstOrThrow({ where: { id, ...publicArticle }, select: { id: true } });
+  const progress = { stepId, completedStepIds: [...new Set(completedStepIds)] };
+  await prisma.explorationProgress.upsert({
+    where: { userId_articleId: { userId: user.id, articleId: id } },
+    create: { userId: user.id, articleId: id, ...progress }, update: progress
+  });
+  revalidatePath("/explorations", "layout");
+}
+
+export async function restartHike(id: number) {
+  const user = await requireArticleAccess();
+  if (!isId(id)) return;
+  await prisma.explorationProgress.deleteMany({ where: { userId: user.id, articleId: id } });
+  revalidatePath("/explorations", "layout");
+}
+
 export async function setArticleReview(
   id: number, revision: number, lastEventId: number | null, reviewed: boolean,
   _state: FormFeedbackState, data: FormData
@@ -339,9 +388,9 @@ export async function addArticleComment(id: number, revision: number, data: Form
       select: { ...articleNoticeFields, editors: { select: { id: true } } }
     });
     if (!article) return;
-    const correction = data.get("correction") === "on";
+    const correction = data.get("correction") === "on", stepId = data.get("stepId");
     const comment = await tx.explorationComment.create({
-      data: { articleId: id, revision, authorId: user.id, bodyHtml, correction }, select: { id: true }
+      data: { articleId: id, revision, authorId: user.id, bodyHtml, correction, stepId: isHikeStepId(stepId) ? stepId : null }, select: { id: true }
     });
     await notifyArticle(tx, article, user.id, correction ? "correction" : "comment",
       [article.authorId, ...article.editors.map(editor => editor.id)], { commentId: comment.id });

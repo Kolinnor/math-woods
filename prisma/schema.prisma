@@ -501,6 +501,7 @@ model User {
   savedArticles                   ExplorationArticle[] @relation("SavedArticles")
   likedArticles                   ExplorationArticle[] @relation("LikedArticles")
   articleComments                 ExplorationComment[]
+  articleProgress                 ExplorationProgress[]
   votes                           Vote[]
   reports                         Report[]                        @relation("ReportReporter")
   reportsReviewed                 Report[]                        @relation("ReportReviewer")
@@ -2207,6 +2208,7 @@ model ExplorationArticle {
   updatedAt          DateTime  @updatedAt
   revisions          ExplorationArticleRevision[]
   comments           ExplorationComment[]
+  progress           ExplorationProgress[]
   likedBy            User[]    @relation("LikedArticles")
   savedBy            User[]    @relation("SavedArticles")
 
@@ -2244,6 +2246,20 @@ model ExplorationArticleReviewEvent {
   @@index([articleId, version, id])
 }
 
+// Where a reader is on a hike, and the steps they completed. A null stepId means the adventure is over.
+model ExplorationProgress {
+  userId           Int
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  articleId        Int
+  article          ExplorationArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  stepId           String?
+  completedStepIds String[] @default([])
+  updatedAt        DateTime @updatedAt
+
+  @@id([userId, articleId])
+  @@index([articleId])
+}
+
 model ExplorationComment {
   id          Int       @id @default(autoincrement())
   articleId   Int
@@ -2253,6 +2269,8 @@ model ExplorationComment {
   revision    Int
   correction  Boolean   @default(false)
   bodyHtml    String
+  // The step of a hike it is about.
+  stepId      String?
   createdAt   DateTime  @default(now())
 
   @@index([articleId, id])
