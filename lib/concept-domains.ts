@@ -54,9 +54,14 @@ export function submittedConceptDomains(form: FormData, existing?: ConceptDomain
 
 export function conceptDomainWhere(code: string): Prisma.ConceptWhereInput {
   const aliases = domainCodeAliases(code);
+  const coarse = coarseDomainForCode(code);
   return { OR: [
     { domainCode: { in: aliases } },
     { domainCodes: { hasSome: aliases } },
-    ...(parentProblemDomainForCode(code)?.value === code ? [{ domain: coarseDomainForCode(code) }] : [])
+    // A broad enum can represent several distinct domains. Only fall back to
+    // its original parent for legacy rows that have no explicit classification.
+    ...(parentProblemDomainForCode(coarse)?.value === code
+      ? [{ domain: coarse, domainCode: "other", domainCodes: { isEmpty: true } }]
+      : [])
   ] };
 }

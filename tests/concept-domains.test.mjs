@@ -199,7 +199,26 @@ test('parent and subdomain filters match secondary domains and preserve legacy c
  const child=conceptDomains.conceptDomainWhere('algebra-groups');
  assert.ok(child.OR.find(clause=>clause.domainCodes)?.domainCodes.hasSome.includes('algebra-groups'));
  assert.ok(!child.OR.some(clause=>clause.domain));
- assert.ok(where.OR.some(clause=>clause.domain));
+ assert.deepEqual(where.OR.find(clause=>clause.domain),{
+   domain:'ALGEBRA',domainCode:'other',domainCodes:{isEmpty:true}
+ });
+});
+
+test('the legacy analysis and geometry enums do not widen more specific concept filters',()=>{
+ const old='multivariable-analysis-functional-analysis';
+ const [parent]=conceptDomains.parseConceptDomains([old]);
+ assert.equal(parent,'functional-analysis');
+ for(const [code,subdomain] of [[parent,'functional-analysis-convexity'],['differential-geometry','differential-geometry-manifolds']]){
+   const {OR}=conceptDomains.conceptDomainWhere(code);
+   assert.ok(!OR.some(clause=>clause.domain));
+   assert.ok(OR.some(clause=>clause.domainCodes?.hasSome.includes(subdomain)));
+ }
+ assert.ok(conceptDomains.conceptDomainWhere(parent).OR.some(clause=>clause.domainCode?.in.includes(old)));
+ for(const code of ['real-analysis','geometry']){
+   const fallback=conceptDomains.conceptDomainWhere(code).OR.find(clause=>clause.domain);
+   assert.equal(fallback.domainCode,'other');
+   assert.equal(fallback.domainCodes.isEmpty,true);
+ }
 });
 
 test('the map retains one node and its primary color but filters and counts all memberships',()=>{
