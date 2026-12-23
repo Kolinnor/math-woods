@@ -115,15 +115,16 @@ export default async function NotificationsPage() {
           if (!notification.readAt && notification.type === NotificationType.DAILY_CONTENT_TASK) {
             return <DailyTaskNotification key={notification.id} id={notification.id} {...localizedNotification} muteLabel={t.contributionTasks.muteDaily} />;
           }
+          const linked = !notification.trustedUserReview && !notification.siteImprovementReview;
           const content = (
             <div className="notification-item-main">
               {notification.actor && <UserAvatar user={notification.actor} size="sm" />}
               <div>
                 <span>
-                  <strong><AsyncMarkdownInline markdown={localizedNotification.title} /></strong>
+                  <strong><AsyncMarkdownInline markdown={localizedNotification.title} links={!linked} /></strong>
                   <small>{formatUserShortDateTime(notification.createdAt, timeZone)}</small>
                 </span>
-                <p><AsyncMarkdownInline markdown={localizedNotification.body} /></p>
+                <p><AsyncMarkdownInline markdown={localizedNotification.body} links={!linked} /></p>
               </div>
             </div>
           );

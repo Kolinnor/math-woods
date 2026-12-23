@@ -85,6 +85,9 @@ npm run test:core
 npm run build
 ```
 
+The build first runs `scripts/fix-react-hydration.mjs`, which adds a React fix that Next 15 lacks (random hydration error 418).
+Remove it when upgrading to Next 16.
+
 The editor has a history of delicate edge cases around live LaTeX, selections, links, lists, and display mathematics.
 Please read [`docs/editor-regressions.md`](./docs/editor-regressions.md) before changing it. The production setup is
 documented separately in [`deploy/INFOMANIAK.md`](./deploy/INFOMANIAK.md).

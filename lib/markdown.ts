@@ -347,3 +347,8 @@ export async function renderInlineMarkdown(markdown: string, missingSlugs = new 
   const html = await renderMarkdown(markdown, missingSlugs, false);
   return unwrapSingleParagraph(html);
 }
+
+// For text shown inside a link: HTML does not allow a link in another one, and browsers then rebuild the page differently.
+export function withoutLinks(html: string) {
+  return html.replace(/<\/?a(?:\s(?:"[^"]*"|[^">])*)?>/g, "");
+}
