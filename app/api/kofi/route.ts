@@ -1,3 +1,4 @@
+import { recordRejectedTest } from "@/lib/kofi-test-status";
 import { prisma } from "@/lib/db";
 import { acceptsToken, parsePayment } from "@/lib/kofi";
 
@@ -40,6 +41,9 @@ export async function POST(request: Request) {
 
   const connection = await prisma.kofiConnection.findUnique({ where: { id: 1 } });
   if (!connection || !acceptsToken(event.verification_token, connection.tokenDigest)) {
+    if (connection && !connection.live && !connection.testedAt) {
+      await recordRejectedTest(typeof event.verification_token === "string" && !!event.verification_token.trim());
+    }
     return new Response(null, { status: 403 });
   }
 

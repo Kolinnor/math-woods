@@ -11,6 +11,8 @@ import { Supporters } from "./Supporters";
 import styles from "./support.module.css";
 import { dictionaryForLocale, getInterfaceLocale, getTranslations } from "@/lib/i18n/server";
 
+export const dynamic = "force-dynamic";
+
 const monthlyCost = 50;
 const annualGoal = monthlyCost * 12;
 const koFiUrl = "https://ko-fi.com/mathwoods";

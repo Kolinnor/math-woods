@@ -1747,6 +1747,8 @@ export const fr = {
     settings: "Ouvrir les réglages Ko-fi",
     token: "Jeton de vérification Ko-fi",
     invalid: "Vérifiez le jeton copié depuis Ko-fi.",
+    noToken: "Une notification a été refusée car elle ne contenait pas de jeton de vérification. Vérifiez les réglages Webhooks dans Ko-fi.",
+    mismatch: "Une notification a été refusée car son jeton diffère de celui enregistré ici. Vérifiez le compte Ko-fi et le champ Verification Token dans Advanced. Vous pouvez remplacer le jeton ci-dessous, puis refaire le test.",
     save: "Enregistrer en mode test",
     testing: "Mode test. Envoyez un paiement de test depuis Ko-fi, puis actualisez cette page. Aucun versement ne sera compté avant l’activation.",
     tested: "Test reçu. Vous pouvez maintenant activer le suivi des dons.",

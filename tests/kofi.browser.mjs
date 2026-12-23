@@ -65,7 +65,22 @@ try {
   await owner.locator("input[name=token]").fill(secret);
   await owner.locator("button[value=configure]").click();
   await expect(owner.locator("#kofi")).toContainText("Mode test");
+  await post({ verification_token: null }, 403);
+  if (process.env.RATE_LIMIT_REDIS_URL?.trim()) {
+    await owner.reload();
+    await expect(owner.locator("#kofi [role=alert]")).toContainText("ne contenait pas de jeton");
+  }
   await post({ verification_token: "bad" }, 403);
+  if (process.env.RATE_LIMIT_REDIS_URL?.trim()) {
+    await owner.reload();
+    await expect(owner.locator("#kofi [role=alert]")).toContainText("jeton diffère");
+    await guest.reload();
+    await expect(guest.locator("#kofi")).toHaveCount(0);
+    await owner.locator("input[name=token]").fill(secret);
+    await owner.locator("button[value=configure]").click();
+    await expect(owner.locator("#kofi")).toContainText("Mode test");
+    await post({ verification_token: "bad" }, 403);
+  }
   await post();
   assert.equal(await db.kofiPayment.count(), 0);
   await owner.reload();

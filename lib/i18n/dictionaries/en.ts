@@ -1742,6 +1742,8 @@ export const en = {
     settings: "Open Ko-fi settings",
     token: "Ko-fi verification token",
     invalid: "Check the verification token copied from Ko-fi.",
+    noToken: "A notification was rejected because it had no verification token. Check your Ko-fi webhook settings.",
+    mismatch: "A notification was rejected because its token did not match the saved token. Check the Ko-fi account and the Verification Token field under Advanced. You can replace the token below and test again.",
     save: "Save in test mode",
     testing: "Test mode. Send a test payment from Ko-fi, then refresh this page. No payments will count until tracking is enabled.",
     tested: "Test received. You can now enable donation tracking.",

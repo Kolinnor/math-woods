@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireOwner, requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { clearRejectedTest } from "@/lib/kofi-test-status";
 import { donorKey, tokenDigest } from "@/lib/kofi";
 
 export async function changeCredit(form: FormData) {
@@ -34,6 +35,7 @@ export async function configureKofi(form: FormData) {
     const token = String(form.get("token") ?? "").trim();
     if (token.length < 16 || token.length > 256 || /\s/.test(token)) redirect("/support?invalid=token#kofi");
     const digest = tokenDigest(token);
+    await clearRejectedTest();
     await prisma.kofiConnection.upsert({
       where: { id: 1 },
       create: { tokenDigest: digest },
