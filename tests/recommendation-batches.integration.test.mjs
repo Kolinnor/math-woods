@@ -108,17 +108,23 @@ test('PostgreSQL: rolling batches, manual renewal, back, ownership, community co
     ]);
     assert.equal(retried.batchId,easier.batchId,'a concurrent retry is idempotent');
     assert.equal(easier.adaptation.adjustedTargetDifficulty,26);
-    assert.equal((await preference()).recommendationDifficultyOffset,-2);
+    assert.equal((await preference()).recommendationDifficultyOffset,-12);
     assert.equal((await choose(initial.batchId,'easier','adjust-easier-0001')).batchId,easier.batchId);
     assert.equal((await preference()).recommendationPreferenceVersion,1);
     const previousLink=await recommendationsForUser(liker2.id,5,'fr',{batchId:initial.batchId});
     assert.equal(previousLink.batchId,easier.batchId);
-    assert.equal(previousLink.adaptation.boost,-10);
+    assert.equal(previousLink.adaptation.adjustedTargetDifficulty,26);
     const regular=await recommendationsForUser(liker2.id,5,'fr',{batchId:easier.batchId,refreshKey:'adjust-regular-0002'});
-    assert.equal(regular.adaptation.adjustedTargetDifficulty,36);
-    assert.equal((await recommendationsForUser(liker2.id,5,'en')).adaptation.adjustedTargetDifficulty,36);
-    const harder=await choose(regular.batchId,'harder','adjust-harder-0003');
-    assert.equal(harder.adaptation.adjustedTargetDifficulty,48);
+    assert.equal(regular.adaptation.adjustedTargetDifficulty,26);
+    assert.equal((await recommendationsForUser(liker2.id,5,'en')).adaptation.adjustedTargetDifficulty,26);
+    await db.recommendationBatch.updateMany({where:{userId:liker2.id},data:{createdAt:new Date(Date.now()-7*3600000)}});
+    const renewed=await recommendationsForUser(liker2.id,5,'fr');
+    assert.notEqual(renewed.batchId,regular.batchId);
+    assert.equal(renewed.adaptation.adjustedTargetDifficulty,26);
+    const easiest=await choose(renewed.batchId,'easier','adjust-easier-0002');
+    assert.equal(easiest.adaptation.adjustedTargetDifficulty,14);
+    const harder=await choose(easiest.batchId,'harder','adjust-harder-0003');
+    assert.equal(harder.adaptation.adjustedTargetDifficulty,26);
     const reset=await choose(harder.batchId,'automatic','adjust-automatic-0004');
     assert.equal(reset.adaptation.adjustedTargetDifficulty,38);
     assert.equal((await preference()).recommendationDifficultyOffset,0);
@@ -183,6 +189,14 @@ test('PostgreSQL: rolling batches, manual renewal, back, ownership, community co
     const complete=await recommendationsForUser(liker1.id,5,'fr');
     assert.deepEqual(ids(complete),[fresh.id,...ids(fewer)],'a new suitable problem fills the vacant archive slot');
     assert.equal(complete.batchId,short.batchId);
+    // A changed difficulty can invalidate a previously complete batch.
+    const regraded=ids(complete)[1];
+    await db.problem.update({where:{id:regraded},data:{difficulty:60}});
+    const replacement=await make('replacement');
+    const repaired=await recommendationsForUser(liker1.id,5,'fr');
+    assert.equal(repaired.batchId,complete.batchId);
+    assert.equal(ids(repaired)[1],replacement.id);
+    assert.ok(repaired.recommendations.slice(0,-1).every(item=>item.problem.difficulty<60));
     // Historical dates keep the fixture independent of real daily selections.
     const flashback=()=>loadDailyProblemFlashback(reader.id,'1900-01-05','fr');
     await db.dailyProblemSchedule.createMany({data:[

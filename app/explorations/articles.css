@@ -47,11 +47,45 @@
 .essay-row p { line-height: 1.55; max-width: 75ch; }
 .essay-row .essay-meta, .essay-discussion form .essay-meta { margin-top: .8rem; }
 .essay-counts, .essay-actions [role=status], .essay-discussion form .essay-meta button { margin-left: auto; }
+/* "Unreviewed" is amber, as for problems. For concepts, this status means "usable" and stays green. */
+.essay-shell .concept-status-usable { background: var(--notice-amber-bg); border-color: var(--notice-amber-border); color: var(--notice-text); }
+/* A colour for each form: blue for the articles, amber for the hikes. */
+.essay-row[data-form] { --form: #35608f; box-shadow: inset 4px 0 var(--form); }
+.essay-row[data-form="hike"] { --form: #a8611a; }
+[data-theme="dark"] .essay-row[data-form], [data-theme="dim"] .essay-row[data-form] { --form: #82aede; }
+[data-theme="dark"] .essay-row[data-form="hike"], [data-theme="dim"] .essay-row[data-form="hike"] { --form: #e3a35a; }
+.essay-facts { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .9rem; margin: .4rem 0; font-size: .88rem; color: var(--muted); }
+.essay-facts summary { display: inline-flex; align-items: center; gap: .3rem; padding: .1rem .55rem; border: var(--essay-rule); border-radius: .45rem; cursor: pointer; list-style: none; }
+.essay-facts summary::-webkit-details-marker { display: none; }
+.essay-facts summary:hover { border-color: var(--form); color: var(--form); }
+.essay-facts summary:focus-visible { outline: 2px solid var(--form); }
+.essay-facts details[open] { flex-basis: 100%; min-width: 0; }
+.essay-facts details[open] svg { transform: rotate(180deg); }
+.essay-facts details > :not(summary) { margin-top: .4rem; padding: .5rem .9rem; border-left: 3px solid var(--form); color: var(--ink); overflow-x: auto; }
+.essay-facts details > :not(summary) > :is(:first-child, :last-child) { margin-block: 0; }
+.essay-form-badge { display: inline-flex; align-items: center; gap: .35rem; padding: .1rem .6rem; border-radius: 1rem; color: var(--form); background: color-mix(in srgb, var(--form) 14%, transparent); font-weight: 650; }
+.essay-row { transition: background-color .25s ease; }
+.essay-row:has(.essay-later[aria-pressed="true"]) { background: color-mix(in srgb, #3d8bf2 13%, var(--essay-paper)); }
+.essay-row:has(.essay-later[aria-pressed="true"]) h2 a { color: color-mix(in srgb, #2b66a8 62%, var(--ink)); }
+.essay-row-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem; margin-left: auto; }
+.essay-row-actions :is(.essay-later, .essay-talk) svg { color: #2f6eb0; }
+.essay-later[aria-pressed="true"] { background: #2f6eb0; border-color: #245a93; color: #fff; }
+.essay-later[aria-pressed="true"] svg { color: currentColor !important; }
+.essay-talk[aria-expanded="true"] svg:last-child { transform: rotate(180deg); }
+.essay-row-note { flex-basis: 100%; text-align: right; font-size: .85rem; }
+.essay-row-note:empty { display: none; }
+.essay-row-actions button:not([aria-pressed="true"]):hover { background: color-mix(in srgb, var(--form) 12%, var(--essay-paper)); border-color: var(--form); color: var(--ink); }
+.essay-later[aria-pressed="true"]:hover { background: #245a93; border-color: #245a93; color: #fff; }
+.essay-row-talk { flex-basis: 100%; min-width: 0; margin-top: .4rem; font-size: 1rem; color: var(--ink); }
+.essay-row-talk .essay-discussion { width: 100%; max-width: none; margin: 0; padding: 1rem; }
+.essay-row-talk .essay-discussion > form:first-child { margin-top: 0; }
 .essay-empty { color: var(--muted); text-align: center; }
 .essay-form, .essay-form > label, .essay-fields label, .essay-form > details > label { display: grid; grid-template-columns: minmax(0, 1fr); gap: .4rem; }
 .essay-form { gap: 1.2rem; }
 .essay-fields { display: grid; grid-template-columns: minmax(0, 1fr) 9rem; gap: .75rem; }
 .essay-composer { min-width: 0; }
+.essay-form-text { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.2rem; }
+.essay-form-text[hidden] { display: none; }
 .essay-page-tools, .essay-page-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
 .essay-page-tools { margin-bottom: .6rem; }
 .essay-page-tools select { width: auto; max-width: 100%; }
@@ -60,7 +94,7 @@
 .essay-page-buttons button { padding: .5rem; min-width: 2.75rem; }
 .essay-page-tools > button { margin-left: auto; }
 .essay-form > details { border-top: var(--essay-rule); padding-top: .8rem; }
-.essay-form summary, .essay-toc-mobile summary { cursor: pointer; color: var(--essay-green); }
+.essay-form summary { cursor: pointer; color: var(--essay-green); }
 .essay-discard summary { font-size: .9rem; color: var(--muted); cursor: pointer; }
 .essay-discard form { margin-top: .5rem; }
 .essay-form > details[open] > summary { margin-bottom: .7rem; }
@@ -171,4 +205,147 @@
 }
 @media (max-width: 360px) {
   .essay-search select[name=domain], .essay-search select[name=sort] { grid-column: 1 / 4; }
+}
+
+/* Hikes: a hiker walks along the steps of an exploration. */
+.essay-shell {
+  --hike-easy: #3b7a4b; --hike-medium: #b8691c; --hike-hard: #a63a2e;
+}
+[data-difficulty="EASY"] { --hike-color: var(--hike-easy); --hike-trace: #62c983; }
+[data-difficulty="MEDIUM"] { --hike-color: var(--hike-medium); --hike-trace: #f2a03d; }
+[data-difficulty="HARD"] { --hike-color: var(--hike-hard); --hike-trace: #ee6a5c; }
+.hike { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; scroll-margin-top: 5.5rem; }
+.essay-shell:has(.hike) :is(.forest-page-workspace, .forest-page-title-strip .forest-page-hero-content) { max-width: min(88rem, 86vw); }
+.hike .essay-paper { max-width: none; }
+.hike-lead { font-size: 1.12rem; line-height: 1.55; }
+.hike-prerequisites { margin-top: 1.4rem; padding-top: 1rem; border-top: var(--essay-rule); }
+.hike-comments { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: 1rem; }
+.hike-comments button { min-height: 0; padding: .3rem .8rem; font-size: .88rem; }
+.hike-comments button[aria-pressed="true"] { background: var(--essay-green); color: #fff; }
+.essay-format { display: flex; flex-wrap: wrap; gap: .6rem; margin: 0; padding: 0; border: 0; min-width: 0; }
+.essay-format legend { margin-bottom: .4rem; }
+.essay-format label { display: flex; flex: 1 1 15rem; align-items: baseline; gap: .6rem; padding: .7rem .9rem; border: var(--essay-rule); border-radius: .6rem; cursor: pointer; }
+.essay-format label:has(:checked) { border-color: var(--essay-green); background: color-mix(in srgb, var(--essay-green) 8%, transparent); }
+.essay-format label:has(:focus-visible) { outline: 2px solid var(--essay-green); }
+.essay-format input { width: auto; min-height: 0; }
+.essay-format small { display: block; color: var(--muted); }
+.essay-format p { flex: 1 0 100%; margin: 0; font-size: .9rem; }
+.hike-map { margin: 0; border: var(--essay-rule); border-radius: .75rem; overflow: hidden; background: var(--essay-paper); min-width: 0; }
+.hike-scroll { overflow: auto; max-height: 44rem; background: #8b9468; scrollbar-width: thin; }
+.hike-scroll:focus-visible { outline: 2px solid var(--essay-green); outline-offset: -2px; }
+.hike-canvas, .hike-sheet { position: relative; }
+.hike-graph { position: relative; background: color-mix(in srgb, var(--essay-green) 7%, var(--essay-paper)); }
+.hike-graph-scroll { overflow: auto; max-height: 34rem; padding: 1rem .5rem; scrollbar-width: thin; }
+.hike-graph-scroll:focus-visible { outline: 2px solid var(--essay-green); outline-offset: -2px; }
+.hike-sheet { transform-origin: 0 0; }
+.hike-sheet > svg { position: absolute; inset: 0; max-width: none; }
+.hike-sheet .hike-path { stroke-width: 2.5; }
+.hike-new-path { fill: none; stroke: var(--ink); stroke-width: 2.5; stroke-dasharray: 6 5; }
+.hike-sheet .hike-point { width: 30px; height: 30px; }
+.hike-sheet .hike-label { font-size: .78rem; }
+.hike-sheet li { width: 136px; }
+.hike-sheet .is-locked, .hike-sheet .is-out { opacity: .45; }
+.hike-sheet .is-target .hike-point { box-shadow: 0 0 0 4px var(--essay-paper), 0 0 0 6px var(--hike-color); }
+.hike-handle { position: absolute; left: 86px; top: 5px; width: 20px; height: 20px; border-radius: 50%; cursor: crosshair; touch-action: none; }
+.hike-handle::after { content: ""; position: absolute; inset: 4px; border-radius: 50%; border: 2px solid var(--hike-color); background: var(--essay-paper); }
+.hike-handle:hover::after { inset: 2px; }
+.hike-zoom { position: absolute; z-index: 2; top: .5rem; right: .8rem; display: flex; gap: .3rem; }
+.hike-map .hike-zoom button { display: grid; place-items: center; min-height: 0; padding: .35rem; }
+.hike-tools { display: grid; justify-items: start; gap: .6rem; padding: .8rem 1rem; border-top: var(--essay-rule); overflow-wrap: anywhere; }
+.hike-tools > div { display: flex; flex-wrap: wrap; gap: .5rem; }
+.hike-tools button { display: inline-flex; align-items: center; gap: .4rem; min-height: 0; padding: .35rem .7rem; font-size: .85rem; }
+.hike-tools [role="status"]:empty { display: none; }
+.hike-tools ul { display: flex; flex-wrap: wrap; gap: .4rem; list-style: none; margin: 0; padding: 0; font-size: .85rem; }
+.hike-tools li { display: inline-flex; align-items: center; gap: .4rem; padding: .15rem .6rem; border: var(--essay-rule); border-radius: 1rem; }
+.hike-tools li button { padding: .15rem; border-radius: 50%; }
+.hike-canvas > svg { position: absolute; inset: 0; max-width: none; }
+.hike-ground canvas { position: absolute; top: 0; display: block; max-width: none; animation: hike-land .35s; }
+@keyframes hike-land { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .hike-ground canvas { animation: none; } }
+.hike-window { position: relative; }
+.hike-window > .hike-scroll { cursor: grab; }
+.hike-scroll[data-pulled] { cursor: grabbing; user-select: none; }
+.hike-scroll[data-pulled] * { cursor: inherit !important; }
+.hike-map .hike-turn { position: absolute; z-index: 2; top: 50%; left: .6rem; translate: 0 -50%; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; min-height: 0; padding: 0; border-radius: 50%; background: rgb(250 245 232 / .92); color: #202521; }
+.hike-map .hike-turn.is-right { left: auto; right: .6rem; }
+.hike-map .hike-turn:hover { background: #fff; }
+.hike-map figcaption { display: flex; flex-wrap: wrap; gap: .3rem 1.1rem; padding: .5rem 1rem; border-top: var(--essay-rule); font-size: .82rem; color: var(--muted); }
+.hike-map figcaption button { display: inline-flex; align-items: center; gap: .4rem; min-height: 0; padding: .3rem .7rem; font-size: .82rem; }
+.hike-map figcaption > :last-child { margin-left: auto; }
+.hike-map figcaption span { display: inline-flex; align-items: center; gap: .35rem; }
+.hike-map figcaption i { width: .75rem; height: .75rem; border-radius: 50%; background: var(--hike-color); }
+.hike-path { fill: none; stroke: var(--hike-color); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: .4; }
+.hike-path.is-done { opacity: 1; }
+.hike-marker { position: absolute; z-index: 1; pointer-events: none; max-width: none; }
+:is(.hike-canvas, .hike-sheet) > ol { list-style: none; margin: 0; padding: 0; }
+:is(.hike-canvas, .hike-sheet) li { position: absolute; }
+.hike-canvas li { width: 148px; }
+:is(.hike-canvas, .hike-sheet) li > button { display: grid; justify-items: center; gap: .2rem; width: 100%; min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; color: #202521; font: inherit; white-space: normal; }
+:is(.hike-canvas, .hike-sheet) button:disabled { opacity: 1; cursor: default; }
+.hike-point { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 2px solid #efe6cf; background: var(--hike-color); color: #fff; font-size: .85rem; font-weight: 750; box-shadow: 0 2px 6px rgb(0 0 0 / .4); }
+:is(.hike-canvas, .hike-sheet) .is-locked .hike-point { background: color-mix(in srgb, var(--hike-color) 62%, #4a4d3c); }
+:is(.hike-canvas, .hike-sheet) :is(button:not(:disabled):hover, [aria-current]) .hike-point { box-shadow: 0 0 0 3px var(--hike-color), 0 2px 8px rgb(0 0 0 / .5); }
+.hike-label { display: flex; align-items: center; gap: .25rem; max-width: 100%; padding: .1rem .5rem; border-radius: .25rem; background: rgb(250 245 232 / .94); font-family: var(--font-math, "Latin Modern Roman", Georgia, serif); font-size: .86rem; font-weight: 600; line-height: 1.2; text-align: center; }
+.hike-label > svg { flex: none; }
+.hike-label > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+.hike-canvas .hike-label > span { -webkit-line-clamp: var(--hike-lines); }
+.hike-canvas li:is(:hover, :focus-within) { z-index: 3; }
+.hike-canvas li:is(:hover, :focus-within) .hike-label > span { -webkit-line-clamp: none; }
+.hike-canvas.is-tight li > button { display: flex; align-items: center; justify-content: flex-start; }
+.hike-canvas.is-tight .hike-point { flex: none; width: 24px; height: 24px; font-size: .72rem; }
+.hike-canvas.is-tight .hike-label { padding-block: 0; font-size: .8rem; text-align: left; }
+:is(.hike-canvas, .hike-sheet) .is-locked .hike-label { color: #5c665e; font-weight: 500; }
+.hike-number { display: inline-flex; align-items: center; gap: .3rem; padding: .08rem .45rem; border-radius: 1rem; background: var(--hike-color); color: #fff; font-size: .66rem; font-weight: 700; line-height: 1.4; }
+.hike-status, .hike-confirm, .hike-restored { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; font-size: .9rem; color: var(--muted); }
+.hike-status { width: 100%; }
+.hike-status strong { color: var(--ink); }
+.hike-status progress { appearance: none; width: 8rem; height: .5rem; border: 0; border-radius: 1rem; overflow: hidden; background: var(--line); }
+.hike-status progress::-webkit-progress-bar { background: var(--line); }
+.hike-status progress::-webkit-progress-value { background: var(--essay-green); }
+.hike-status progress::-moz-progress-bar { background: var(--essay-green); }
+.hike-status > :last-child:not([role]) { margin-left: auto; }
+.hike :is(.hike-status, .essay-paper) button, .hike-steps button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; }
+.hike-step h2, .hike-steps > h2, .hike-outline > h2 { font-family: var(--font-math, "Latin Modern Roman", Georgia, serif); font-size: clamp(1.4rem, 2.5vw, 1.8rem); line-height: 1.22; }
+.hike-step > h2 { margin: .35rem 0 1rem; }
+.hike :is(h2, article):focus { outline: none; }
+.hike-difficulty { color: var(--hike-color); }
+[data-theme="dark"] .hike-difficulty, [data-theme="dim"] .hike-difficulty { color: var(--hike-trace); }
+.hike-nav { display: grid; justify-items: start; gap: .8rem; margin-top: 1.8rem; padding-top: 1rem; border-top: var(--essay-rule); }
+.hike-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .7rem; width: 100%; }
+.hike .essay-paper .hike-ways button { justify-content: flex-start; gap: .7rem; padding: .8rem 1rem; border: 1.5px solid var(--hike-color); background: color-mix(in srgb, var(--hike-color) 17%, var(--essay-paper)); color: var(--ink); text-align: left; white-space: normal; }
+.hike .essay-paper .hike-ways button:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--hike-color) 28%, var(--essay-paper)); }
+.hike-ways button > :nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.hike-ways button > svg { flex: none; color: var(--hike-color); }
+.hike-end { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1rem; width: 100%; padding: 1rem; border-radius: .6rem; background: color-mix(in srgb, var(--essay-green) 10%, transparent); }
+.hike-end > svg { color: var(--essay-green); }
+.hike-end > div { flex: 1 1 14rem; }
+.hike-end > .hike-choice { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: .6rem; }
+.hike-choice > :is(button, a) { display: inline-flex; align-items: center; gap: .5rem; white-space: normal; }
+.hike-end p { color: var(--muted); font-size: .95rem; }
+.hike-step-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; font-size: .88rem; color: var(--muted); }
+.hike-step-links label { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+.hike-step-links select { width: auto; max-width: 17rem; min-width: 0; padding-block: .3rem; }
+.hike-step-links button { padding: .35rem .7rem; font-size: .85rem; margin-left: auto; }
+.hike-outline > ol > li > :first-child { flex: 1 1 12rem; }
+.hike-resume { display: inline-flex; align-items: center; gap: .35rem; color: var(--essay-green); font-weight: 600; }
+.hike-steps, .hike-outline { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+.hike-outline { border-top: var(--essay-rule); padding-top: 1rem; }
+.hike-step-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; border: var(--essay-rule); border-radius: .6rem; padding: .7rem; scroll-margin-top: 5.5rem; }
+.hike-step-card > [hidden] { display: none; }
+.hike-step-head { display: flex; align-items: center; gap: .4rem; }
+.hike-step-head input { flex: 1; min-width: 0; font-weight: 600; }
+.hike-step-head button { flex: none; padding: .45rem; }
+.hike-step-head [aria-expanded="true"] svg { transform: rotate(180deg); }
+.hike-outline > ol { list-style: none; margin: 0; padding: 0; }
+.hike-outline > ol > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1rem; padding: .55rem 0; border-bottom: var(--essay-rule); overflow-wrap: anywhere; }
+.hike-choices { display: inline-flex; gap: .35rem; }
+.hike-choices label { display: inline-flex; align-items: center; gap: .35rem; padding: .25rem .7rem; border: 1.5px solid var(--hike-color); border-radius: 1rem; color: var(--ink); font-size: .85rem; font-weight: 600; cursor: pointer; }
+.hike-choices label:has(:checked) { background: var(--hike-color); color: #fff; }
+.hike-choices label:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+.hike-choices input { position: absolute; width: 1px; height: 1px; min-height: 0; opacity: 0; }
+@media (max-width: 680px) {
+  .essay-shell:has(.hike) :is(.forest-page-workspace, .forest-page-title-strip .forest-page-hero-content) { max-width: none; }
+  .hike-step-head { flex-wrap: wrap; }
+  .hike-step-head input { flex-basis: calc(100% - 3rem); }
+  .hike-nav button { flex: 1 1 auto; }
 }

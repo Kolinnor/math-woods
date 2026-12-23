@@ -220,6 +220,7 @@ export async function saveSolutionHintAction(
   await assertRateLimit(`solution-hint:${user.id}`, 12, 60_000);
   const bodyHtml = await renderMarkdownContent(bodyMarkdown);
 
+  let createdHint = false;
   const problem = await prisma.$transaction(async (tx) => {
     await acquireTransactionLock(tx, `solution-hint:${proofId}`);
     const proof = await tx.problemProof.findFirst({
@@ -230,7 +231,7 @@ export async function saveSolutionHintAction(
       },
       select: {
         id: true,
-        problem: { select: { id: true, slug: true, language: true, translationGroupId: true } }
+        problem: { select: { id: true, slug: true, title: true, language: true, translationGroupId: true } }
       }
     });
     if (!proof) throw new Error("Solution not found.");
@@ -246,6 +247,7 @@ export async function saveSolutionHintAction(
     if (!solvedAttempt) throw new Error("Solve this problem before adding a hint for your solution.");
 
     const existingHint = await tx.problemHint.findUnique({ where: { proofId: proof.id } });
+    createdHint = !existingHint;
     if (existingHint) {
       if (existingHint.authorId !== user.id && existingHint.translatedById !== user.id) {
         throw new Error("You cannot edit this hint.");
@@ -275,6 +277,16 @@ export async function saveSolutionHintAction(
   });
 
   await checkHintAchievements(user.id);
+  if (createdHint) {
+    await notifyProblemAuthor({
+      problemId: problem.id,
+      actorId: user.id,
+      type: NotificationType.HINT_ADDED,
+      title: "New hint on your problem",
+      body: `${displayNameForUser(user)} added a hint to "${problem.title}".`,
+      href: `/problems/${problem.slug}#problem-hints`
+    });
+  }
   revalidatePath(`/problems/${problem.slug}`);
   const problemHref = contentLanguageViewHref("/problems", problem.slug, problem.language);
   const separator = problemHref.includes("?") ? "&" : "?";

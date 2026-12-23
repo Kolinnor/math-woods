@@ -44,6 +44,7 @@ import {
 import { requireVerifiedUser } from "@/lib/auth";
 import { unlockDate } from "@/lib/attempts";
 import { prisma } from "@/lib/db";
+import { GUIDED_EXERCISE_TOGGLE_FIELD, GuidedExerciseValidationError, parseGuidedExerciseForm } from "@/lib/guided-exercises";
 import { boundedText, CONTENT_LIMITS, optionalBoundedText, requiredBoundedText } from "@/lib/content-limits";
 import { assertDailyContentCreationQuota } from "@/lib/content-creation-quota";
 import { contentParticipantIds } from "@/lib/content-participants";
@@ -397,7 +398,7 @@ async function requireProblemHintEditor(problemId: number) {
   const user = await requireVerifiedUser();
   const problem = await prisma.problem.findUnique({
     where: { id: problemId },
-    select: { id: true, authorId: true, slug: true, language: true, translationGroupId: true }
+    select: { id: true, authorId: true, slug: true, title: true, language: true, translationGroupId: true }
   });
   if (!problem) throw new Error("Problem not found.");
   if (!(await canPublishProblemEditForProblem(user, problem))) {
@@ -485,6 +486,17 @@ async function createProblemHint(
   });
 
   await revalidateProblemHintFamily(problem.translationGroupId);
+  // A translated hint is not new content for the author: only original hints notify.
+  if (!translatedSourceHint) {
+    await notifyProblemAuthor({
+      problemId,
+      actorId: user.id,
+      type: NotificationType.HINT_ADDED,
+      title: "New hint on your problem",
+      body: `${displayNameForUser(user)} added a hint to "${problem.title}".`,
+      href: `/problems/${problem.slug}#problem-hints`
+    });
+  }
   return problem;
 }
 
@@ -658,6 +670,11 @@ export async function createProblemAction(formData: FormData) {
   })) throw new ConceptLinkReminderError();
 
   const bodyHtml = await renderMarkdownContent(bodyMarkdown);
+  // Guided mode is chosen once, when an original problem is created; translations inherit it.
+  const guidedExerciseDraft =
+    !translationGroupId && formData.get(GUIDED_EXERCISE_TOGGLE_FIELD) === "on"
+      ? await parseGuidedExerciseForm(formData)
+      : null;
 
   const problem = await prisma.$transaction(async (tx) => {
     await assertDailyContentCreationQuota(tx, user);
@@ -751,6 +768,7 @@ export async function createProblemAction(formData: FormData) {
         isExercise: sharedSnapshot?.isExercise ?? isExercise,
         isOriginal: sharedSnapshot?.isOriginal ?? formData.get("isOriginal") === "true",
         isConjecture: sharedSnapshot?.isConjecture ?? isConjecture,
+        hasGuidedExercise: sharedProblem?.hasGuidedExercise ?? Boolean(guidedExerciseDraft),
         styles: sharedSnapshot?.styles ?? styles,
         showRelatedProblems: sharedSnapshot?.showRelatedProblems ?? showRelatedProblems,
         ...(translationGroupId ? { createdAt: sharedProblem?.createdAt } : {}),
@@ -764,6 +782,17 @@ export async function createProblemAction(formData: FormData) {
         thread: { create: {} }
       }
     });
+    if (guidedExerciseDraft) {
+      await tx.guidedExercise.create({
+        data: {
+          problemId: created.id,
+          authorId: user.id,
+          introMarkdown: guidedExerciseDraft.introMarkdown,
+          introHtml: guidedExerciseDraft.introHtml,
+          questions: { create: guidedExerciseDraft.questions }
+        }
+      });
+    }
     const inheritedLibraryReferences = sharedProblem
       ? await tx.problemLibraryReference.findMany({
           where: { problemId: sharedProblem.id },
@@ -1164,6 +1193,9 @@ export async function createProblemFormAction(
     }
     if (error instanceof SameTranslationTitleError) {
       return { error: error.message, errorKind: "same-translation-title" };
+    }
+    if (error instanceof GuidedExerciseValidationError) {
+      return { error: error.message };
     }
     if (error instanceof TranslationWikiLinksPreservedError) {
       return {

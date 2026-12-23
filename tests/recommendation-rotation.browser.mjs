@@ -100,7 +100,7 @@ try {
       await expect(home.getByRole('button',{name:'D’autres problèmes',exact:true})).toHaveCount(0);
       await page.goto(base+'/problems?viewLanguage=fr',{timeout:120000});
       const toggle=reader.locator('.recommendation-difficulty summary');
-      const adjust=async(label,offset,boost)=>{
+      const adjust=async(label,offset)=>{
         const id=new URL(page.url()).searchParams.get('recommendationSet');
         const previous=await db.user.findUniqueOrThrow({where:{id:user.id},select:{recommendationPreferenceVersion:true}});
         await toggle.click();
@@ -110,7 +110,7 @@ try {
           const changedId=new URL(page.url()).searchParams.get('recommendationSet');
           if(!changedId || changedId===id)return null;
           return db.recommendationBatch.findUnique({where:{id:changedId},select:{userId:true,preferenceVersion:true,difficultyBoost:true}});
-        },{timeout:20000}).toEqual({userId:user.id,preferenceVersion:previous.recommendationPreferenceVersion+1,difficultyBoost:boost});
+        },{timeout:20000}).toEqual({userId:user.id,preferenceVersion:previous.recommendationPreferenceVersion+1,difficultyBoost:0});
         assert.equal((await db.user.findUniqueOrThrow({where:{id:user.id}})).recommendationDifficultyOffset,offset);
         await expect(reader.locator('.recommendation-reader-list button').nth(2)).toHaveClass('selected');
       };
@@ -123,12 +123,14 @@ try {
       assert.ok(bounds.x>=0 && bounds.x+bounds.width<=320);
       await page.keyboard.press('Escape');
       await expect(reader.locator('.recommendation-difficulty[open]')).toHaveCount(0);
-      await adjust('Plus faciles',-2,-10);
+      await adjust('Plus faciles',-12);
       await page.waitForLoadState('networkidle');
       await page.reload({timeout:120000});
       await expect(toggle).toHaveAttribute('data-custom','true');
-      await adjust('Plus difficiles',0,10);
-      await adjust('Revenir au réglage automatique',0,0);
+      await adjust('Plus difficiles',0);
+      await expect(toggle).toHaveAttribute('data-custom','false');
+      await adjust('Plus difficiles',12);
+      await adjust('Revenir au réglage automatique',0);
       await expect(toggle).toHaveAttribute('data-custom','false');
       const expiredId=new URL(page.url()).searchParams.get('recommendationSet');
       await db.recommendationBatch.updateMany({where:{userId:user.id},data:{createdAt:new Date(Date.now()-6*3600000)}});

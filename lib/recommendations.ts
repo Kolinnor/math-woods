@@ -1,8 +1,8 @@
-import { isProblemRecommendationEligible } from "./problem-recommendation-eligibility.ts";
+import { FINAL_ONLY_DIFFICULTY, isProblemRecommendationEligible } from "./problem-recommendation-eligibility.ts";
 
 import { RECOMMENDATION_BATCH_SIZE, recommendationVariation } from "./recommendation-rotation.ts";
 
-export const RECOMMENDATION_MODEL_VERSION = 9;
+export const RECOMMENDATION_MODEL_VERSION = 10;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -153,12 +153,10 @@ const parisDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" })
 
 export type RecommendationDifficultyChange = "easier" | "harder" | "automatic";
 
-export function changeRecommendationDifficulty(offset: number, change: RecommendationDifficultyChange) {
-  const direction = change === "easier" ? -1 : change === "harder" ? 1 : 0;
-  return {
-    offset: direction ? clamp(offset + 2 * direction, -10, 10) : 0,
-    boost: direction * 10
-  };
+export function changeRecommendationDifficulty(offset: number, change: RecommendationDifficultyChange, base: number) {
+  if (change === "automatic") return 0;
+  const current = clamp(base + offset, 1, 89);
+  return clamp(current + (change === "easier" ? -12 : 12), 1, 89) - base;
 }
 
 /** Passive reading is not a failure. Only widen the relevant end of the range. */
@@ -167,10 +165,8 @@ export function recommendationDifficultyAdjustment(
   events: RecommendationActivityEvent[],
   todayDateKey: string,
   attempts: RecommendationAttempt[] = [],
-  offset = 0,
-  boost = 0
+  offset = 0
 ) {
-  const center = clamp(baseTargetDifficulty + offset + boost, 1, 89);
   const today = dateKeyDayNumber(todayDateKey);
   const active = new Map(attempts.map(attempt => [attempt.translationGroupId, attempt.status]));
   const difficultDays = new Map<string, number>();
@@ -193,18 +189,23 @@ export function recommendationDifficultyAdjustment(
     const age = today - dateKeyDayNumber(parisDate.format(attempt.updatedAt));
     if (age >= 0 && age < 28) strongSolves += Math.min(1, (28 - age) / 14);
   }
-  return { adjustedTargetDifficulty: center, offset, boost, targets: difficultyTargets(center, lower, strongSolves) };
+  return difficultyRange(baseTargetDifficulty, offset, lower, strongSolves);
 }
 
-function difficultyTargets(center: number, lower = 0, strongSolves = 0) {
+function difficultyRange(base: number, offset = 0, lower = 0, strongSolves = 0) {
+  const center = clamp(base + offset, 1, 89);
+  // Leave room for the fourth target (+6). Apply the preference after this cap so
+  // even a reader with an estimate of 89 gets easier problems on the first click.
+  const regular = clamp(Math.min(base, FINAL_ONLY_DIFFICULTY - 1 - 6) + offset, 1, FINAL_ONLY_DIFFICULTY - 1);
   const upper = Math.min(12, Math.round(5 * strongSolves));
-  return [
-    Math.max(1, center - 13 - lower),
-    Math.max(1, center - 6 - Math.floor(Math.max(0, lower - 3) / 2)),
-    center,
-    Math.min(89, center + 6 + Math.round(4 * Math.min(2, Math.max(0, strongSolves - 1)))),
+  const targets = [
+    Math.max(1, regular - 13 - lower),
+    Math.max(1, regular - 6 - Math.floor(Math.max(0, lower - 3) / 2)),
+    regular,
+    Math.min(FINAL_ONLY_DIFFICULTY - 1, regular + 6 + Math.round(4 * Math.min(2, Math.max(0, strongSolves - 1)))),
     Math.min(89, center + 13 + upper)
   ];
+  return { adjustedTargetDifficulty: center, offset, targets };
 }
 
 /** Assign the archive and discovery to suitable places on the same difficulty scale.
@@ -221,13 +222,20 @@ export function composeProblemRecommendations<T extends RecommendationSelectionC
   type Selected = T & { selectionReason: RecommendationSelectionReason };
   const limit = Math.max(0, Math.trunc(requestedLimit));
   const size = Math.min(limit, RECOMMENDATION_BATCH_SIZE);
-  const targets = options.targets ?? difficultyTargets(center);
+  const targets = options.targets ?? difficultyRange(center).targets;
   const slots: (Selected | null)[] = Array.from({ length: size }, (_, i) => options.slots?.[i] ?? null);
+  // A short batch may expand on reload. Keep its challenge at the end.
+  for (let i = 0; i < size - 1; i++) {
+    if ((slots[i]?.problem.difficulty ?? 0) < FINAL_ONLY_DIFFICULTY) continue;
+    slots[size - 1] ??= slots[i];
+    slots[i] = null;
+  }
   const used = new Set(slots.flatMap(item => item ? [item.problem.id] : []));
   const pool = candidates.flatMap(candidate => {
     const { id, difficulty } = candidate.problem;
-    if (candidate.attemptStatus || difficulty === null || difficulty < 1 || difficulty >= 90
-      || Math.abs(difficulty - center) > 25 || used.has(id)) return [];
+    if (candidate.attemptStatus || difficulty === null || difficulty < 1 || difficulty >= 90 || used.has(id)) return [];
+    const reference = difficulty < FINAL_ONLY_DIFFICULTY ? targets[2] : center;
+    if (Math.abs(difficulty - reference) > 25) return [];
     const variation = options.seed ? 8 * recommendationVariation(options.seed, id) : 0;
     const rank = candidate.score + variation - (options.avoidIds?.has(id) ? 22 : 0);
     return [{ candidate, difficulty, rank }];
@@ -241,6 +249,7 @@ export function composeProblemRecommendations<T extends RecommendationSelectionC
       const left = slots.slice(0, index).reverse().find(Boolean)?.problem.difficulty ?? 1;
       const right = slots.slice(index + 1).find(Boolean)?.problem.difficulty ?? 89;
       for (const { candidate, difficulty, rank } of pool) {
+        if (index !== size - 1 && difficulty >= FINAL_ONLY_DIFFICULTY) continue;
         if (used.has(candidate.problem.id) || !eligible(candidate)) continue;
         const distance = Math.abs(difficulty - targets[index]);
         const score = rank - distance * (index === 2 ? 7 : 4)
@@ -274,6 +283,8 @@ export function composeProblemRecommendations<T extends RecommendationSelectionC
       item.selectionReason = gap <= -9 ? "confidence" : gap >= 9 ? "challenge" : "fit";
     }
   }
+  // Never fill a short batch with extra challenges from the diagnostic ranking.
+  if (selected.length < RECOMMENDATION_BATCH_SIZE) return selected;
   // Administrators can inspect more candidates after the actual five suggestions.
   for (const { candidate } of pool) {
     if (selected.length >= limit) break;

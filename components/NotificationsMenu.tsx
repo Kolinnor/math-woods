@@ -110,10 +110,10 @@ export async function NotificationsMenu({ userId }: { userId: number }) {
                   {notification.actor && <UserAvatar user={notification.actor} size="sm" />}
                   <div>
                     <span>
-                      <strong><AsyncMarkdownInline markdown={localizedNotification.title} /></strong>
+                      <strong><AsyncMarkdownInline markdown={localizedNotification.title} links={false} /></strong>
                       <small>{formatUserShortDateTime(notification.createdAt, timeZone)}</small>
                     </span>
-                    <p><AsyncMarkdownInline markdown={localizedNotification.body} /></p>
+                    <p><AsyncMarkdownInline markdown={localizedNotification.body} links={false} /></p>
                   </div>
                 </div>
               </a>

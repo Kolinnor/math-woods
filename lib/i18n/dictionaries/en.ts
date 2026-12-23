@@ -675,10 +675,9 @@ export const en = {
       other: "Other",
       misc: "Other",
       enigma: "Puzzles",
-      "logic-computability": "Computability",
       "logic-descriptive-set-theory": "Descriptive set theory",
-      "logic-mathematical-logic": "General logic",
       "logic-model-theory": "Model theory",
+      "logic-ordinals-cardinals": "Ordinals and cardinals",
       "logic-proof-theory": "Proof theory",
       "logic-set-theory": "Set theory",
       "algebraic-topology-fundamental-group": "Fundamental groups",
@@ -936,24 +935,8 @@ export const en = {
     sortAriaLabel: "Sort problems",
     domainBrowser: {
       title: "Browse by domain",
-      allDomains: "all domains",
       showAllDomains: "Show all domains",
       collapseDomains: "Show fewer domains",
-      sortBy: "by {label}",
-      sortLabels: {
-        problemCount: "number of problems",
-        family: "theme",
-        name: "A-Z",
-        difficulty: "difficulty",
-        date: "date"
-      },
-      sortOptions: {
-        problemCount: "Number of problems",
-        family: "Theme",
-        name: "Alphabetical",
-        difficulty: "Difficulty",
-        date: "Historical date"
-      },
       showSubdomains: "Show {domain} subdomains",
       solvedCount: "{done} of {total} solved",
       contentTypeCount: "{problems} problems · {exercises} exercises"

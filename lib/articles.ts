@@ -4,6 +4,7 @@ import { canDowngradeConceptStatus, canReviewConcept, canUseAdminTools, type Per
 import { parseConceptCitations } from "./concept-citations.ts";
 import type { ProblemCitation } from "./problem-citations.ts";
 import { parseAdditionalConceptSlugs } from "./additional-concept-links.ts";
+import { parseHikeSteps, type HikeStep } from "./hike.ts";
 
 // During the admin preview, "published" means visible to the admin audience only.
 export function canAccessArticles(user: PermissionUser | null) {
@@ -22,6 +23,8 @@ export type ArticleText = {
   thumbnail: string | null;
   bodyMarkdown: string;
   additionalPages: string[];
+  // A hike has steps instead of pages: `bodyMarkdown` is then their joined text.
+  steps: HikeStep[];
   prerequisites: string;
   domainCodes: string[];
   topics: string[];
@@ -29,7 +32,7 @@ export type ArticleText = {
 };
 
 export const emptyArticle: ArticleText = {
-  title: "", summary: "", thumbnail: null, bodyMarkdown: "", additionalPages: [], prerequisites: "", domainCodes: [], topics: [], citations: []
+  title: "", summary: "", thumbnail: null, bodyMarkdown: "", additionalPages: [], steps: [], prerequisites: "", domainCodes: [], topics: [], citations: []
 };
 
 export const publicArticle = { publishedAt: { not: null }, hiddenAt: null } satisfies Prisma.ExplorationArticleWhereInput;
@@ -61,7 +64,7 @@ export const latestArticleReview = { orderBy: { id: "desc" }, take: 1, select: {
 
 export function articleSnapshot(value: Prisma.JsonValue): ArticleText {
   if (!value || Array.isArray(value) || typeof value !== "object") throw new Error("Missing article version");
-  const { title, summary, bodyMarkdown, additionalPages = [], prerequisites, domainCodes, topics, citations } = value;
+  const { title, summary, bodyMarkdown, additionalPages = [], steps = [], prerequisites, domainCodes, topics, citations } = value;
   if (typeof title !== "string" || typeof summary !== "string" || typeof bodyMarkdown !== "string" ||
       !Array.isArray(additionalPages) || !additionalPages.every(page => typeof page === "string") ||
       typeof prerequisites !== "string" || !Array.isArray(domainCodes) || !domainCodes.every(d => typeof d === "string")) {
@@ -69,7 +72,8 @@ export function articleSnapshot(value: Prisma.JsonValue): ArticleText {
   }
   const thumbnail = typeof value.thumbnail === "string" && value.thumbnail.startsWith("data:image/webp;base64,")
     ? value.thumbnail : null;
-  return { title, summary, thumbnail, bodyMarkdown, additionalPages, prerequisites, domainCodes, topics: parseAdditionalConceptSlugs(topics), citations: parseConceptCitations(citations) };
+  return { title, summary, thumbnail, bodyMarkdown, additionalPages, steps: parseHikeSteps(steps),
+    prerequisites, domainCodes, topics: parseAdditionalConceptSlugs(topics), citations: parseConceptCitations(citations) };
 }
 
 export function articleUrl(entry: Pick<ExplorationArticle, "slug" | "language">, page = 1) {

@@ -221,10 +221,7 @@
     flex-direction: row; flex-wrap: wrap; align-items: center; gap: .5rem;
   }
   .problems-page-shell .problem-domain-strip-title-row { display: contents; }
-  .problem-domain-strip-title-row > a { margin-left: auto; font-size: .875rem; text-decoration: underline; }
-  .problems-page-shell .problem-domain-strip-actions { width: auto; margin-left: auto; }
-  .problem-domain-strip-actions .problem-domain-sort-menu { left: auto; right: 0; }
-  .problem-domain-strip .problem-domain-visibility-toggle, .problem-domain-sort > button {
+  .problem-domain-strip .problem-domain-visibility-toggle {
     min-height: 40px; padding: .5rem; border-radius: 8px; box-shadow: none;
   }
   .problem-domain-tile-shell:nth-child(even) .problem-domain-subdomain-menu { left: auto; right: 0; }

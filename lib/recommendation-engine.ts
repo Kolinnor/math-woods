@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { parseContentLanguage } from "@/lib/languages";
-import { RECOMMENDABLE_PROBLEM_WHERE } from "@/lib/problem-recommendation-eligibility";
+import { FINAL_ONLY_DIFFICULTY, RECOMMENDABLE_PROBLEM_WHERE } from "@/lib/problem-recommendation-eligibility";
 import { recommendationCommunityCounts } from "@/lib/recommendation-community";
 import {
   RECOMMENDATION_MODEL_VERSION,
@@ -240,12 +240,12 @@ export async function recommendationsForUser(userId: number, requestedLimit = 5,
   // A stale tab or retried action cannot apply the same preference step twice.
   const change = requested && options.refreshKey ? options.change : undefined;
   const refresh = Boolean(options.refreshKey && (!requestedBatchId || requested) && (!options.change || change));
-  const preference = change
-    ? changeRecommendationDifficulty(user.recommendationDifficultyOffset, change)
-    : { offset: user.recommendationDifficultyOffset, boost: refresh ? 0 : batch?.difficultyBoost ?? 0 };
+  const offset = change
+    ? changeRecommendationDifficulty(user.recommendationDifficultyOffset, change, profile.targetDifficulty)
+    : user.recommendationDifficultyOffset;
   if (change) scope.preferenceVersion++;
   const adaptation = recommendationDifficultyAdjustment(
-    profile.targetDifficulty, user.recommendationEvents, dateKey, learningAttempts, preference.offset, preference.boost
+    profile.targetDifficulty, user.recommendationEvents, dateKey, learningAttempts, offset
   );
   const adaptedProfile = {
     ...profile,
@@ -265,7 +265,9 @@ export async function recommendationsForUser(userId: number, requestedLimit = 5,
         where: { ...eligible, id: { in: batch.problemIds } }, select: { ...rankingFields, ...displayFields }
       })
     : [];
-  const complete = savedRows.length === RECOMMENDATION_BATCH_SIZE;
+  // A difficulty edit may turn an earlier suggestion into a final-only problem.
+  const complete = savedRows.length === RECOMMENDATION_BATCH_SIZE && savedRows.every(row =>
+    (row.difficulty ?? 0) < FINAL_ONLY_DIFFICULTY || row.id === batch?.problemIds.at(-1));
   const [problems, community] = complete ? [savedRows, null] as const : await Promise.all([
     prisma.problem.findMany({ where: eligible, select: rankingFields }),
     recommendationCommunityCounts()
@@ -328,7 +330,7 @@ export async function recommendationsForUser(userId: number, requestedLimit = 5,
       const next = composed();
       const hasNew = !batch || next.some(item => !batch!.problemIds.includes(item.problem.id));
       const data = {
-        id: randomUUID(), ...scope, dateKey, requestKey, difficultyBoost: preference.boost,
+        id: randomUUID(), ...scope, dateKey, requestKey,
         problemIds: next.map(item => item.problem.id), selectionReasons: next.map(item => item.selectionReason)
       };
       if (change) {
@@ -337,7 +339,7 @@ export async function recommendationsForUser(userId: number, requestedLimit = 5,
           const updated = await tx.user.updateMany({
             where: { id: userId, recommendationPreferenceVersion: user.recommendationPreferenceVersion },
             data: {
-              recommendationDifficultyOffset: preference.offset,
+              recommendationDifficultyOffset: offset,
               recommendationPreferenceVersion: scope.preferenceVersion
             }
           });
@@ -347,7 +349,7 @@ export async function recommendationsForUser(userId: number, requestedLimit = 5,
           }
           return tx.recommendationBatch.create({ data });
         });
-      } else if (!batch || hasNew || batch.difficultyBoost) {
+      } else if (!batch || hasNew) {
         await prisma.recommendationBatch.createMany({ skipDuplicates: true, data });
         batch = await prisma.recommendationBatch.findUniqueOrThrow({ where: { requestKey } });
       }
@@ -356,7 +358,8 @@ export async function recommendationsForUser(userId: number, requestedLimit = 5,
     const byId = new Map(scoredCandidates.map(item => [item.problem.id, item]));
     const restore = (saved: NonNullable<typeof batch>) => saved.problemIds.map((id, index) => {
       const candidate = byId.get(id);
-      if (!candidate) return null;
+      if (!candidate || ((candidate.problem.difficulty ?? 0) >= FINAL_ONLY_DIFFICULTY
+        && index !== saved.problemIds.length - 1)) return null;
       const reason = saved.selectionReasons[index] as RecommendationSelectionReason;
       const selectionReason = !complete && reason === "archive" && !candidate.archiveEligible ? "ranked" : reason;
       return { ...candidate, selectionReason };

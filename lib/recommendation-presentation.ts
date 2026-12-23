@@ -10,7 +10,7 @@ export async function recommendationBatchView(data: Awaited<ReturnType<typeof re
   if (!data?.batchId || !data.expiresAt) return null;
   const t = dictionaryForContentLanguage(locale);
   return { id: data.batchId, expiresAt: data.expiresAt, language: data.language,
-    customDifficulty: Boolean(data.adaptation.offset || data.adaptation.boost),
+    customDifficulty: data.adaptation.offset !== 0,
     items: await Promise.all(data.recommendations.map(async ({problem}) => ({
       id: problem.id, slug: problem.slug, title: problem.title,
       titleHtml: await renderInlineMarkdown(problem.title),

@@ -1,4 +1,4 @@
-import { Bookmark, Heart, History, MessageCircle, Pencil } from "lucide-react";
+import { Clock3, Heart, History, MessageCircle, Pencil } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ActionFeedbackForm } from "@/components/ActionFeedbackForm";
@@ -55,6 +55,7 @@ export default async function ArticlePage({ params, searchParams }: Props) {
   const text = articleSnapshot(entry.revisions[0].snapshot);
   const page = articlePageNumber(query.page, 1 + text.additionalPages.length);
   const pathname = "/explorations/" + slug;
+  const hike = text.steps.length > 0;
   const href = articleUrl(entry, page);
   const original = entry.originalId && translations.find(other => other.id === entry.originalId);
   const canWrite = user && isVerifiedContributor(user);
@@ -64,6 +65,8 @@ export default async function ArticlePage({ params, searchParams }: Props) {
   const lastEventId = entry.revisions[0].reviewEvents[0]?.id ?? null;
   const liked = entry.likedBy.length > 0;
   const saved = entry.savedBy.length > 0;
+  const discussion = <ArticleDiscussion href={href} id={entry.id} revision={entry.revision} fr={fr} before={query.before}
+    steps={hike ? text.steps.map(({ id, title }) => ({ id, title })) : undefined} />;
   return <ForestPageLayout heroImage="/art/playlists-forest-lodge.webp" titleBelowHero className="essay-shell essay-reader concept-detail-page" workspaceClassName="concept-detail-workspace"
     title={<AsyncMarkdownInline markdown={text.title} />}
     description={<>
@@ -94,7 +97,7 @@ export default async function ArticlePage({ params, searchParams }: Props) {
         hrefPrefix="/explorations" page={page} addTranslationLabel={fr ? "Traduire" : "Translate"}
         createHref={canWrite && !translations.length && !entry.originalId ? atArticlePage("/explorations/new?translate=" + slug, page) : undefined} />
     </div>}>
-    <ArticleBody text={text} language={entry.language} pathname={pathname} page={page} query={{ viewLanguage: entry.language }} actions={
+    <ArticleBody text={text} articleId={entry.id} discussion={hike && discussion} language={entry.language} pathname={pathname} page={page} query={{ viewLanguage: entry.language }} actions={
       <div className="essay-toolbar">
         <form>
           <nav className="problem-rail-actions" aria-label="Exploration">
@@ -115,7 +118,7 @@ export default async function ArticlePage({ params, searchParams }: Props) {
               <span className="problem-rail-action-count">{entry._count.likedBy}</span>
             </button>}
             {canWrite && <button formAction={reactToArticle.bind(null, entry.id, "save", !saved)} aria-pressed={saved}>
-              <span className="problem-rail-action-label"><Bookmark size={16} aria-hidden="true" fill={saved ? "currentColor" : "none"} />{fr ? "Favoris" : "Bookmark"}</span>
+              <span className="problem-rail-action-label"><Clock3 size={16} aria-hidden="true" />{fr ? "À voir plus tard" : "Watch later"}</span>
             </button>}
           </nav>
         </form>
@@ -136,6 +139,6 @@ export default async function ArticlePage({ params, searchParams }: Props) {
         </details>}
       </div>
     } />
-    <ArticleDiscussion href={href} id={entry.id} revision={entry.revision} fr={fr} before={query.before} />
+    {!hike && discussion}
   </ForestPageLayout>;
 }

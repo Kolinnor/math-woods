@@ -25,6 +25,8 @@ const configurableNotificationTypes = [
   NotificationType.PROBLEM_REVIEWED,
   NotificationType.PROBLEM_EDITED,
   NotificationType.PROOF_ADDED,
+  NotificationType.HINT_ADDED,
+  NotificationType.GUIDED_EXERCISE_ADDED,
   NotificationType.SOLUTION_EDITED,
   NotificationType.LIBRARY_ENTRY_EDITED,
   NotificationType.SOLUTION_VOTED,

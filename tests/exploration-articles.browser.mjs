@@ -326,7 +326,7 @@ try {
   await confirmReview.click();
   await expect(mod.locator(".forest-page-title-strip .concept-status-reviewed")).toHaveText("Relu");
   await expect(mod.locator(".content-status-panel")).toHaveCount(0);
-  for (const name of ["J’aime", "Favoris"]) {
+  for (const name of ["J’aime", "À voir plus tard"]) {
     const button = mod.getByRole("button", { name: new RegExp(name) });
     await button.click();
     await expect(button).toHaveAttribute("aria-pressed", "true");

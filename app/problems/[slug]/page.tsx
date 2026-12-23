@@ -24,6 +24,8 @@ import { ParticleBurstZone } from "@/components/ParticleBurstZone";
 import { ProblemChallengeLauncher } from "@/components/ProblemChallengeLauncher";
 import { ProblemContestNotice } from "@/components/ProblemContestNotice";
 import { ProblemHints } from "@/components/ProblemHints";
+import { GuidedExercises, type GuidedExerciseView } from "@/components/GuidedExercises";
+import { canAddGuidedExercise, canChangeGuidedExerciseAuthor, canEditGuidedExercise, guidedExerciseInclude } from "@/lib/guided-exercises";
 import { ProblemLikePromptDialog } from "@/components/ProblemLikePromptDialog";
 import { ProblemReactions } from "@/components/ProblemReactions";
 import { ProblemRecommendationExposure } from "@/components/ProblemRecommendationExposure";
@@ -291,6 +293,7 @@ export default async function ProblemPage({
     solutionTranslationError?: string;
     translateSolution?: string;
     translateHint?: string;
+    guided?: string;
     verification?: string;
     editProposal?: string;
     viewLanguage?: string;
@@ -319,6 +322,7 @@ export default async function ProblemPage({
       domains: { orderBy: { position: "asc" } },
       spoilerTags: { include: { tag: true }, orderBy: { tag: { name: "asc" } } },
       hints: { orderBy: [{ position: "asc" }, { id: "asc" }] },
+      guidedExercises: { orderBy: [{ position: "asc" }, { id: "asc" }], include: guidedExerciseInclude },
       thread: {
         include: {
           posts: {
@@ -776,6 +780,21 @@ export default async function ProblemPage({
     problemTranslationFreshness(problem.translatedFromProblem, problem.translatedFromRevisionId),
   ]);
   const [problemBodyHtml, ...proofBodyHtml] = renderedProblemContent;
+  const guidedExerciseViews: GuidedExerciseView[] = problem.guidedExercises.map((exercise) => ({
+    id: exercise.id,
+    author: exercise.author,
+    introMarkdown: exercise.introMarkdown,
+    introHtml: exercise.introHtml,
+    canEdit: Boolean(problem.status !== "ARCHIVED" && user && canEditGuidedExercise(user, exercise)),
+    questions: exercise.questions.map((question) => ({
+      promptMarkdown: question.promptMarkdown,
+      promptHtml: question.promptHtml,
+      hintMarkdown: question.hintMarkdown,
+      hintHtml: question.hintHtml,
+      answerMarkdown: question.answerMarkdown,
+      answerHtml: question.answerHtml
+    }))
+  }));
   const proofBodyHtmlById = new Map(
     problem.proofs.map((proof, index) => [proof.id, proofBodyHtml[index] ?? proof.bodyHtml])
   );
@@ -1264,6 +1283,19 @@ export default async function ProblemPage({
         <section className="problem-statement reading-surface" data-tour-target="statement">
           <MarkdownBlock html={problemBodyHtml} />
         </section>
+        {problem.hasGuidedExercise && !canViewSolutions && (
+          <p className="quality-banner quality-unreviewed">{t.problemDetail.solutionsHiddenUntilVerified}</p>
+        )}
+        {problem.hasGuidedExercise && canViewSolutions && (problem.guidedExercises.length > 0 || (user && problem.status !== "ARCHIVED")) && (
+          <GuidedExercises
+            problemId={problem.id}
+            exercises={guidedExerciseViews}
+            locale={interfaceLocale}
+            canAdd={Boolean(problem.status !== "ARCHIVED" && user && canAddGuidedExercise(user, problem))}
+            canChangeAuthor={Boolean(problem.status !== "ARCHIVED" && user && canChangeGuidedExerciseAuthor(user))}
+            initialExerciseId={queryParams.guided ? Number(queryParams.guided) || null : null}
+          />
+        )}
         <section
           className={`problem-primary-actions${isConjecture ? " conjecture" : ""}`}
           aria-label="Problem progress"
@@ -1452,7 +1484,7 @@ export default async function ProblemPage({
           </section>
         )}
 
-        {(selectedHints.length > 0 || canManageProblemHints) && (
+        {!problem.hasGuidedExercise && (selectedHints.length > 0 || canManageProblemHints) && (
           <section id="problem-hints" className="zen-hide problem-hints-section mt-8">
             <div className="section-heading">
               <h2>{t.problemDetail.hints}</h2>
@@ -1537,6 +1569,7 @@ export default async function ProblemPage({
           </section>
         )}
 
+        {!problem.hasGuidedExercise && (
         <section id="problem-solutions" className="zen-hide proof-section mt-8" data-tour-target="help">
           <div className="section-heading">
             <h2>{t.problemDetail.solutions}</h2>
@@ -1757,6 +1790,7 @@ export default async function ProblemPage({
             )
           )}
         </section>
+        )}
 
         <section id="report" className="problem-report-section zen-hide">
           <details>

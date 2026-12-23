@@ -1,3 +1,5 @@
+import { FINAL_ONLY_DIFFICULTY } from "./problem-recommendation-eligibility.ts";
+
 export const HOME_GUEST_PROBLEM_GROUP_IDS = [
   "cmsivlyco002bqk01w80m0111", // Polynomial of prime numbers
   "cmsk3535w002pqk01x6f9lk7r", // La piece manquante
@@ -8,10 +10,12 @@ export const HOME_GUEST_PROBLEM_GROUP_IDS = [
 export function sortHomeGuestProblemsByDifficulty<T extends { difficulty: number | null; id: number }>(
   problems: readonly T[]
 ) {
-  return [...problems].sort(
+  const sorted = [...problems].sort(
     (left, right) =>
       (left.difficulty ?? Number.POSITIVE_INFINITY)
       - (right.difficulty ?? Number.POSITIVE_INFINITY)
       || left.id - right.id
   );
+  const challenge = sorted.findIndex(problem => (problem.difficulty ?? 0) >= FINAL_ONLY_DIFFICULTY);
+  return challenge === -1 ? sorted : sorted.slice(0, challenge + 1);
 }

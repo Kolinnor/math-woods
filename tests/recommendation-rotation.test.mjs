@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {composeProblemRecommendations, buildRecommendationProfile, changeRecommendationDifficulty, recommendationDifficultyAdjustment, scoreProblemRecommendation} from '../lib/recommendations.ts';
 import {isArchiveRecommendation, pausedRecommendationGroups, recommendationBatchExpiry, activeRecommendationBatchFilter} from '../lib/recommendation-rotation.ts';
+import {sortHomeGuestProblemsByDifficulty} from '../lib/home-guest-problems.ts';
 const now=new Date('2026-12-09T12:00:00Z');
 const domains={ALGEBRA:{affinity:0.8,confidence:1,evidence:10,selectedByUser:true}};
 const candidate=(id,difficulty=40,domain='ALGEBRA',extra={})=>({problem:{id,difficulty,domains:[domain]},score:80-id,confidence:0.8,...extra});
@@ -79,14 +80,50 @@ test('an easy streak does not erase demonstrated ability and explicit feedback c
   }
 });
 
-test('one click shifts the batch by twelve and retains two, preferences are bounded and reversible',()=>{
+test('each click permanently shifts the account by twelve, bounded by the usable difficulty range',()=>{
   for(const [change,sign] of [['easier',-1],['harder',1]]){
-    const {offset,boost}=changeRecommendationDifficulty(0,change);
-    assert.equal(offset,2*sign);
-    assert.equal(offset+boost,12*sign);
-    assert.equal(changeRecommendationDifficulty(10*sign,change).offset,10*sign);
-    assert.deepEqual(changeRecommendationDifficulty(offset,'automatic'),{offset:0,boost:0});
+    const offset=changeRecommendationDifficulty(0,change,38);
+    assert.equal(offset,12*sign);
+    assert.equal(changeRecommendationDifficulty(offset,change,38),24*sign);
+    assert.equal(changeRecommendationDifficulty(offset,'automatic',38),0);
+    for(const date of ['2026-12-09','2027-02-01']){
+      assert.equal(recommendationDifficultyAdjustment(38,[],date,[],offset).adjustedTargetDifficulty,38+offset);
+    }
   }
+  assert.equal(changeRecommendationDifficulty(-36,'easier',38),-37);
+  assert.equal(changeRecommendationDifficulty(48,'harder',38),51);
+  assert.equal(changeRecommendationDifficulty(-12,'harder',38),0);
+});
+
+test('only the final recommendation can reach 60, even for an archive or a high-level reader',()=>{
+  const rows=Array.from({length:89},(_,i)=>candidate(i+1,i+1,i===59?'TOPOLOGY':'ALGEBRA',
+    {score:50,archiveEligible:i===59}));
+  const levels=selection=>selection.map(item=>item.problem.difficulty);
+  const automatic=recommendationDifficultyAdjustment(89,[],'2026-12-09');
+  const easier=recommendationDifficultyAdjustment(89,[],'2026-12-09',[],-12);
+  assert.equal(easier.targets[2],automatic.targets[2]-12);
+  for(const center of [45,59,60,65,80,89]){
+    const selected=composeProblemRecommendations(rows,5,center,domains);
+    assert.equal(selected.length,5);
+    assert.ok(levels(selected).slice(0,4).every(n=>n<60));
+    if(center===89){
+      assert.equal(levels(selected).at(-1),89,'60 falls outside the 25-point challenge range');
+    }else{
+      assert.equal(levels(selected).at(-1),60);
+      assert.equal(selected.at(-1).selectionReason,'archive');
+    }
+  }
+  const hard=rows.slice(59);
+  const short=composeProblemRecommendations(hard,5,72,domains);
+  assert.deepEqual(levels(short),[60]);
+  const expanded=composeProblemRecommendations(rows,5,72,domains,{slots:short});
+  assert.equal(expanded.length,5);
+  assert.equal(expanded.at(-1),short[0]);
+  const slots=[expanded[0],null,expanded[2],expanded[3],expanded[4]];
+  const repaired=composeProblemRecommendations(hard,5,72,domains,{slots});
+  assert.deepEqual(repaired,slots.filter(Boolean));
+  assert.deepEqual(sortHomeGuestProblemsByDifficulty([candidate(1,63),candidate(2,59),candidate(3,60)]
+    .map(item=>item.problem)).map(item=>item.difficulty),[59,60]);
 });
 
 test('archive requires age, review, at least one like and a reasonable difficulty',()=>{

@@ -9,7 +9,7 @@ next-problem card shown after a solve. Admins can inspect its full scoring break
 
 `GET /api/recommendations/shadow?username=USERNAME&limit=20&language=fr`
 
-Scores and profiles are computed on demand. Model 9 stores small, user-owned selections of problem IDs and selection reasons for six hours. It persists the member’s preference separately from the computed estimate. Shadow inspection is read-only and never creates batches or impressions.
+Scores and profiles are computed on demand. Model 10 stores small, user-owned selections of problem IDs and selection reasons for six hours. It persists the member’s preference separately from the computed estimate. Shadow inspection is read-only and never creates batches or impressions.
 
 This version adapts [Thomas Lejeune’s PR #44](https://github.com/Kolinnor/math-woods/pull/44). A duration measured from creation gives readers a predictable amount of time with their selection, even across midnight.
 
@@ -41,7 +41,7 @@ Solved, started, blocked and saved-for-later translation groups, and problems au
 
 ## Centre and difficulty range
 
-Model 9 estimates a centre from the declared level and up to eight distinct successes, ordered by
+Model 10 estimates a centre from the declared level and up to eight distinct successes, ordered by
 difficulty plus two, weighted by recency (180-day half-life). Each contributes one eighth of its
 weighted difference from the starting point. The highest observation can exceed the higher of the
 starting point and second observation by at most 12 points. Easy practice can lower an explicit
@@ -50,8 +50,12 @@ The solve date takes priority over later edits to notes. Explicit feedback adds 
 either direction, fading with a 240-day half-life. “Too easy” can only raise the estimate and
 “too hard” can only lower it, including when a suggestion is dismissed.
 
-Five soft targets normally sit at −13, −6, 0, +6 and +13 from the centre. All are bounded to 1–89.
-Only the two outer targets on the relevant side widen with recent evidence.
+The first four positions always stay below 60. Their usual targets sit at −13, −6, 0 and +6
+from a centre capped at 53 before applying the account preference. This leaves room for a
+progression and lets even the strongest readers lower all four targets on the first click.
+These targets stay within 1–59. The final target uses the full adjusted estimate plus 13,
+up to 89. A selection can contain no more than one problem rated 60 or above, always last,
+including when a short selection grows or a problem is regraded.
 
 - Opening or reading, impressions and inactivity never count as failures. A recommended start still
   in progress after three Paris calendar days contributes 3 points of downward spread. An explicit
@@ -66,24 +70,24 @@ Only the two outer targets on the relevant side widen with recent evidence.
 ## Manual difficulty preference
 
 The arrow beside “Other problems” in the Problems tab offers easier, harder and automatic.
-Each direction adds two points in that direction to a signed account preference (maximum ten
-either way) and a further ten to **this batch only**. A first click therefore requests a shift
-of twelve. A plain renewal or an expired selection keeps only the account preference. Automatic clears both.
+Each click shifts the target by 12 points, bounded to 1–89. The account stores the full
+difference from the automatic estimate. That difference persists across renewals, expiry,
+devices and languages while the estimate continues to adapt. Automatic clears the difference.
 The declared mathematics level never changes. There is no rating in the client response.
 
-The preference applies across languages. Each batch stores its own temporary boost and the account
-preference version. An owned, current batch is required to change the preference. The version
-increment and first batch are written in one transaction. Old links cannot undo a later choice.
-A reload or refill of the same batch preserves its boost. Ordinary renewals keep their normal
-history within that preference version. The reset remains available if a manual choice yields no items.
+An owned, current batch is required to change the preference. The version increment and first
+batch are written in one transaction. Old links cannot undo a later choice. Ordinary renewals
+keep their normal history within that preference version. The reset remains available if a
+manual choice yields no items.
 
 ## Set composition and renewal
 
 A regular batch has up to five distinct recommendations sorted from accessible to challenging.
 The reader initially opens the middle item and remembers later choices. The next-problem card
 also starts near the middle. Quality, domain affinity, repetition and a seeded variation contribute to
-selection at each target. Prefer a new candidate at comparable difficulty. The outer limit remains
-25 points from the adjusted centre. Small catalogues may yield fewer than five candidates.
+selection at each target. Prefer a new candidate at comparable difficulty. Candidates below 60 must be
+within 25 points of the third target. Those rated 60 or above must be within 25 points of the
+full adjusted estimate. Small catalogues may yield fewer than five candidates.
 
 Reserve a suitable place for an archive if available (published, reviewed, at least 60 days old, liked
 by at least one eligible member across translations, within 15 points of the centre), then one for
@@ -143,7 +147,9 @@ candidate eligibility guardrails.
 
 ## Verification
 
-Model 9 uses the existing `20261219180000_recommendation_difficulty` schema. Earlier batches expire on upgrade. Account preferences are preserved.
+Model 10 requires `20261223170000_permanent_recommendation_offset` to widen the allowed
+account offset to ±88. Existing account offsets are preserved. Earlier batches expire on upgrade.
+New batches leave the legacy `difficultyBoost` column at zero.
 
 - `node --experimental-strip-types --test tests/recommendation-rotation.test.mjs`
 - `RUN_RECOMMENDATION_DB_TESTS=1 node --experimental-strip-types --test tests/recommendation-batches.integration.test.mjs` (local PostgreSQL only)

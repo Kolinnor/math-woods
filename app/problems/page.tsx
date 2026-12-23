@@ -29,7 +29,6 @@ import {
   domainDescription,
   domainLabel,
   parseDomainCode,
-  PROBLEM_DOMAIN_FAMILIES,
   PROBLEM_DOMAINS,
   translatedDomainLabel as translatedDomainOptionLabel,
   translatedDomainOptions
@@ -1022,7 +1021,6 @@ export default async function ProblemsPage({
 
         <ProblemDomainStrip
           domains={translatedDomainOptions(PROBLEM_DOMAINS, t.home.domainLabels)}
-          families={PROBLEM_DOMAIN_FAMILIES}
           initiallyExpanded={domainView === "all"}
           labels={t.problems.domainBrowser}
           locale={interfaceLocale}

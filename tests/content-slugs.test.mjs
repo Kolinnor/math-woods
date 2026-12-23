@@ -9,7 +9,7 @@ import * as slug from '../lib/slug.ts';
 import * as languages from '../lib/languages.ts';
 import * as translations from '../lib/translation-routing.ts';
 import * as wiki from '../lib/wikilinks.ts';
-import { renderInlineMarkdown, renderMarkdown } from '../lib/markdown.ts';
+import { renderInlineMarkdown, renderMarkdown, withoutLinks } from '../lib/markdown.ts';
 
 function load(file, modules) {
   const exports = {};
@@ -219,4 +219,15 @@ test('editor-normalized LaTeX labels and reference-style links also update', asy
   const source = `[${wiki.cleanWikiLinkLabel(title)}][resultat]\n\n[resultat]: /problems/ancien`;
   const html = await translatedMarkdown(db).renderMarkdownForContentLanguage(source, 'fr');
   assert.match(html, /Nouveau/); assert.match(html, /katex/); assert.doesNotMatch(html, /Intervalle/);
+});
+
+test('text shown inside a link never contains another link', async () => {
+  const html = await renderInlineMarkdown('Voir https://example.org/a.js, [**ceci**](https://example.org "a > b"), [[graph]] et $a<b$ <abbr>x</abbr>');
+  assert.match(html, /<a /);
+  const plain = withoutLinks(html);
+  assert.doesNotMatch(plain, /<\/?a[\s>]/);
+  assert.match(plain, /https:\/\/example\.org\/a\.js/);
+  assert.match(plain, /<strong>ceci<\/strong>/);
+  assert.match(plain, /katex/);
+  assert.equal(plain.replace(/<[^>]*>/g, ''), withoutLinks(plain).replace(/<[^>]*>/g, ''));
 });
