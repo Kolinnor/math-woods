@@ -1,19 +1,4 @@
-img[data-view-image] { cursor: zoom-in; }
-img[data-view-image]:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
-.mw-image-viewer {
-  background: var(--panel); color: var(--ink); margin: auto;
-  padding: 0; border: 0; border-radius: 12px;
-  max-width: min(94vw, 1100px); max-height: 92dvh; overflow: auto;
-}
-.mw-image-viewer::backdrop { background: rgb(12 23 16 / 75%); }
-.mw-image-viewer figure { margin: 0; padding: 0.8rem; }
-.mw-image-viewer figure > img {
-  display: block; max-width: 100%; max-height: 68dvh; margin: auto; object-fit: contain;
-}
-.mw-image-viewer figure > button { position: absolute; right: 0.7rem; top: 0.7rem; min-width: 44px; min-height: 44px; }
-.mw-image-viewer figcaption { padding: 0.8rem 0.35rem 0.25rem; overflow-wrap: anywhere; font-size: 0.9rem; }
-.mw-image-viewer figcaption p { white-space: pre-line; margin: 0.2rem 0; }
-.mw-image-viewer figcaption a { color: var(--accent); text-decoration: underline; }
+@import "./markdown-images.css";
 
 /* Final specificity bridge for the 2026 reading redesign. */
 body:has(.home-dashboard) > .site-footer {

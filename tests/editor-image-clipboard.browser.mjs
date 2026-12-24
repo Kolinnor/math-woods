@@ -52,6 +52,7 @@ for(const [engineName,engine] of [['chromium',chromium],['webkit',webkit]]) {
    await source.locator('.cm-md-image-border-toggle input').uncheck();
    const updated=(await page.locator('[name=source]').inputValue()).split('\n')[2];
    assert.ok(!updated.includes('mw-border'));assert.ok(updated.includes('mw-width-45'));
+   assert.ok(updated.endsWith(' "Titre de l’image")'));
    await target.locator('.cm-content').click({position:{x:3,y:3}});
    await copy.click();await page.waitForFunction(value=>window.clipboardText===value,updated);
    for(const mode of ['denied','missing']) {

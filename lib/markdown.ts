@@ -6,7 +6,8 @@ import { findLatexRanges } from "./latex-ranges.ts";
 import { withLatexRenderFallback } from "./safe-latex-render.ts";
 import { jsxGraphCodeBlockHtml } from "./jsxgraph.ts";
 import { extractMarkdownFolds } from "./markdown-folds.ts";
-import { markdownImageSizingFromSrc } from "./markdown-images.ts";
+import { encodeFigure, markdownImageSizingFromSrc } from "./markdown-images.ts";
+import { layoutFigures } from "./markdown-figures.ts";
 import { normalizeMarkdownQuestionMarkers } from "./markdown-question-markers.ts";
 import { replaceWikiLinks, type ResolvedWikiLink } from "./wikilinks.ts";
 
@@ -244,7 +245,7 @@ async function renderMarkdownContent(
       code: ["class"],
       details: ["class"],
       div: ["aria-busy", "aria-label", "class", "data-jsxgraph", "role"],
-      img: ["src", "alt", "title", "loading", "decoding", "style", "data-border"],
+      img: ["src", "alt", "title", "loading", "decoding", "style", "data-border", "data-mw-figure", "data-mw-width"],
       ol: ["start"],
       span: ["class", "style"],
       sup: ["aria-label", "class", "lang", "title"],
@@ -280,7 +281,13 @@ async function renderMarkdownContent(
           decoding: "async"
         };
 
-        if (sizing.width < 100) {
+        // Only accept metadata from our bounded fragment parser. During fold
+        // rendering an inner image may already have passed through this filter.
+        if (sizing.figure) {
+          imageAttribs["data-mw-figure"] = encodeFigure(sizing.figure);
+          imageAttribs["data-mw-width"] = String(sizing.width);
+          delete imageAttribs.style;
+        } else if (sizing.width < 100) {
           imageAttribs.style = `width:${sizing.width}%;max-width:100%;height:auto;`;
         }
         if (sizing.bordered) {
@@ -340,7 +347,7 @@ export async function renderMarkdown(
   blockDisplayMath = true,
   resolveWikiHref: (link: { targetSlug: string }) => string | ResolvedWikiLink = (link) => `/concepts/${link.targetSlug}`
 ) {
-  return renderMarkdownContent(markdown, missingSlugs, blockDisplayMath, resolveWikiHref);
+  return layoutFigures(await renderMarkdownContent(markdown, missingSlugs, blockDisplayMath, resolveWikiHref));
 }
 
 export async function renderInlineMarkdown(markdown: string, missingSlugs = new Set<string>()) {

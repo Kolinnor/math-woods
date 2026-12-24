@@ -22,6 +22,10 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type WheelEvent } 
 import { FieldHelp } from "@/components/FieldHelp";
 import { MarkdownInline } from "@/components/MarkdownInline";
 import { useMarkdownEditorLabels } from "@/components/markdown/MarkdownEditorLabelsContext";
+import { browserUUID } from "@/lib/browser-uuid";
+import { ImageSettings, type ImageEdit } from "./ImageSettings";
+import { attachImageMove } from "./moveImage";
+import { figureCaptionHtml } from "@/lib/figure-caption";
 import { imageUploadNetworkError, imageUploadResponseError } from "@/lib/image-upload-errors";
 import { jsxGraphFoldRangeAtLine, type JsxGraphFoldRange } from "@/lib/jsxgraph-folding";
 import { MATH_WOODS_KATEX_MACROS } from "@/lib/latex-macros";
@@ -68,6 +72,9 @@ import {
   type MarkdownHeadingShortcuts
 } from "@/lib/markdown-shortcuts";
 import {
+  legacyImageInfo,
+  pastedFigures,
+  type FigureOptions,
   markdownImageSizingFromSrc,
   markdownImageSrcWithWidth,
   normalizeMarkdownImageWidth,
@@ -194,13 +201,15 @@ type LinkMenuPosition = {
   top: number;
 };
 
-type MarkdownImageToolbarIcon = "copy" | "edit" | "delete";
+type MarkdownImageToolbarIcon = "copy" | "edit" | "delete" | "settings" | "move";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const MARKDOWN_IMAGE_TOOLBAR_ICONS: Record<
   MarkdownImageToolbarIcon,
   Array<["path" | "line" | "rect", Record<string, string>]>
 > = {
+  settings: [["path", { d: "M4 5h16M4 12h16M4 19h16M8 2v6m8 1v6m-7 1v6" }]],
+  move: [["path", { d: "M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4" }]],
   copy: [
     ["rect", { width: "14", height: "14", x: "8", y: "8", rx: "2", ry: "2" }],
     ["path", { d: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" }]
@@ -532,6 +541,7 @@ class WikiLinkWidget extends WidgetType {
   }
 }
 
+const imageSettings = Facet.define<(edit: ImageEdit) => void>();
 type ImageClipboardLabels = { copy: string; copied: string; failed: string };
 const imageClipboardLabels = Facet.define<ImageClipboardLabels, ImageClipboardLabels>({
   combine: values => values[0] ?? { copy: "Copy image", copied: "Image copied", failed: "Could not copy image" }
@@ -543,6 +553,8 @@ class MarkdownImageWidget extends WidgetType {
     readonly src: string,
     readonly width: MarkdownImageWidth,
     readonly bordered: boolean,
+    readonly markdown: string,
+    readonly options: FigureOptions,
     readonly from: number,
     readonly to: number
   ) {
@@ -550,21 +562,37 @@ class MarkdownImageWidget extends WidgetType {
   }
 
   eq(other: MarkdownImageWidget) {
-    return other.alt === this.alt && other.src === this.src && other.width === this.width && other.bordered === this.bordered && other.from === this.from && other.to === this.to;
+    return other.markdown === this.markdown && other.from === this.from && other.to === this.to;
   }
 
-  private replaceImage(view: EditorView, width: MarkdownImageWidth, bordered = this.bordered) {
-    const normalizedWidth = normalizeMarkdownImageWidth(width);
+  private replaceImage(view: EditorView, width: MarkdownImageWidth, bordered = this.bordered,
+    options = this.options, alt = this.alt, removeLegacy = false) {
+    if (!view.dom.isConnected || view.state.doc.sliceString(this.from, this.to) !== this.markdown) return false;
+    const url = markdownImageSrcWithWidth(this.src, width, bordered, options);
+    const suffix = removeLegacy ? ")" : parseMarkdownImage(this.markdown)!.suffix;
     view.dispatch({
       changes: {
         from: this.from,
         to: this.to,
-        insert: markdownImage(markdownImageSrcWithWidth(this.src, normalizedWidth, bordered), this.alt)
+        insert: "![" + alt + "](" + url + suffix
       },
       selection: { anchor: this.from },
       scrollIntoView: true
     });
     view.focus();
+    return true;
+  }
+
+  private configure(view: EditorView) {
+    const { title } = parseMarkdownImage(this.markdown)!;
+    const legacy = legacyImageInfo(title);
+    const inherited = title.split(" | ").length === 3;
+    const fields = inherited ? { credit: legacy.credit, license: legacy.license, source: legacy.source } : {};
+    view.state.facet(imageSettings)[0]?.({
+      alt: this.alt, width: this.width, options: { ...fields, ...this.options },
+      apply: (options, width, alt) => this.replaceImage(view, width, this.bordered, options,
+        alt === this.alt ? alt : alt.replace(/[\[\]\\\r\n]/g, ""), inherited)
+    });
   }
 
   private deleteImage(view: EditorView) {
@@ -660,7 +688,12 @@ class MarkdownImageWidget extends WidgetType {
   toDOM(view: EditorView) {
     const element = document.createElement("figure");
     element.className = `cm-md-image${this.bordered ? " has-border" : ""}`;
-    element.title = "Image preview";
+    const fr = document.documentElement.lang === "fr";
+    element.dataset.placement = this.options.placement ?? "center";
+    const line = view.state.doc.lineAt(this.from);
+    if (line.from === this.from && line.to === this.to) element.dataset.alone = "";
+    const settingsLabel = fr ? "Réglages de l’image" : "Image settings";
+    element.title = settingsLabel;
     element.style.width = `${this.width}%`;
 
     const image = document.createElement("img");
@@ -668,16 +701,30 @@ class MarkdownImageWidget extends WidgetType {
     image.alt = this.alt;
     image.loading = "lazy";
     image.decoding = "async";
+    image.draggable = false;
+    image.addEventListener("click", () => this.configure(view));
     element.appendChild(image);
 
-    if (this.alt) {
+    if (this.options.caption || this.alt) {
       const caption = document.createElement("figcaption");
-      caption.textContent = this.alt;
+      if (this.options.caption) caption.innerHTML = figureCaptionHtml(this.options.caption);
+      else caption.textContent = this.alt;
       element.appendChild(caption);
     }
 
     const toolbar = document.createElement("div");
     toolbar.className = "cm-md-image-toolbar";
+    const settings = document.createElement("button");
+    settings.type = "button";
+    appendToolbarIcon(settings, "settings", settingsLabel);
+    settings.addEventListener("click", () => this.configure(view));
+    const move = document.createElement("button");
+    move.type = "button";
+    appendToolbarIcon(move, "move", fr ? "Déplacer l’image (glisser ou flèches haut et bas)"
+      : "Move image (drag or use up and down arrows)");
+    move.classList.add("cm-md-image-move");
+    attachImageMove(move, view, this.from, this.to);
+    toolbar.append(settings, move);
 
     const copyButton = document.createElement("button");
     copyButton.type = "button";
@@ -713,7 +760,7 @@ class MarkdownImageWidget extends WidgetType {
 
     const editButton = document.createElement("button");
     editButton.type = "button";
-    appendToolbarIcon(editButton, "edit", "Edit Markdown source");
+    appendToolbarIcon(editButton, "edit", fr ? "Modifier la source Markdown" : "Edit Markdown source");
     editButton.addEventListener("mousedown", (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -727,7 +774,7 @@ class MarkdownImageWidget extends WidgetType {
 
     const deleteButton = document.createElement("button");
     deleteButton.type = "button";
-    appendToolbarIcon(deleteButton, "delete", "Delete image");
+    appendToolbarIcon(deleteButton, "delete", fr ? "Supprimer l’image" : "Delete image");
     deleteButton.addEventListener("mousedown", (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -741,7 +788,7 @@ class MarkdownImageWidget extends WidgetType {
 
     const borderLabel = document.createElement("label");
     borderLabel.className = "cm-md-image-border-toggle";
-    borderLabel.title = "Show a border around this image";
+    borderLabel.title = fr ? "Afficher une bordure" : "Show a border around this image";
     const borderCheckbox = document.createElement("input");
     borderCheckbox.type = "checkbox";
     borderCheckbox.checked = this.bordered;
@@ -752,13 +799,13 @@ class MarkdownImageWidget extends WidgetType {
       event.stopPropagation();
       this.replaceImage(view, this.width, borderCheckbox.checked);
     });
-    borderLabel.append(borderCheckbox, "Border");
+    borderLabel.append(borderCheckbox, fr ? "Bordure" : "Border");
     toolbar.appendChild(borderLabel);
 
     const widthLabel = document.createElement("span");
     widthLabel.className = "cm-md-image-width";
     widthLabel.textContent = `${this.width}%`;
-    widthLabel.title = "Drag an image corner to resize";
+    widthLabel.title = fr ? "Faites glisser un coin pour redimensionner" : "Drag an image corner to resize";
     toolbar.appendChild(widthLabel);
     element.appendChild(toolbar);
 
@@ -772,8 +819,14 @@ class MarkdownImageWidget extends WidgetType {
       const handle = document.createElement("button");
       handle.type = "button";
       handle.className = `cm-md-image-resize-handle cm-md-image-resize-${position}`;
-      handle.title = "Drag to resize image";
-      handle.setAttribute("aria-label", "Resize image");
+      handle.title = widthLabel.title;
+      handle.setAttribute("aria-label", fr ? "Redimensionner l’image" : "Resize image");
+      handle.addEventListener("keydown", event => {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.replaceImage(view, normalizeMarkdownImageWidth(this.width + (event.key === "ArrowRight" ? 5 : -5)));
+      });
       handle.addEventListener("pointerdown", (event) => {
         this.startResize(view, element, widthLabel, event, direction);
       });
@@ -1045,12 +1098,13 @@ function markdownImage(url: string, alt: string) {
 }
 
 function parseMarkdownImage(markdown: string) {
-  const match = markdown.match(/^!\[([^\]\n]*)\]\((\S+?)(?:\s+["'][^"']*["'])?\)$/);
+  const match = markdown.match(/^!\[([^\]\n]*)\]\((\S+?)((?:\s+(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'))?\))$/);
   if (!match) return null;
   if (!/^https?:\/\//i.test(match[2])) return null;
   const sizing = markdownImageSizingFromSrc(match[2]);
   return {
-    alt: match[1],
+    alt: match[1], suffix: match[3], title: match[4] ?? match[5] ?? "",
+    markdown, options: sizing.figure ?? {},
     src: sizing.src,
     width: sizing.width,
     bordered: sizing.bordered
@@ -1362,7 +1416,7 @@ function buildLivePreviewDecorations(state: EditorState, revealActiveLine = true
           if (!image) return;
           decorations.push(
             Decoration.replace({
-              widget: new MarkdownImageWidget(image.alt, image.src, image.width, image.bordered, node.from, node.to),
+              widget: new MarkdownImageWidget(image.alt, image.src, image.width, image.bordered, image.markdown, image.options, node.from, node.to),
               inclusive: false
             }).range(node.from, node.to)
           );
@@ -1510,6 +1564,7 @@ export function MarkdownEditor({
   const resolvedMinHeight = titleMode ? "3.25rem" : minHeight;
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
+  const [imageEdit, setImageEdit] = useState<ImageEdit | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const imageUploadingRef = useRef(false);
   const draftKeyRef = useRef<string | null>(null);
@@ -1621,6 +1676,12 @@ export function MarkdownEditor({
             ])
           ),
           previewFocusField,
+          imageSettings.of(setImageEdit),
+          EditorView.clipboardInputFilter.of((text, state) => {
+            if (!text.includes("mw-fig-")) return text;
+            const { from, to } = state.selection.main;
+            return pastedFigures(text, state.sliceDoc(0, from) + state.sliceDoc(to), browserUUID);
+          }),
           imageClipboardLabels.of({ copy: labels.copyImage, copied: labels.imageCopied, failed: labels.imageCopyFailed }),
           suppressLatexPreviewAfterLineJoin,
           liveMarkdownPreviewExtension(!titleMode),
@@ -2118,6 +2179,10 @@ export function MarkdownEditor({
 
   return (
     <div className={titleMode ? "markdown-editor markdown-editor-title" : "markdown-editor"}>
+      {imageEdit && <ImageSettings edit={imageEdit} fr={document.documentElement.lang === "fr"} close={() => {
+        setImageEdit(null);
+        requestAnimationFrame(() => viewRef.current?.focus());
+      }} />}
       {!titleMode && conflictingDraft && (
         <div className="markdown-draft-notice" role="status">
           <span>{labels.localDraftConflict}</span>

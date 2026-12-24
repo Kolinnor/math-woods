@@ -8,6 +8,16 @@ The goal is not ceremony. The goal is to stop a new fix from quietly undoing an 
 
 Entries are ordered newest first; add new dated entries above the older ones.
 
+## 2026-12-24 - Keep image attribution and avoid extra line breaks
+
+Changing a border or resizing rebuilt the image from its URL and alt text,
+dropping the optional Markdown title and its library credit. Preserve the
+authored suffix during size and border changes. Move and copy the exact image
+range. Figure metadata stays in the source fragment, outside the image request.
+A Markdown line break next to a block image must not produce an extra blank
+line. Keep normal prose breaks, display math and CodeMirror line measurements.
+See tests/markdown-figures.test.mjs and tests/markdown-figures.browser.mjs.
+
 ## 2026-12-03 - Link suggestions include accessible mathematician drafts
 
 The editor's global link search filtered mathematicians to published entries,
