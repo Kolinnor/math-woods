@@ -62,11 +62,14 @@ export function ArticleForm({ id, initialThumbnail, creationKey, originalId, ver
       const submitter = (event.nativeEvent as SubmitEvent).submitter;
       data.set("intent", submitter?.getAttribute("value") || "draft");
       if (direct) data.set("direct", "1");
+      if (process.env.MATH_WOODS_BUILD) data.set("editorBuild", process.env.MATH_WOODS_BUILD);
       setError("");
       start(async () => {
         try {
           const result = await saveArticleAction(id, version, creationKey, originalId, data);
-          if (result?.error) setError(result.error);
+          if (result && "reload" in result) {
+            window.location.replace(result.reload);
+          } else if (result?.error) setError(result.error);
         } catch {
           setError(fr ? "Échec de l’enregistrement. Réessayez." : "Could not save your work. Please retry.");
         }

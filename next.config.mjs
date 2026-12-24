@@ -1,4 +1,3 @@
-/** @type {import('next').NextConfig} */
 const securityHeaders = [
   {
     key: "Content-Security-Policy",
@@ -34,7 +33,16 @@ if (imagePublicBaseUrl) {
   }
 }
 
+/** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Use Next's build ID on both sides of a save, including when the client
+  // and server bundles are compiled in separate worker processes.
+  webpack(config, { buildId, webpack }) {
+    config.plugins.push(new webpack.DefinePlugin({
+      "process.env.MATH_WOODS_BUILD": JSON.stringify(buildId)
+    }));
+    return config;
+  },
   typedRoutes: true,
   poweredByHeader: false,
   output: "standalone",

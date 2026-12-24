@@ -30,7 +30,14 @@ export function isClientBundleError(error: Error | null | undefined) {
   if (isChunkLoadError(error)) return true;
 
   const message = error?.message ?? "";
-  return /\b[a-z_$][\w$]*\[[a-z_$][\w$]*\] is not a function\b/i.test(message);
+  if (/\b[a-z_$][\w$]*\[[a-z_$][\w$]*\] is not a function\b/i.test(message)) return true;
+
+  // After deployment, an old webpack runtime may try to call a module factory
+  // that only exists in the new build. Only match the throwing frame: ordinary
+  // application errors can also have webpack further down the stack.
+  if (!/^Cannot read properties of undefined \(reading ['"]call['"]\)$/.test(message)) return false;
+  const frame = error?.stack?.split("\n").find(line => /^\s*at\s/.test(line) || line.includes("@"));
+  return /\/_next\/static\/chunks\/webpack-[a-f0-9]+\.js(?:\?[^:\s)]*)?:\d+:\d+\)?\s*$/i.test(frame ?? "");
 }
 
 export function clientBundleErrorSignature(error: Error | null | undefined) {

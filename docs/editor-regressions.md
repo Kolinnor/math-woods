@@ -8,6 +8,17 @@ The goal is not ceremony. The goal is to stop a new fix from quietly undoing an 
 
 Entries are ordered newest first; add new dated entries above the older ones.
 
+## 2026-12-24 - Reopen saved exploration drafts after a deployment
+
+An editor opened before a deployment could save the draft successfully, then
+render an error page when its old webpack runtime tried to load the new
+ArticleForm. For saves and previews, compare the editor build only after a
+successful write. If it differs, return just the server-generated destination
+and use a fresh GET. Never replay a save or reload a form on a conflict.
+Only treat a missing `call` as a bundle failure when the throwing frame is
+the webpack runtime. Keep the existing cooldown. See
+`tests/exploration-draft-save.browser.mjs` and `tests/core.test.ts`.
+
 ## 2026-12-24 - Keep image attribution and avoid extra line breaks
 
 Changing a border or resizing rebuilt the image from its URL and alt text,

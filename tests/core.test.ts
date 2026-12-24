@@ -3567,6 +3567,18 @@ assert.equal(
   true
 );
 assert.equal(shouldReloadForClientBundleError(new Error("Ordinary render failure"), null), false);
+const missingFactory = new TypeError("Cannot read properties of undefined (reading 'call')");
+const runtimeFrame = "    at r (https://mathwoods.org/_next/static/chunks/webpack-1d9c6c1624b3d499.js:1:128)";
+const componentFrame = "    at s (https://mathwoods.org/_next/static/chunks/1255-7b4b5a04291b6a94.js:1:151601)";
+missingFactory.stack = [missingFactory.toString(), runtimeFrame, componentFrame].join("\n");
+assert.equal(isChunkLoadError(missingFactory), false);
+assert.equal(shouldReloadForClientBundleError(missingFactory, null, 10_000), true);
+assert.equal(shouldReloadForClientBundleError(missingFactory, "10000", 10_001), false);
+assert.equal(clientBundleErrorSignature(missingFactory), "https://mathwoods.org/_next/static/chunks/webpack-1d9c6c1624b3d499.js");
+missingFactory.stack = [missingFactory.toString(), componentFrame, runtimeFrame].join("\n");
+assert.equal(isClientBundleError(missingFactory), false);
+missingFactory.stack = undefined;
+assert.equal(isClientBundleError(missingFactory), false);
 
 const imageKeyDate = new Date("2026-07-01T12:00:00.000Z");
 assert.equal(

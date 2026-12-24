@@ -259,10 +259,18 @@ export async function saveArticleAction(id: number | null, version: number, crea
     console.error("Article save failed", e instanceof Error ? e.name : "Unknown error");
     return fail(fr ? "Enregistrement impossible. Vérifiez la longueur des champs et réessayez." : "Unable to save. Check the field lengths and retry.");
   }
-  revalidatePath("/explorations", "layout");
   const path = "/explorations/" + target.slug;
   const href = publish ? articleUrl(target) : intent === "preview" ? path + "/preview" : path + "/edit?saved=1";
-  redirect(atArticlePage(href, page) as never);
+  const destination = atArticlePage(href, page);
+  // A stale tab cannot render the new build's components. Only once the
+  // transaction has committed, return a plain URL for a fresh GET. Invalidating
+  // the route here would also stream the incompatible component tree.
+  const editorBuild = data.get("editorBuild");
+  if (!publish && editorBuild && editorBuild !== process.env.MATH_WOODS_BUILD) {
+    return { reload: destination };
+  }
+  revalidatePath("/explorations", "layout");
+  redirect(destination as never);
 }
 
 export async function reactToArticle(id: number, kind: "like" | "save", active: boolean) {
