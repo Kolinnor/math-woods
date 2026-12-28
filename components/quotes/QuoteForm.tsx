@@ -16,8 +16,8 @@ export type QuoteValues = {
   person: LibraryEntryOption | null; reference: LibraryEntryOption | null;
 };
 
-export function QuoteForm({ locale, admin, initial, translating }: {
-  locale: "fr" | "en"; admin: boolean; initial: QuoteValues | null; translating: boolean;
+export function QuoteForm({ locale, admin, initial, translating, filters }: {
+  locale: "fr" | "en"; admin: boolean; initial: QuoteValues | null; translating: boolean; filters: string;
 }) {
   const fr = locale === "fr";
   const editing = initial && !translating;
@@ -36,7 +36,7 @@ export function QuoteForm({ locale, admin, initial, translating }: {
     provenance: reference?.label ?? source, dateLabel, passage
   };
   return <ActionFeedbackForm className="mw-quote-form panel" action={saveQuoteAction.bind(null,
-    editing ? initial.id : null, translating ? initial!.id : null
+    editing ? initial.id : null, translating ? initial!.id : null, editing ? filters : ""
   )}>
     {editing && <input type="hidden" name="version" value={initial.version} />}
     {translating && initial && <div>
@@ -110,7 +110,7 @@ export function QuoteForm({ locale, admin, initial, translating }: {
     </div>}
     <div className="mw-quote-tools">
       <button type="submit">{editing ? (fr ? "Enregistrer" : "Save") : (fr ? "Publier" : "Publish")}</button>
-      <Link href="/library/quotes" className="button secondary">{fr ? "Annuler" : "Cancel"}</Link>
+      <Link href={filters ? `/library/quotes?${filters}` : "/library/quotes"} className="button secondary">{fr ? "Annuler" : "Cancel"}</Link>
     </div>
   </ActionFeedbackForm>;
 }

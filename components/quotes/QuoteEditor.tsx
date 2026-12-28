@@ -1,12 +1,13 @@
 import { notFound, redirect } from "next/navigation";
-import { LibraryPageLayout } from "@/components/library/LibraryPageLayout";
-import { LibraryTabs } from "@/components/library/LibraryTabs";
+import { quoteEditorHref } from "@/lib/quote-links";
 import { QuoteForm } from "@/components/quotes/QuoteForm";
 import { prisma } from "@/lib/db";
 import { getInterfaceLocale } from "@/lib/i18n/server";
 import { localizedTranslation } from "@/lib/library-queries";
 
-export async function QuoteEditor({ slug, translate = false, admin }: { slug?: string; translate?: boolean; admin: boolean }) {
+export async function QuoteEditor({ slug, translate = false, admin, filters }: {
+  slug?: string; translate?: boolean; admin: boolean; filters: string;
+}) {
   const locale = await getInterfaceLocale();
   const fr = locale === "fr";
   const original = slug ? await prisma.quote.findFirst({
@@ -29,7 +30,7 @@ export async function QuoteEditor({ slug, translate = false, admin }: { slug?: s
     });
     if (existing) {
       if (existing.archivedAt) redirect("/library/quotes?status=archived");
-      redirect(`/library/quotes/${existing.slug}/edit`);
+      redirect(quoteEditorHref("edit", existing.slug, filters));
     }
   }
   const person = original?.mathematician;
@@ -52,8 +53,9 @@ export async function QuoteEditor({ slug, translate = false, admin }: { slug?: s
   } : null;
   const title = translate ? (fr ? "Traduire la citation" : "Translate quote")
     : original ? (fr ? "Modifier la citation" : "Edit quote") : (fr ? "Ajouter une citation" : "Add a quote");
-  return <LibraryPageLayout title={title} locale={locale}>
-    <LibraryTabs active="quotes" locale={locale} />
-    <QuoteForm key={slug ?? "new"} admin={admin} initial={initial} locale={locale} translating={translate} />
-  </LibraryPageLayout>;
+  return <section id="quote-editor" aria-labelledby="quote-editor-title">
+    <h2 id="quote-editor-title">{title}</h2>
+    <QuoteForm key={`${translate}:${slug ?? "new"}`} admin={admin} initial={initial}
+      locale={locale} translating={translate} filters={filters} />
+  </section>;
 }

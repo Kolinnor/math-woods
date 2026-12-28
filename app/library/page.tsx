@@ -1,5 +1,6 @@
 import { LibraryStatus } from "@prisma/client";
 import Link from "next/link";
+import { quoteHref } from "@/lib/quote-links";
 import { quoteSearch } from "@/lib/quote-search";
 import { ArrowRight, BookOpen, Clock3, Quote, Search, Settings2, UsersRound } from "lucide-react";
 import { ContentLanguageFallback } from "@/components/ContentLanguageFallback";
@@ -258,7 +259,7 @@ async function searchLibrary(q: string, locale: "en" | "fr") {
     { path: "/library/history", room: "history", label: locale === "fr" ? "Histoire" : "History", items: milestones.map((entry) => { const translation = localizedTranslation(entry.translations, locale); return { href: `/library/history/${entry.slug}`, title: translation?.title ?? entry.slug, language: translation?.language ?? null }; }) },
     { path: "/library/mathematicians", room: "people", label: locale === "fr" ? "Mathématiciens" : "Mathematicians", items: mathematicians.map((entry) => { const translation = localizedTranslation(entry.translations, locale); return { href: `/library/mathematicians/${entry.slug}`, title: translation?.displayName ?? entry.name, language: translation?.language ?? null }; }) },
     { path: "/library/quotes", room: "quotes", label: locale === "fr" ? "Citations" : "Quotes", items: quotes.map(entry => ({
-      href: `/quotes/${entry.slug}`, title: entry.text.length > 95 ? entry.text.slice(0, 94) + "…" : entry.text, language: entry.language
+      href: quoteHref(entry.slug, true), title: entry.text.length > 95 ? entry.text.slice(0, 94) + "…" : entry.text, language: entry.language
     })) },
     { path: "/library/references", room: "references", label: locale === "fr" ? "Références" : "References", items: references.map((entry) => { const translation = localizedTranslation(entry.translations, locale); return { href: `/library/references/${entry.slug}`, title: translation?.displayTitle ?? entry.canonicalTitle, language: translation?.language ?? null }; }) }
   ];

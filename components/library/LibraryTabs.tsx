@@ -21,7 +21,7 @@ export function LibraryTabs({ active, locale }: { active?: LibrarySection; local
     <nav className="library-nav" aria-label={copy.title}>
       <LibraryNavTrack>
         {tabs.map(({ key, href, label, icon: Icon }) => (
-          <Link key={key} href={href as never} className="library-nav-link" data-section={key} aria-current={active === key ? "page" : undefined}>
+          <Link key={key} href={href as never} scroll={false} className="library-nav-link" data-section={key} aria-current={active === key ? "page" : undefined}>
             <Icon size={16} aria-hidden="true" />
             <span>{label}</span>
           </Link>

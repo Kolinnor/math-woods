@@ -29,8 +29,16 @@
   white-space: pre-wrap;
   text-wrap: pretty;
   position: relative;
-  overflow-x: auto;
   z-index: 1;
+}
+/* Keep scrolling on wide formulas only. Setting overflow-x on the quote
+   also enables vertical scrolling at fractional line heights. */
+.mw-quote blockquote > span > .katex {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: middle;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 .mw-quote blockquote .katex-display { overflow-x: auto; overflow-y: hidden; padding-block: .2em; }
 .mw-quote-credit { display: flex; align-items: center; gap: .75rem; margin-top: .9rem; font-size: .9rem; }
@@ -71,11 +79,22 @@
   min-width: 0;
 }
 .mw-quote-related, .mw-quote-list, .mw-quote-form details[open] .mw-quote-extra { margin-top: 1rem; }
+.mw-quote-item, #quote-editor { scroll-margin-top: calc(var(--mw-header-height, 124px) + 1rem); }
+.mw-quote-item[aria-current="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mw-quote-details { padding: .5rem 1rem; font-size: .9rem; }
+.mw-quote-details summary { width: fit-content; color: var(--accent); cursor: pointer; font-weight: 600; }
+.mw-quote-context { display: grid; gap: .75rem; margin-block: .75rem .25rem; overflow-wrap: anywhere; }
+.mw-quote-context .quote-related { align-items: baseline; }
+.mw-quote-context .quote-related:empty { display: none; }
+.mw-quote-context > * { min-width: 0; }
+#quote-editor .mw-quote-form textarea { min-height: 0; }
+#quote-editor .mw-quote-form { margin: .75rem 0 0; max-width: none; }
 .mw-quote-item { min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
 .mw-quote-item .mw-quote { border: 0; border-radius: 10px 10px 0 0; }
 .mw-quote-tools { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .85rem; min-width: 0; }
 .mw-quote-item .mw-quote-tools { border-top: 1px solid var(--line); padding: .5rem 1rem; color: var(--muted); }
-.mw-quote-item .mw-quote-tools a { display: inline-flex; gap: .35rem; align-items: center; margin-left: auto; font-size: .85rem; min-height: 2.3rem; }
+.mw-quote-item .mw-quote-tools a:first-of-type { margin-left: auto; }
+.mw-quote-item .mw-quote-tools a { display: inline-flex; gap: .35rem; align-items: center; font-size: .85rem; min-height: 2.3rem; }
 .mw-quote-tools form button { font-size: .82rem; padding: .3rem .6rem; min-height: 2.3rem; }
 .mw-quote-form { max-width: 54rem; margin: 1.25rem auto; padding: clamp(.85rem, 3vw, 1.75rem); gap: 1.2rem; }
 .mw-quote-form label:not(.checkbox-field) { display: grid; gap: .35rem; font-weight: 600; min-width: 0; align-content: start; font-size: .89rem; }
@@ -89,5 +108,5 @@
 @media (max-width: 540px) {
   .mw-quote-form :is(textarea, select, input:not([type=checkbox])) { font-size: 1rem; }
   .mw-quote-item .mw-quote-tools { padding: .5rem .7rem; }
-  .mw-quote-item .mw-quote-tools a { margin-left: 0; }
+  .mw-quote-item .mw-quote-tools a:first-of-type { margin-left: 0; }
 }

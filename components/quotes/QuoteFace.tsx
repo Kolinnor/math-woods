@@ -1,3 +1,4 @@
+import type { Route } from "next";
 import type { ReactNode } from "react";
 import type { QuoteAttribution } from "@prisma/client";
 import Link from "next/link";
@@ -43,8 +44,8 @@ export function QuoteText({ text }: { text: string }) {
   return <>{pieces}{text.slice(start)}</>;
 }
 
-export function QuoteFace({ quote, locale, slug, daily = false, portrait }: {
-  quote: QuoteContent; locale: "fr" | "en"; slug?: string; daily?: boolean;
+export function QuoteFace({ quote, locale, href, daily = false, portrait }: {
+  quote: QuoteContent; locale: "fr" | "en"; href?: Route; daily?: boolean;
   portrait?: { portraitUrl?: string | null; portraitCrop?: unknown } | null;
 }) {
   const fr = locale === "fr";
@@ -63,6 +64,6 @@ export function QuoteFace({ quote, locale, slug, daily = false, portrait }: {
   </>;
   const content = daily ? <div className="mw-quote-interlude">{image}<div>{body}</div></div> : body;
   return <div className={daily ? "mw-quote mw-quote-daily" : "mw-quote"}>
-    {slug ? <Link className="mw-quote-link" href={`/quotes/${slug}`}>{content}</Link> : content}
+    {href ? <Link className="mw-quote-link" href={href}>{content}</Link> : content}
   </div>;
 }

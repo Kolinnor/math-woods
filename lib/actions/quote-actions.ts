@@ -11,6 +11,7 @@ import { localizedTranslation } from "@/lib/library-queries";
 import { renderMarkdownForContentLanguage } from "@/lib/translated-markdown";
 import { canUseAdminTools } from "@/lib/permissions";
 import { assertRateLimit, isRateLimitError } from "@/lib/rate-limit";
+import { quoteHref } from "@/lib/quote-links";
 import { uniqueSlug } from "@/lib/unique-slug";
 import { visibleProblemWhere } from "@/lib/problem-visibility";
 
@@ -24,7 +25,7 @@ function relatedSlugs(input: string, type: "problems" | "concepts") {
 }
 
 export async function saveQuoteAction(
-  editId: number | null, translationOf: number | null, _state: FormFeedbackState, data: FormData
+  editId: number | null, translationOf: number | null, filters: string, _state: FormFeedbackState, data: FormData
 ): Promise<FormFeedbackState> {
   const user = await requireModerator();
   const admin = canUseAdminTools(user);
@@ -134,7 +135,7 @@ export async function saveQuoteAction(
     throw error;
   }
   refreshQuotes();
-  redirect(`/quotes/${slug}`);
+  redirect(quoteHref(slug, true, filters));
 }
 
 function refreshQuotes() {

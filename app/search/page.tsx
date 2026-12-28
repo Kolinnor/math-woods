@@ -5,6 +5,8 @@ import { ContentLanguageFallback } from "@/components/ContentLanguageFallback";
 import Link from "next/link";
 import { ForestPageLayout } from "@/components/ForestPageLayout";
 import { LiveSearchForm } from "@/components/LiveSearchForm";
+import { quoteHref } from "@/lib/quote-links";
+import { canUseModerationTools } from "@/lib/permissions";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { translatedDomainLabel } from "@/lib/domains";
@@ -292,7 +294,7 @@ export default async function SearchPage({
           <h2 className="mb-3 font-semibold">{t.searchPage.quotes}</h2>
           <div className="grid gap-3">
             {rankedQuotes.map((quote) => (
-              <Link key={quote.id} href={`/quotes/${quote.slug}`} className="panel block p-4">
+              <Link key={quote.id} href={quoteHref(quote.slug, Boolean(user && canUseModerationTools(user)))} className="panel block p-4">
                 <div className="font-medium">"{quote.text}"<ContentLanguageFallback language={quote.language} expectedLanguage={preferredLanguage} /></div>
                 <div className="muted mt-1 text-xs">{quote.attributedTo ?? quote.provenance}</div>
               </Link>

@@ -23,12 +23,17 @@
   padding: 26px 32px 64px;
 }
 
+/* Keep the tab row in place even when the next catalogue has very few entries. */
+.library-root .forest-page-workspace:has(.library-nav) {
+  min-height: calc(100svh - var(--mw-header-height));
+}
+
 .library-root .forest-page-hero {
   min-height: 250px;
 }
 
 .library-root .forest-page-hero-content {
-  gap: 20px;
+  gap: 8px 20px;
   max-width: 1240px;
   padding: 132px 32px 26px;
 }
@@ -39,7 +44,6 @@
 .library-root .forest-page-hero-meta { flex-shrink: 0; min-width: 0; }
 .library-root .forest-page-hero-actions { margin-top: 0; }
 
-.library-root .library-home .forest-page-hero { min-height: 330px; }
 .library-root .library-home .forest-page-hero h1 { font-size: clamp(2.4rem, 5vw, 3.6rem); }
 .library-root .library-home .forest-page-hero-description { font-size: 16px; }
 
@@ -1973,7 +1977,6 @@ a.library-link-title:hover { color: var(--mw-green); text-decoration-color: var(
   .library-root .forest-page-workspace { padding: 18px 16px 48px; }
   .library-root .forest-page-hero { min-height: 220px; }
   .library-root .forest-page-hero-content { padding: 96px 16px 18px; flex-direction: column; align-items: flex-start; }
-  .library-root .library-home .forest-page-hero { min-height: 280px; }
   .library-root .forest-page-hero-meta { justify-items: start; text-align: left; }
   .library-root .forest-page-hero-compact { height: 86px; min-height: 86px; }
   .library-root .forest-page-title-strip { padding: 20px 16px 0; }

@@ -1,8 +1,8 @@
+import { redirect } from "next/navigation";
 import { requireModerator } from "@/lib/auth";
-import { canUseAdminTools } from "@/lib/permissions";
-import { QuoteEditor } from "@/components/quotes/QuoteEditor";
+import { quoteEditorHref } from "@/lib/quote-links";
 
 export default async function EditQuotePage({ params }: { params: Promise<{ slug: string }> }) {
-  const user = await requireModerator();
-  return <QuoteEditor admin={canUseAdminTools(user)} slug={(await params).slug} />;
+  await requireModerator();
+  redirect(quoteEditorHref("edit", (await params).slug));
 }

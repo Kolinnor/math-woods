@@ -47,10 +47,17 @@ async function fits(page) {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), page.url());
 }
 
+const quotePath = (slug, library = false) => `${library ? "/library" : ""}/quotes?quote=${slug}#quote-${slug}`;
+
 async function submit(page) {
   const form = page.locator(".mw-quote-form");
   await form.locator('button[type="submit"]').click();
-  await expect(page).toHaveURL(url => url.pathname.startsWith("/quotes/"));
+  await expect(page).toHaveURL(url => url.pathname === "/library/quotes" && url.searchParams.has("quote"));
+  await expect(form).toHaveCount(0);
+  const current = page.locator(".mw-quote-item[aria-current=true]");
+  await expect(current).toHaveAttribute("id", "quote-" + new URL(page.url()).searchParams.get("quote"));
+  await expect(current.locator(".mw-quote-details")).toHaveAttribute("open", "");
+  await expect(current.locator("blockquote")).toBeInViewport();
 }
 
 try {
@@ -94,7 +101,10 @@ try {
     slug: key, title: "Définition", bodyHtml: "<p>Terme</p>", bodyMarkdown: "Terme", language: "fr", canAppearInConceptBrowser: true
   } });
 
-  await admin.goto(library + "/new");
+  await admin.goto(library);
+  await admin.getByRole("link", { name: "Ajouter une citation" }).click();
+  await expect(admin).toHaveURL(url => url.pathname === library && url.searchParams.has("add"));
+  await expect(admin.locator(".library-catalogue-form")).toBeVisible();
   const form = admin.locator(".mw-quote-form");
   // React must have attached the form handlers before simulating keyboard input.
   await form.locator(".cm-content").first().waitFor({ state: "attached" });
@@ -117,16 +127,22 @@ try {
   await form.locator("details > summary").first().click();
   await form.locator("[name=problemSlugs]").fill(baseURL + "/problems/" + key);
   await form.locator("[name=conceptSlugs]").fill(key);
+  await form.locator("[name=provenanceDetails]").fill("Édition de test");
   await check.check();
   await expect(picked(admin).locator(".katex")).toBeVisible();
   if (screenshots) await form.screenshot({path: "../quotation-form.png"});
   await submit(admin);
   const entry = await db.quote.findFirstOrThrow({ where: { text: math } });
-  const path = "/quotes/" + entry.slug;
+  const path = quotePath(entry.slug);
+  const oldPath = "/quotes/" + entry.slug;
+  await expect(admin.locator(".mw-quote-item[aria-current=true]")).toContainText("Édition de test");
+  await expect(admin.locator(".mw-quote-context a[href^='/library/']")).toHaveCount(2);
   assert.equal(entry.mathematicianId, person.id);
   assert.equal(entry.referenceId, book.id);
   assert.equal(entry.homeEligible, true);
-  await guest.goto(path);
+  await guest.goto(oldPath);
+  await expect(guest).toHaveURL(url => url.pathname === "/quotes" && url.searchParams.get("quote") === entry.slug);
+  await expect(guest.locator(".mw-quote-details[open]")).toContainText("Édition de test");
   await expect(guest.locator(".mw-quote blockquote .katex")).toBeVisible();
   await expect(guest.locator('a[href^="/library/"]')).toHaveCount(0);
   await expect(guest.locator('a[href*="/problems/' + key + '"]').first()).toBeVisible();
@@ -141,6 +157,8 @@ try {
     await expect(reader.locator(".home-recommendation-grid > a")).toHaveCount(2);
     await expect(picked(reader)).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await expect(picked(reader).locator(".mw-quote-interlude")).toBeVisible();
+    await expect(picked(reader).locator("blockquote")).toHaveCSS("overflow-y", "visible");
+    await expect(picked(reader).locator("blockquote")).toHaveCSS("overflow-x", "visible");
     await expect(picked(reader).locator("a")).toHaveAttribute("href", path);
     await expect(portrait(reader)).toBeVisible();
     await expect(portrait(reader)).toHaveAttribute("src", portraitUrl);
@@ -172,12 +190,13 @@ try {
   await expect(portrait(guest)).toHaveCSS("object-position", "50% 0%");
   if (screenshots) await picked(guest).screenshot({path: "../quotation-unframed.png"});
   await admin.goto(library + "/" + entry.slug + "/edit");
+  await expect(admin).toHaveURL(url => url.pathname === library && url.searchParams.get("edit") === entry.slug);
   await expect(portrait(admin)).toHaveAttribute("src", portraitUrl);
   console.log("Published portrait, crop, preview, withdrawal and missing image OK");
   for (const catalogue of ["mathematicians", "references"]) {
     const linkedPage = await trusted.context().newPage();
     await linkedPage.goto("/library/" + catalogue + "/" + key + "?lang=fr");
-    await expect(linkedPage.locator(".mw-quote-related a")).toHaveAttribute("href", path);
+    await expect(linkedPage.locator(".mw-quote-related a")).toHaveAttribute("href", quotePath(entry.slug, true));
     await linkedPage.close();
   }
   await admin.goto(library + "?status=eligible&author=Ada&language=fr");
@@ -187,7 +206,12 @@ try {
   await trusted.goto(library + "?q=Carnet");
   await expect(trusted.locator(".mw-quote-item")).toHaveCount(1);
   await fits(trusted);
-  await trusted.goto(library + "/new?translate=" + entry.slug);
+  await trusted.locator(".mw-quote-item summary").first().click();
+  await expect(trusted.locator(".mw-quote-context")).toBeVisible();
+  if (screenshots) await trusted.locator(".mw-quote-item").screenshot({path: "../quote-details-mobile.png"});
+  await trusted.getByRole("link", { name: "Traduire", exact: true }).click();
+  await expect(trusted).toHaveURL(url => url.pathname === library && url.searchParams.get("q") === "Carnet");
+  await expect(trusted.locator(".mw-quote-list")).toBeVisible();
   await expect(trusted.locator("[name=homeEligible]")).toHaveCount(0);
   await trusted.locator(".mw-quote-form .cm-content").first().waitFor({ state: "attached" });
   await trusted.locator("[name=text]").fill("A square is a sum of odd numbers.");
@@ -196,22 +220,31 @@ try {
   assert.equal(translation.translationGroupId, entry.translationGroupId);
   assert.equal(translation.homeEligible, false);
   await guest.goto(path);
-  await expect(guest.locator('.translation-menu a[href*="' + translation.slug + '"]')).toHaveCount(1);
+  await guest.locator('.mw-quote-tools a[hreflang="en"]').click();
+  await expect(guest.locator(".mw-quote-item[aria-current=true] blockquote")).toContainText("A square");
+  await expect(guest.locator(".mw-quote-item")).toHaveCount(1);
   console.log("Language selection, translation, catalogue filters and both backlinks OK");
 
-  await trusted.goto(library + "/" + entry.slug + "/edit");
+  await trusted.goto(library + "?q=Carnet&language=fr");
+  await trusted.getByRole("link", { name: "Modifier", exact: true }).click();
+  await expect(trusted.locator("#quote-editor")).toBeVisible();
+  await trusted.getByRole("link", { name: "Annuler" }).click();
+  await expect(trusted.locator("#quote-editor")).toHaveCount(0);
+  assert.equal(new URL(trusted.url()).searchParams.get("q"), "Carnet");
+  await trusted.getByRole("link", { name: "Modifier", exact: true }).click();
   await fits(trusted);
   await expect(trusted.locator("[name=homeEligible]")).toHaveCount(0);
   await trusted.locator(".mw-quote-form .cm-content").first().waitFor({ state: "attached" });
   await trusted.locator("[name=text]").fill("Une nouvelle version du texte.");
   await submit(trusted);
+  assert.equal(new URL(trusted.url()).searchParams.get("q"), "Carnet");
   assert.equal((await db.quote.findUniqueOrThrow({where:{id:entry.id}})).homeEligible, false);
   await guest.goto("/");
   await expect(picked(guest)).toHaveCount(0);
   await admin.goto(library + "?language=fr");
   await admin.locator(".mw-quote-item form button").click();
   await expect(admin.locator(".mw-quote-item")).toHaveCount(0);
-  await guest.goto(path);
+  await guest.goto(oldPath);
   await expect(guest.locator(".mw-quote")).toHaveCount(0);
   await guest.goto("/search?q=nouvelle");
   await expect(guest.locator('a[href="' + path + '"]')).toHaveCount(0);
@@ -229,10 +262,23 @@ try {
   await db.quoteDay.updateMany({where:{quoteId:entry.id},data:{dateKey:"2020-01-01"}});
   for (const [index, expected] of [second, third, entry].entries()) {
     await guest.goto("/");
-    await expect(picked(guest).locator("a")).toHaveAttribute("href","/quotes/" + expected.slug);
+    await expect(picked(guest).locator("a")).toHaveAttribute("href",quotePath(expected.slug));
     await db.quoteDay.updateMany({where:{dateKey:{gt:"2020-01-04"}},data:{dateKey:"2020-01-0" + (index + 2)}});
   }
   console.log("No repeat before every eligible quote has appeared");
+  await db.quote.createMany({data: Array.from({length:61},(_,i)=>({
+    slug: key + "-older-" + i, text: "Exemple " + i, language: "fr"
+  }))});
+  await admin.goto(oldPath);
+  await expect(admin).toHaveURL(url => url.pathname === library && url.searchParams.get("quote") === entry.slug);
+  await expect(admin.locator(".mw-quote-item[aria-current=true] blockquote")).toContainText("Une nouvelle version");
+  await expect(admin.locator(".pagination-status")).toContainText("3");
+  await expect(admin.locator(".mw-quote-item[aria-current=true] blockquote")).toBeInViewport();
+  await guest.goto(path);
+  await expect(guest.locator(".mw-quote-item[aria-current=true] blockquote")).toContainText("Une nouvelle version");
+  await expect(guest.locator(".mw-quote-item")).toHaveCount(61);
+  await fits(guest);
+  console.log("Old bookmarks, exact translation, inline editing, paging and filters OK");
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();
