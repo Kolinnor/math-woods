@@ -24,7 +24,10 @@ export async function GET(request: Request) {
 
   if (kind === "mathematician") {
     const people = await searchMathematicians(q, language);
-    return Response.json({ results: people.slice(0, 8).map(person => ({ id: person.id, label: localizedTranslation(person.translations, language)?.displayName ?? person.name, detail: person.lifespan })) }, { headers });
+    return Response.json({ results: people.slice(0, 8).map(person => ({
+      id: person.id, label: localizedTranslation(person.translations, language)?.displayName ?? person.name,
+      detail: person.lifespan, portraitUrl: person.portraitUrl, portraitCrop: person.portraitCrop
+    })) }, { headers });
   }
   if (kind === "milestone") {
     const rows = await prisma.historyMilestone.findMany({

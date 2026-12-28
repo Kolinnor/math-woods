@@ -49,7 +49,7 @@ import {
   problemContentTypeWhere,
   rememberedProblemContentTypes
 } from "@/lib/problem-content-types";
-import { recommendationBatchView } from "@/lib/recommendation-presentation";
+import { HOME_RECOMMENDATION_LIMIT, recommendationBatchView } from "@/lib/recommendation-presentation";
 import { RecommendationBatchCards } from "@/components/RecommendationBatchCards";
 import { recommendationsForUser } from "@/lib/recommendation-engine";
 import { getPreferredContentLanguage } from "@/lib/server-language";
@@ -479,7 +479,7 @@ export default async function HomePage({
     : null;
   const tipBodyHtml = tip ? await renderMarkdown(tip.body) : "";
   const selectedTipImage = tip ? dailyTipImage(tip.images, tip.id) : null;
-  const publicRecommendations = sortHomeGuestProblemsByDifficulty(guestRecommendations);
+  const publicRecommendations = sortHomeGuestProblemsByDifficulty(guestRecommendations).slice(0, HOME_RECOMMENDATION_LIMIT);
   const recommendationView = await recommendationBatchView(recommendedData, locale, "cards");
 
   const solvedSet = new Set(solvedGroups.map((attempt) => attempt.problem.translationGroupId));
@@ -552,7 +552,10 @@ export default async function HomePage({
       solvers={dailySolvers}
     />
   ) : null;
-  const quoteCard = quote && <QuoteFace daily quote={quote} locale={locale} slug={quote.slug} />;
+  const quoteCard = quote && (
+    <QuoteFace daily quote={quote} locale={locale} slug={quote.slug}
+      portrait={quote.mathematician?.status === "PUBLISHED" ? quote.mathematician : null} />
+  );
   const dailyTipCard = tip ? (
     <DailyTipCard
       tip={{
@@ -681,6 +684,8 @@ export default async function HomePage({
               contestLabel={copy.weeklyContest}
             />
 
+            {quoteCard}
+
             {publicRecommendations.length > 0 && (
               <section data-tour-target="recommendations">
                 <div className="mw-section-heading">
@@ -708,7 +713,6 @@ export default async function HomePage({
             )}
 
             {dailyTipCard}
-            {quoteCard}
 
             {prioritiesCard}
 
@@ -843,17 +847,24 @@ export default async function HomePage({
             contestLabel={copy.weeklyContest}
           />
 
+          {quoteCard}
+
           {recommendationView && recommendationView.items.length > 0 && <RecommendationBatchCards
             key={`${user.id}:${preferredLanguage}:${locale}`} initial={recommendationView} locale={locale} title={copy.recommended} more={copy.more}
           />}
 
           {dailyTipCard}
-          {quoteCard}
 
           <section>
             <div className="mw-section-heading">
-              <h2>{copy.news}</h2>
-              <Link href="/problems">{copy.allProblems}</Link>
+              <h2>
+                <span className="home-label-full">{copy.news}</span>
+                <span className="home-label-short">{locale === "fr" ? "Nouveautés" : "Latest"}</span>
+              </h2>
+              <Link href="/problems">
+                <span className="home-label-full">{copy.allProblems}</span>
+                <span className="home-label-short">{locale === "fr" ? "Tous les problèmes" : "All problems"} →</span>
+              </Link>
             </div>
             <div className="home-news-list">
               {recentProblems.map((problem) => (

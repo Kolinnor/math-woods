@@ -4,17 +4,16 @@ import { useState } from "react";
 import Link from "next/link";
 import type { QuoteAttribution } from "@prisma/client";
 import { ActionFeedbackForm } from "@/components/ActionFeedbackForm";
-import { LibraryEntryPicker } from "@/components/library/LibraryEntryPicker";
+import { LibraryEntryPicker, type LibraryEntryOption } from "@/components/library/LibraryEntryPicker";
 import { MarkdownEditor } from "@/components/markdown/MarkdownEditor";
 import { QuoteFace } from "@/components/quotes/QuoteFace";
 import { saveQuoteAction } from "@/lib/actions/quote-actions";
 
-type Picked = { id: number; label: string };
 export type QuoteValues = {
   id: number; version: string; language: string; text: string; attribution: QuoteAttribution;
   attributedTo: string; provenance: string; passage: string; dateLabel: string; noteMarkdown: string;
   provenanceDetails: string; problemSlugs: string; conceptSlugs: string; homeEligible: boolean;
-  person: Picked | null; reference: Picked | null;
+  person: LibraryEntryOption | null; reference: LibraryEntryOption | null;
 };
 
 export function QuoteForm({ locale, admin, initial, translating }: {
@@ -107,7 +106,7 @@ export function QuoteForm({ locale, admin, initial, translating }: {
       {fr ? "Modifier cette citation ou son commentaire la retirera de la sélection du jour jusqu’à validation." : "Changing this quote or its commentary removes it from the daily selection until approved."}
     </p>}
     {text.trim() && <div className="mw-quote-extra"><strong>{admin ? (fr ? "Aperçu sur l’accueil" : "Homepage preview") : (fr ? "Aperçu" : "Preview")}</strong>
-      <QuoteFace daily={admin} locale={language === "fr" ? "fr" : "en"} quote={content} />
+      <QuoteFace daily={admin} locale={language === "fr" ? "fr" : "en"} quote={content} portrait={person} />
     </div>}
     <div className="mw-quote-tools">
       <button type="submit">{editing ? (fr ? "Enregistrer" : "Save") : (fr ? "Publier" : "Publish")}</button>

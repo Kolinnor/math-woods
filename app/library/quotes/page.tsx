@@ -5,7 +5,6 @@ import { LibraryPageLayout } from "@/components/library/LibraryPageLayout";
 import { LibraryTabs } from "@/components/library/LibraryTabs";
 import { LibraryPagination } from "@/components/library/LibraryPagination";
 import { LibraryCatalogueForm, LibraryLanguageFilter } from "@/components/library/LibraryCatalogueForm";
-import { PortraitImage } from "@/components/library/PortraitImage";
 import { QuoteFace } from "@/components/quotes/QuoteFace";
 import { archiveQuoteAction } from "@/lib/actions/quote-actions";
 import { requireModerator } from "@/lib/auth";
@@ -77,8 +76,7 @@ export default async function LibraryQuotesPage({ searchParams }: { searchParams
             const last = entry.appearances[0]?.dateKey;
             return <article key={entry.id} className="mw-quote-item">
               <QuoteFace locale={locale} quote={entry} slug={entry.archivedAt ? undefined : entry.slug}
-                portrait={person?.status === "PUBLISHED" && person.portraitUrl &&
-                  <PortraitImage src={person.portraitUrl} alt="" crop={person.portraitCrop} />} />
+                portrait={person?.status === "PUBLISHED" ? person : null} />
               <footer className="mw-quote-tools">
                 <small>{entry.language.toUpperCase()} · {format(entry.createdAt)}</small>
                 {admin && entry.homeEligible && <span className="tag">{fr ? "Accueil" : "Homepage"}</span>}

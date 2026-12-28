@@ -12,7 +12,8 @@ export async function QuoteEditor({ slug, translate = false, admin }: { slug?: s
   const original = slug ? await prisma.quote.findFirst({
     where: { slug, archivedAt: null },
     include: {
-      mathematician: { select: { id: true, name: true, status: true, translations: { select: { displayName: true, language: true } } } },
+      mathematician: { select: { id: true, name: true, status: true, portraitUrl: true, portraitCrop: true,
+        translations: { select: { displayName: true, language: true } } } },
       reference: { select: { id: true, canonicalTitle: true, searchable: true, mergedIntoId: true, status: true,
         translations: { select: { displayTitle: true, language: true } } } },
       relatedProblems: { where: { problem: { status: "PUBLISHED", listed: true } }, select: { problem: { select: { slug: true } } } },
@@ -42,7 +43,10 @@ export async function QuoteEditor({ slug, translate = false, admin }: { slug?: s
     homeEligible: original.homeEligible,
     problemSlugs: original.relatedProblems.map(link => link.problem.slug).join(" "),
     conceptSlugs: original.relatedConcepts.map(link => link.concept.slug).join(" "),
-    person: person?.status === "PUBLISHED" ? { id: person.id, label: localizedTranslation(person.translations, language)?.displayName || person.name } : null,
+    person: person?.status === "PUBLISHED" ? {
+      id: person.id, label: localizedTranslation(person.translations, language)?.displayName || person.name,
+      portraitUrl: person.portraitUrl, portraitCrop: person.portraitCrop
+    } : null,
     reference: reference?.status === "PUBLISHED" && reference.searchable && !reference.mergedIntoId
       ? { id: reference.id, label: localizedTranslation(reference.translations, language)?.displayTitle || reference.canonicalTitle } : null
   } : null;

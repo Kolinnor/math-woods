@@ -3,7 +3,7 @@ import { BookOpen, Clock3, Images, LibraryBig, Quote, UsersRound } from "lucide-
 import { LibraryNavTrack } from "@/components/library/LibraryNavTrack";
 import { libraryCopy } from "@/lib/library-copy";
 
-type LibrarySection = "overview" | "history" | "mathematicians" | "references" | "quotes" | "images" | "contribute";
+type LibrarySection = "overview" | "history" | "mathematicians" | "quotes" | "references" | "images" | "contribute";
 
 /** The sections of the library, as a segmented control (same family as the Map/List switch). */
 export function LibraryTabs({ active, locale }: { active?: LibrarySection; locale: "en" | "fr" }) {
@@ -12,8 +12,8 @@ export function LibraryTabs({ active, locale }: { active?: LibrarySection; local
     { key: "overview", href: "/library", label: copy.overview, icon: LibraryBig },
     { key: "history", href: "/library/history", label: copy.history, icon: Clock3 },
     { key: "mathematicians", href: "/library/mathematicians", label: copy.mathematicians, icon: UsersRound },
-    { key: "references", href: "/library/references", label: copy.references, icon: BookOpen },
     { key: "quotes", href: "/library/quotes", label: locale === "fr" ? "Citations" : "Quotes", icon: Quote },
+    { key: "references", href: "/library/references", label: copy.references, icon: BookOpen },
     { key: "images", href: "/library/images", label: "Images", icon: Images }
   ] as const;
 

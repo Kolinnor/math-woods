@@ -20,7 +20,16 @@ export function RecommendationBatchCards({initial, locale, title, more}: {
 }) {
   const {batch, pending, message} = useRecommendationBatch(initial, "cards", locale);
   return <section data-tour-target="recommendations" aria-busy={pending}>
-    <div className="mw-section-heading"><h2>{title}</h2><Link href="/problems">{more}</Link></div>
+    <div className="mw-section-heading">
+      <h2>
+        <span className="home-label-full">{title}</span>
+        <span className="home-label-short">{locale === "fr" ? "Pour vous" : "For you"}</span>
+      </h2>
+      <Link href={`/problems?recommendationSet=${batch.id}`}>
+        <span className="home-label-full">{more}</span>
+        <span className="home-label-short">{locale === "fr" ? "Tout voir" : "View all"} →</span>
+      </Link>
+    </div>
     <div className="home-recommendation-grid">{batch.items.map(item => <RecommendationCard key={item.id} item={item} batchId={batch.id}/>)}</div>
     {message && <p className="recommendation-renew-status" role="status">{message}</p>}
   </section>;

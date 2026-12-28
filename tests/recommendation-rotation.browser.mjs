@@ -32,28 +32,33 @@ try {
       const reader=page.locator('#problems-shortcut-recommended .recommendation-reader');
       await expect(reader).toBeVisible({timeout:120000});await expect(reader.locator('.recommendation-reader-list button')).toHaveCount(5);
       await page.waitForURL(/recommendationSet=/);const firstId=new URL(page.url()).searchParams.get('recommendationSet');
+      async function openAndReturn() {
+        // A client-side navigation can still be loading when the previous page reports networkidle.
+        const opened=page.waitForResponse(response=>response.url().includes('/recommendation-exposure?recommended=1'));
+        await reader.locator('footer > a').click();
+        await page.waitForURL(/recommended=1/,{timeout:120000});
+        await expect(page.locator('.problem-statement')).toBeVisible();
+        assert.ok((await opened).ok());
+        await page.goBack();
+      }
       const firstTitles=await reader.locator('.recommendation-reader-list strong').allTextContents();
       assert.ok(firstTitles.includes('Suggestion test 34'));
       await expect(reader.locator('h3')).toHaveText(firstTitles[2]);
       await reader.locator('.recommendation-reader-list button').nth(0).click();
       await expect(reader.locator('h3')).toHaveText(firstTitles[0]);
-      await reader.locator('footer > a').click();await page.waitForURL(/recommended=1/,{timeout:120000});
-      await expect(page.locator('.problem-statement')).toBeVisible();
-      await page.waitForLoadState('networkidle');
-      await page.goBack();await expect(reader).toBeVisible();
+      await openAndReturn();await expect(reader).toBeVisible();
       await expect(reader.locator('h3')).toHaveText(firstTitles[0]);
       assert.deepEqual(await reader.locator('.recommendation-reader-list strong').allTextContents(),firstTitles);
       await reader.getByRole('button',{name:'D’autres problèmes',exact:true}).click();
-      await expect.poll(()=>new URL(page.url()).searchParams.get('recommendationSet')).not.toBe(firstId);
+      await page.waitForURL(url=>url.searchParams.has('recommendationSet') && url.searchParams.get('recommendationSet')!==firstId);
+      await expect.poll(async()=> (await reader.locator('.recommendation-reader-list strong').allTextContents())
+        .some(title=>!firstTitles.includes(title))).toBe(true);
       const nextId=new URL(page.url()).searchParams.get('recommendationSet');
       const nextTitles=await reader.locator('.recommendation-reader-list strong').allTextContents();
-      assert.ok(nextTitles.some(title=>!firstTitles.includes(title)));
+      assert.equal(nextTitles.length,5);
       assert.ok(nextTitles.includes('Suggestion test 34'));
       await reader.locator('.recommendation-reader-list button').nth(1).click();
-      await reader.locator('footer > a').click();await page.waitForURL(/recommended=1/,{timeout:120000});
-      await expect(page.locator('.problem-statement')).toBeVisible();
-      await page.waitForLoadState('networkidle');
-      await page.goBack();
+      await openAndReturn();
       await expect(reader.locator('h3')).toHaveText(nextTitles[1]);
       assert.equal(new URL(page.url()).searchParams.get('recommendationSet'),nextId);
       assert.deepEqual(await reader.locator('.recommendation-reader-list strong').allTextContents(),nextTitles);
@@ -93,12 +98,17 @@ try {
       await expect.poll(titles).toEqual(repaired);
       await expect.poll(async()=> (await db.recommendationBatch.findUniqueOrThrow({where:{id:nextId}})).problemIds[3]).toBe(hiddenId);
 
+      await page.waitForLoadState('networkidle');
       await page.goto(base+'/?viewLanguage=fr',{timeout:120000});
       const home=page.locator('[data-tour-target="recommendations"]');
-      await expect(home.locator('.home-recommendation-grid > a')).toHaveCount(5);
-      assert.deepEqual(await home.locator('.home-recommendation-grid > a > span:last-child > strong').allTextContents(),repaired);
+      await expect(home.locator('.home-recommendation-grid > a')).toHaveCount(2);
+      assert.deepEqual(await home.locator('.home-recommendation-grid > a > span:last-child > strong').allTextContents(),repaired.slice(0,2));
       await expect(home.getByRole('button',{name:'D’autres problèmes',exact:true})).toHaveCount(0);
-      await page.goto(base+'/problems?viewLanguage=fr',{timeout:120000});
+      await page.waitForLoadState('networkidle');
+      await home.getByRole('link',{name:/Tout voir/}).click();
+      await expect(reader.locator('.recommendation-reader-list button')).toHaveCount(5);
+      assert.equal(new URL(page.url()).searchParams.get('recommendationSet'),nextId);
+      assert.deepEqual(await titles(),repaired);
       const toggle=reader.locator('.recommendation-difficulty summary');
       const adjust=async(label,offset)=>{
         const id=new URL(page.url()).searchParams.get('recommendationSet');

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { QuoteAttribution } from "@prisma/client";
 import Link from "next/link";
 import katex from "katex";
+import { PortraitImage } from "@/components/library/PortraitImage";
 import { findLatexRanges } from "@/lib/latex-ranges";
 import { MATH_WOODS_KATEX_MACROS } from "@/lib/latex-macros";
 import { withLatexRenderFallback } from "@/lib/safe-latex-render";
@@ -43,20 +44,24 @@ export function QuoteText({ text }: { text: string }) {
 }
 
 export function QuoteFace({ quote, locale, slug, daily = false, portrait }: {
-  quote: QuoteContent; locale: "fr" | "en"; slug?: string; daily?: boolean; portrait?: ReactNode;
+  quote: QuoteContent; locale: "fr" | "en"; slug?: string; daily?: boolean;
+  portrait?: { portraitUrl?: string | null; portraitCrop?: unknown } | null;
 }) {
   const fr = locale === "fr";
   const source = [quote.provenance !== "Unknown" && quote.provenance, quote.passage, quote.dateLabel].filter(Boolean).join(" · ");
-  const content = <>
-    {daily && <span className="mw-quote-day">{fr ? "Citation du jour" : "Quote of the day"}</span>}
+  const image = quote.attribution !== "ANONYMOUS" && portrait?.portraitUrl &&
+    <PortraitImage src={portrait.portraitUrl} alt="" crop={portrait.portraitCrop ?? { x: 50, y: 0, zoom: 1 }} />;
+  const body = <>
+    {daily && <span className="sr-only">{fr ? "Citation du jour" : "Quote of the day"}</span>}
     <blockquote lang={quote.language}>
       {fr ? "« " : "“"}<QuoteText text={quote.text} />{fr ? " »" : "”"}
     </blockquote>
     <div className="mw-quote-credit">
-      {portrait}
+      {!daily && image}
       <div><strong>{quoteCredit(quote, locale)}</strong>{source && <cite>{source}</cite>}</div>
     </div>
   </>;
+  const content = daily ? <div className="mw-quote-interlude">{image}<div>{body}</div></div> : body;
   return <div className={daily ? "mw-quote mw-quote-daily" : "mw-quote"}>
     {slug ? <Link className="mw-quote-link" href={`/quotes/${slug}`}>{content}</Link> : content}
   </div>;

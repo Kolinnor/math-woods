@@ -2,7 +2,9 @@
 import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
 import { chromium, webkit, expect as baseExpect } from "@playwright/test";
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
+import { dailyProblemDateKey } from "../lib/daily-problem-schedule.ts";
+import { HOME_GUEST_PROBLEM_GROUP_IDS } from "../lib/home-guest-problems.ts";
 
 const baseURL = process.env.APP_URL;
 assert.equal(baseURL, "http://127.0.0.1:3211");
@@ -18,6 +20,7 @@ const expect = baseExpect.configure({ timeout: 16000 });
 const key = "quote-" + randomUUID().slice(-9);
 const ids = [];
 const errors = [];
+let exampleTip;
 const screenshots = !!process.env.QUOTE_SCREENSHOTS;
 
 async function visit(role, language = "fr", width = 1280) {
@@ -27,6 +30,7 @@ async function visit(role, language = "fr", width = 1280) {
     const token = randomUUID();
     const user = await db.user.create({ data: {
       role, username: key + role, profileSlug: key + role, emailVerifiedAt: new Date(),
+      displayName: { ADMIN: "Camille", USER: "Louise", MODERATOR: "Jules" }[role],
       sessions: { create: { expiresAt: new Date(Date.now() + 3600000),
         tokenHash: createHmac("sha256", process.env.AUTH_SECRET).update(token).digest("hex") } }
     } });
@@ -61,7 +65,10 @@ try {
   await expect(ordinary.locator(".mw-quote-form")).toHaveCount(0);
   await guest.goto("/");
   await expect(picked(guest)).toHaveCount(0);
+  const portraitUrl = "/mathematicians/emmy-noether.jpg";
+  const portrait = page => picked(page).locator(".library-portrait-frame img");
   const person = await db.mathematician.create({ data: {
+    portraitUrl, portraitCrop: { x: 45, y: 2, zoom: 2 },
     slug: key, name: "Ada Exemple", birthPlace: "", lifespan: "1800–1880", status: "PUBLISHED",
     translations: { create: { language: "fr", displayName: "Ada Exemple" } }
   } });
@@ -69,8 +76,19 @@ try {
     slug: key, canonicalTitle: "Carnet des nombres", referenceType: "BOOK", status: "PUBLISHED", dedupeKey: key,
     translations: { create: { language: "fr", displayTitle: "Carnet des nombres" } }
   } });
-  await db.problem.create({ data: {
-    slug: key, title: "Exercice", bodyHtml: "<p>Exercice</p>", bodyMarkdown: "Exercice", language: "fr", authorId: ids[0]
+  const dateKey = dailyProblemDateKey();
+  const problem = { bodyHtml: "<p>Exercice</p>", bodyMarkdown: "Exercice", language: "fr", authorId: ids[0] };
+  const daily = await db.problem.create({ data: {
+    ...problem, slug: key, title: "La diagonale du damier", difficulty: 22, domain: "COMBINATORICS"
+  } });
+  await db.dailyProblemSchedule.create({ data: { dateKey, problemId: daily.id, imageUrl: "/art/rye.jpg" } });
+  await db.problem.createMany({ data: HOME_GUEST_PROBLEM_GROUP_IDS.map((translationGroupId, i) => ({
+    ...problem, slug: key + "-" + i, translationGroupId, difficulty: 12 + i * 6, domain: "ALGEBRA",
+    title: ["La pièce manquante", "Une somme de carrés", "Les racines du polynôme", "Le problème du parc"][i]
+  })) });
+  exampleTip = await db.tip.create({ data: {
+    position: 9981, title: "Commencer par un cas simple", description: "", body: "Que se passe-t-il sur un damier de deux cases sur deux ?",
+    dailySchedules: { create: { dateKey } }
   } });
   await db.concept.create({ data: {
     slug: key, title: "Définition", bodyHtml: "<p>Terme</p>", bodyMarkdown: "Terme", language: "fr", canAppearInConceptBrowser: true
@@ -90,6 +108,10 @@ try {
     await picker.getByRole("combobox").fill(word);
     await picker.locator("li button").first().click();
   }
+  await expect(portrait(admin)).toHaveAttribute("src", portraitUrl);
+  await form.locator("[name=attribution]").selectOption("ANONYMOUS");
+  await expect(portrait(admin)).toHaveCount(0);
+  await form.locator("[name=attribution]").selectOption("ATTESTED");
   await form.locator("[name=passage]").fill("p. 7");
   await form.locator("[name=dateLabel]").fill("Vers 1850");
   await form.locator("details > summary").first().click();
@@ -115,18 +137,48 @@ try {
   await Promise.all([guest.goto("/"), ordinary.goto("/"), english.goto("/")]);
   for (const reader of [guest, ordinary]) {
     await expect(picked(reader)).toHaveCount(1);
+    await expect(reader.locator(".home-daily-problem + .mw-quote-daily + [data-tour-target=recommendations] + .home-tip-card")).toHaveCount(1);
+    await expect(reader.locator(".home-recommendation-grid > a")).toHaveCount(2);
+    await expect(picked(reader)).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(picked(reader).locator(".mw-quote-interlude")).toBeVisible();
     await expect(picked(reader).locator("a")).toHaveAttribute("href", path);
+    await expect(portrait(reader)).toBeVisible();
+    await expect(portrait(reader)).toHaveAttribute("src", portraitUrl);
+    await expect(portrait(reader)).toHaveCSS("object-position", "45% 2%");
+    await expect.poll(() => portrait(reader).evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
     await fits(reader);
   }
   await expect(picked(english)).toHaveCount(0);
   assert.equal(await db.quoteDay.count(), 1);
   if (screenshots) {
+    await guest.screenshot({path: "../accueil-mobile.png", fullPage: true});
+    await ordinary.screenshot({path: "../accueil-membre.png", fullPage: true});
     await picked(guest).screenshot({path: "../quotation-mobile.png"});
     await picked(ordinary).screenshot({path: "../quotation-wide.png"});
   }
+  await ordinary.setViewportSize({ width: 390, height: 844 });
+  await expect(ordinary.getByRole("heading", { name: "Pour vous", exact: true })).toBeVisible();
+  await expect(ordinary.getByRole("link", { name: /Tout voir/ }).first()).toBeVisible();
+  await fits(ordinary);
+  if (screenshots) await ordinary.screenshot({path: "../accueil-membre-mobile.png", fullPage: true});
+  for (const data of [{ status: "DRAFT" }, { status: "PUBLISHED", portraitUrl: null }]) {
+    await db.mathematician.update({ where: { id: person.id }, data });
+    await guest.reload();
+    await expect(picked(guest)).toHaveCount(1);
+    await expect(picked(guest).locator(".library-portrait-frame")).toHaveCount(0);
+  }
+  await db.mathematician.update({ where: { id: person.id }, data: { portraitUrl, portraitCrop: Prisma.DbNull } });
+  await guest.reload();
+  await expect(portrait(guest)).toHaveCSS("object-position", "50% 0%");
+  if (screenshots) await picked(guest).screenshot({path: "../quotation-unframed.png"});
+  await admin.goto(library + "/" + entry.slug + "/edit");
+  await expect(portrait(admin)).toHaveAttribute("src", portraitUrl);
+  console.log("Published portrait, crop, preview, withdrawal and missing image OK");
   for (const catalogue of ["mathematicians", "references"]) {
-    await trusted.goto("/library/" + catalogue + "/" + key + "?lang=fr");
-    await expect(trusted.locator(".mw-quote-related a")).toHaveAttribute("href", path);
+    const linkedPage = await trusted.context().newPage();
+    await linkedPage.goto("/library/" + catalogue + "/" + key + "?lang=fr");
+    await expect(linkedPage.locator(".mw-quote-related a")).toHaveAttribute("href", path);
+    await linkedPage.close();
   }
   await admin.goto(library + "?status=eligible&author=Ada&language=fr");
   await expect(admin.locator(".mw-quote-item")).toHaveCount(1);
@@ -185,7 +237,8 @@ try {
 } finally {
   await browser.close();
   await db.quote.deleteMany({where:{OR:[{contributorId:{in:ids}},{slug:{startsWith:key}}]}});
-  await db.problem.deleteMany({where:{slug:key}});
+  if (exampleTip) await db.tip.delete({ where: { id: exampleTip.id } });
+  await db.problem.deleteMany({where:{slug:{startsWith:key}}});
   await db.concept.deleteMany({where:{slug:key}});
   await db.libraryReference.deleteMany({where:{slug:key}});
   await db.mathematician.deleteMany({where:{slug:key}});

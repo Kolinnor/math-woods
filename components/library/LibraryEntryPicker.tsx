@@ -3,7 +3,10 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 
-type Entry = { id: number; label: string; detail?: string };
+export type LibraryEntryOption = {
+  id: number; label: string; detail?: string;
+  portraitUrl?: string | null; portraitCrop?: unknown;
+};
 
 /**
  * Chooses one published library entry by searching for it, so that forms do not list the whole
@@ -14,13 +17,13 @@ export function LibraryEntryPicker({ name, kind, label, locale, initial, onPick 
   kind: "mathematician" | "milestone" | "reference";
   label: string;
   locale: "fr" | "en";
-  initial?: Entry | null;
-  onPick?: (entry: Entry | null) => void;
+  initial?: LibraryEntryOption | null;
+  onPick?: (entry: LibraryEntryOption | null) => void;
 }) {
   const fr = locale === "fr";
-  const [selected, setSelected] = useState<Entry | null>(initial ?? null);
+  const [selected, setSelected] = useState<LibraryEntryOption | null>(initial ?? null);
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<Entry[]>([]);
+  const [results, setResults] = useState<LibraryEntryOption[]>([]);
   const [status, setStatus] = useState<"idle" | "loading" | "empty" | "error">("idle");
   const [active, setActive] = useState(0);
   const listId = useId();
@@ -34,7 +37,7 @@ export function LibraryEntryPicker({ name, kind, label, locale, initial, onPick 
     const timer = setTimeout(async () => {
       try {
         const response = await fetch(`/api/library/entries/search?kind=${kind}&lang=${locale}&q=${encodeURIComponent(q)}`, { credentials: "same-origin" });
-        const data = await response.json() as { results?: Entry[] };
+        const data = await response.json() as { results?: LibraryEntryOption[] };
         if (id !== request.current) return;
         setResults(data.results ?? []);
         setActive(0);
@@ -46,7 +49,7 @@ export function LibraryEntryPicker({ name, kind, label, locale, initial, onPick 
     return () => clearTimeout(timer);
   }, [kind, locale, query]);
 
-  const choose = (entry: Entry) => { setSelected(entry); onPick?.(entry); setQuery(""); setResults([]); setStatus("idle"); };
+  const choose = (entry: LibraryEntryOption) => { setSelected(entry); onPick?.(entry); setQuery(""); setResults([]); setStatus("idle"); };
 
   return <div className="library-entry-picker">
     <span className="library-entry-picker-label">{label}</span>

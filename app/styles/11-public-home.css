@@ -328,6 +328,14 @@ a.home-public-stat:focus-visible span {
   border: 2px solid var(--mw-surface);
 }
 
+.home-dashboard .home-label-short { display: none; }
+
+@media (max-width: 600px) {
+  .home-dashboard .home-label-full { display: none; }
+  .home-dashboard .home-label-short { display: inline; }
+  .home-dashboard .mw-section-heading { flex-wrap: wrap; gap: .25rem .75rem; }
+}
+
 .home-recommendation-grid {
   display: grid;
   gap: 14px;

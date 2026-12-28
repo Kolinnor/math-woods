@@ -18,7 +18,6 @@
 }
 .mw-quote-link::after { content: ""; position: absolute; inset: 0; border-radius: 10px; }
 .mw-quote-link:is(:hover, :focus-visible)::after { box-shadow: inset 0 0 0 1px var(--accent); }
-.mw-quote-day { display: block; color: var(--accent); font-size: .84rem; font-weight: 750; margin-bottom: .4rem; }
 .mw-quote blockquote {
   color: var(--ink);
   font-family: var(--font-serif);
@@ -37,19 +36,34 @@
 .mw-quote-credit { display: flex; align-items: center; gap: .75rem; margin-top: .9rem; font-size: .9rem; }
 .mw-quote-credit strong { display: block; color: var(--accent); }
 .mw-quote-credit cite { display: block; color: var(--muted); font-size: .86rem; }
-.mw-quote-credit .library-portrait-frame { width: 2.8rem; height: 2.8rem; border-radius: 50%; flex: none; overflow: hidden; }
-.mw-quote-daily { padding-left: clamp(3rem, 7vw, 5rem); }
-.mw-quote-daily::before {
-  content: "“";
-  position: absolute;
-  top: .7rem;
-  left: clamp(.55rem, 1.7vw, 1.3rem);
-  color: var(--accent);
-  opacity: .38;
-  font: clamp(3.75rem, 7vw, 6rem)/1.1 Georgia, serif;
-  pointer-events: none;
+.mw-quote .library-portrait-frame { width: 2.8rem; height: 2.8rem; border-radius: 50%; flex: none; overflow: hidden; }
+.mw-quote-daily {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--mw-border-strong);
+  border-radius: 0;
+  padding: 2px 12px 19px;
 }
-.mw-quote-daily .mw-quote-credit { margin-top: .6rem; }
+.mw-quote-interlude { display: flex; align-items: center; gap: 1rem; }
+.mw-quote-interlude > div:last-child { min-width: 0; }
+.mw-quote-interlude .library-portrait-frame { width: 58px; height: 58px; }
+.mw-quote-interlude blockquote { font-size: 1.25rem; line-height: 1.36; }
+.mw-quote-interlude .mw-quote-credit { margin-top: .38rem; }
+.mw-quote-interlude .mw-quote-credit > div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: .2rem .7rem;
+}
+.mw-quote-interlude cite { font-size: .84rem; }
+@media (max-width: 640px) {
+  .mw-quote-daily { padding: 1px 3px 14px; }
+  .mw-quote-interlude { align-items: flex-start; gap: 12px; }
+  .mw-quote-interlude .library-portrait-frame { width: 42px; height: 42px; }
+  .mw-quote-interlude blockquote { font-size: 1.07rem; line-height: 1.3; }
+  .mw-quote-interlude strong { font-size: .82rem; }
+  .mw-quote-interlude cite { font-size: .77rem; }
+}
 .mw-quote-list, .mw-quote-extra, .mw-quote-form, .mw-quote-lookup, .mw-quote-choice {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -76,7 +90,4 @@
   .mw-quote-form :is(textarea, select, input:not([type=checkbox])) { font-size: 1rem; }
   .mw-quote-item .mw-quote-tools { padding: .5rem .7rem; }
   .mw-quote-item .mw-quote-tools a { margin-left: 0; }
-  .mw-quote-daily { padding-left: 1rem; }
-  .mw-quote-daily::before { top: .15rem; right: 1rem; left: auto; font-size: 3.5rem; }
-  .mw-quote-daily .mw-quote-day { padding-right: 2rem; }
 }
