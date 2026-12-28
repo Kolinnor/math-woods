@@ -26,6 +26,7 @@ async function searchQuotes(query: string, language: string, databaseSearchVaria
   try {
     const quotes = await prisma.quote.findMany({
       where: {
+        archivedAt: null,
         language: { in: ACTIVE_CONTENT_LANGUAGES.map(({ code }) => code) },
         OR: [{ id: { in: await matchingSearchTextIds("quote", databaseSearchVariants) } }, ...databaseSearchVariants.flatMap((variant) => [
           { text: { contains: variant, mode: "insensitive" as const } },

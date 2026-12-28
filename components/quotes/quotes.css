@@ -1,0 +1,82 @@
+/* Quotes share a compact reading surface across the homepage and library. */
+.mw-quote {
+  --quote-paper: #fbf7ec;
+  position: relative;
+  min-width: 0;
+  background: var(--quote-paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: clamp(1.05rem, 3vw, 1.65rem) clamp(1rem, 4vw, 2rem);
+  overflow-wrap: anywhere;
+}
+:is([data-theme=dark], [data-theme=dim]) .mw-quote { --quote-paper: var(--panel); }
+.mw-quote .mw-quote-link, .mw-quote .mw-quote-link:hover {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+.mw-quote-link::after { content: ""; position: absolute; inset: 0; border-radius: 10px; }
+.mw-quote-link:is(:hover, :focus-visible)::after { box-shadow: inset 0 0 0 1px var(--accent); }
+.mw-quote-day { display: block; color: var(--accent); font-size: .84rem; font-weight: 750; margin-bottom: .4rem; }
+.mw-quote blockquote {
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: clamp(1.13rem, 2vw, 1.35rem);
+  line-height: 1.52;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  white-space: pre-wrap;
+  text-wrap: pretty;
+  position: relative;
+  overflow-x: auto;
+  z-index: 1;
+}
+.mw-quote blockquote .katex-display { overflow-x: auto; overflow-y: hidden; padding-block: .2em; }
+.mw-quote-credit { display: flex; align-items: center; gap: .75rem; margin-top: .9rem; font-size: .9rem; }
+.mw-quote-credit strong { display: block; color: var(--accent); }
+.mw-quote-credit cite { display: block; color: var(--muted); font-size: .86rem; }
+.mw-quote-credit .library-portrait-frame { width: 2.8rem; height: 2.8rem; border-radius: 50%; flex: none; overflow: hidden; }
+.mw-quote-daily { padding-left: clamp(3rem, 7vw, 5rem); }
+.mw-quote-daily::before {
+  content: "“";
+  position: absolute;
+  top: .7rem;
+  left: clamp(.55rem, 1.7vw, 1.3rem);
+  color: var(--accent);
+  opacity: .38;
+  font: clamp(3.75rem, 7vw, 6rem)/1.1 Georgia, serif;
+  pointer-events: none;
+}
+.mw-quote-daily .mw-quote-credit { margin-top: .6rem; }
+.mw-quote-list, .mw-quote-extra, .mw-quote-form, .mw-quote-lookup, .mw-quote-choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  min-width: 0;
+}
+.mw-quote-related, .mw-quote-list, .mw-quote-form details[open] .mw-quote-extra { margin-top: 1rem; }
+.mw-quote-item { min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.mw-quote-item .mw-quote { border: 0; border-radius: 10px 10px 0 0; }
+.mw-quote-tools { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .85rem; min-width: 0; }
+.mw-quote-item .mw-quote-tools { border-top: 1px solid var(--line); padding: .5rem 1rem; color: var(--muted); }
+.mw-quote-item .mw-quote-tools a { display: inline-flex; gap: .35rem; align-items: center; margin-left: auto; font-size: .85rem; min-height: 2.3rem; }
+.mw-quote-tools form button { font-size: .82rem; padding: .3rem .6rem; min-height: 2.3rem; }
+.mw-quote-form { max-width: 54rem; margin: 1.25rem auto; padding: clamp(.85rem, 3vw, 1.75rem); gap: 1.2rem; }
+.mw-quote-form label:not(.checkbox-field) { display: grid; gap: .35rem; font-weight: 600; min-width: 0; align-content: start; font-size: .89rem; }
+.mw-quote-form :is(textarea, select, input:not([type=checkbox])) { font-weight: 400; width: 100%; min-width: 0; }
+.mw-quote-form summary { font-weight: 650; color: var(--accent); cursor: pointer; }
+.mw-quote-form .mw-quote-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1rem; }
+.mw-quote-lookup { gap: .7rem; }
+.mw-quote-choice { border-radius: 8px; background: var(--panel-muted); padding: 1rem; gap: .35rem; }
+.mw-quote-choice .checkbox-field { display: flex; align-items: center; gap: .6rem; font-weight: 650; }
+.mw-quote-choice small { color: var(--muted); }
+@media (max-width: 540px) {
+  .mw-quote-form :is(textarea, select, input:not([type=checkbox])) { font-size: 1rem; }
+  .mw-quote-item .mw-quote-tools { padding: .5rem .7rem; }
+  .mw-quote-item .mw-quote-tools a { margin-left: 0; }
+  .mw-quote-daily { padding-left: 1rem; }
+  .mw-quote-daily::before { top: .15rem; right: 1rem; left: auto; font-size: 3.5rem; }
+  .mw-quote-daily .mw-quote-day { padding-right: 2rem; }
+}

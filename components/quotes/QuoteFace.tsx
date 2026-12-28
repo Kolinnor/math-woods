@@ -1,0 +1,63 @@
+import type { ReactNode } from "react";
+import type { QuoteAttribution } from "@prisma/client";
+import Link from "next/link";
+import katex from "katex";
+import { findLatexRanges } from "@/lib/latex-ranges";
+import { MATH_WOODS_KATEX_MACROS } from "@/lib/latex-macros";
+import { withLatexRenderFallback } from "@/lib/safe-latex-render";
+import "./quotes.css";
+
+export type QuoteContent = {
+  language?: string;
+  text: string;
+  attribution: QuoteAttribution;
+  attributedTo: string | null;
+  provenance: string;
+  dateLabel: string | null;
+  passage: string | null;
+};
+
+export function quoteCredit(quote: Pick<QuoteContent, "attribution" | "attributedTo">, locale: string) {
+  const fr = locale === "fr";
+  if (quote.attribution === "ANONYMOUS") return fr ? "Anonyme" : "Anonymous";
+  if (!quote.attributedTo) return fr ? "Auteur inconnu" : "Unknown author";
+  if (quote.attribution === "UNCERTAIN") return quote.attributedTo + (fr ? " (attribution incertaine)" : " (uncertain attribution)");
+  if (quote.attribution === "ATTRIBUTED") return (fr ? "Attribuée à " : "Attributed to ") + quote.attributedTo;
+  return quote.attributedTo;
+}
+
+// Existing quotes are plain text. Interpret only math, never arbitrary markup or media.
+export function QuoteText({ text }: { text: string }) {
+  const pieces: ReactNode[] = [];
+  let start = 0;
+  for (const range of findLatexRanges(text)) {
+    pieces.push(text.slice(start, range.from));
+    const html = withLatexRenderFallback(() => katex.renderToString(range.formula, {
+      displayMode: range.displayMode, throwOnError: false, trust: false, maxSize: 20,
+      macros: { ...MATH_WOODS_KATEX_MACROS }
+    }), () => "");
+    pieces.push(html ? <span key={range.from} dangerouslySetInnerHTML={{ __html: html }} /> : text.slice(range.from, range.to));
+    start = range.to;
+  }
+  return <>{pieces}{text.slice(start)}</>;
+}
+
+export function QuoteFace({ quote, locale, slug, daily = false, portrait }: {
+  quote: QuoteContent; locale: "fr" | "en"; slug?: string; daily?: boolean; portrait?: ReactNode;
+}) {
+  const fr = locale === "fr";
+  const source = [quote.provenance !== "Unknown" && quote.provenance, quote.passage, quote.dateLabel].filter(Boolean).join(" · ");
+  const content = <>
+    {daily && <span className="mw-quote-day">{fr ? "Citation du jour" : "Quote of the day"}</span>}
+    <blockquote lang={quote.language}>
+      {fr ? "« " : "“"}<QuoteText text={quote.text} />{fr ? " »" : "”"}
+    </blockquote>
+    <div className="mw-quote-credit">
+      {portrait}
+      <div><strong>{quoteCredit(quote, locale)}</strong>{source && <cite>{source}</cite>}</div>
+    </div>
+  </>;
+  return <div className={daily ? "mw-quote mw-quote-daily" : "mw-quote"}>
+    {slug ? <Link className="mw-quote-link" href={`/quotes/${slug}`}>{content}</Link> : content}
+  </div>;
+}

@@ -1,6 +1,7 @@
 import { LibraryStatus } from "@prisma/client";
 import Link from "next/link";
-import { ArrowRight, BookOpen, Clock3, Search, Settings2, UsersRound } from "lucide-react";
+import { quoteSearch } from "@/lib/quote-search";
+import { ArrowRight, BookOpen, Clock3, Quote, Search, Settings2, UsersRound } from "lucide-react";
 import { ContentLanguageFallback } from "@/components/ContentLanguageFallback";
 import { LibraryPageLayout } from "@/components/library/LibraryPageLayout";
 import { AsyncMarkdownInline } from "@/components/AsyncMarkdownInline";
@@ -127,7 +128,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
       {searchResults && <section className="library-global-results" aria-live="polite">
         <div className="library-section-heading"><h2>{fr ? `Résultats pour « ${q} »` : `Results for “${q}”`}</h2><Link className="library-more-link" href="/library">{fr ? "Effacer la recherche" : "Clear search"}</Link></div>
         {searchResults.some(group => group.items.length) ? <div className="library-search-groups">{searchResults.map(group => <section key={group.path} data-room={group.room}>
-          <h3>{group.room === "history" ? <Clock3 size={17} aria-hidden="true" /> : group.room === "people" ? <UsersRound size={17} aria-hidden="true" /> : <BookOpen size={17} aria-hidden="true" />}{group.label}<span className="library-entry-section-count">{group.items.length > 6 ? "6+" : group.items.length}</span></h3>
+          <h3>{group.room === "history" ? <Clock3 size={17} aria-hidden="true" /> : group.room === "people" ? <UsersRound size={17} aria-hidden="true" /> : group.room === "quotes" ? <Quote size={17} aria-hidden="true" /> : <BookOpen size={17} aria-hidden="true" />}{group.label}<span className="library-entry-section-count">{group.items.length > 6 ? "6+" : group.items.length}</span></h3>
           {group.items.length ? <>
             <ul>{group.items.slice(0, 6).map(result => <li key={result.href}><Link href={result.href as never}>{result.title}</Link>{result.language && <ContentLanguageFallback language={result.language} expectedLanguage={locale} />}</li>)}</ul>
             <Link className="library-more-link" href={libraryCatalogueHref(group.path, { q, ...(group.path.endsWith("mathematicians") ? { languagesSet: "1", language: ["fr", "en"] } : {}) }) as never}>{fr ? "Voir tous les résultats" : "View all results"}<ArrowRight size={15} aria-hidden="true" /></Link>
@@ -234,7 +235,11 @@ async function pendingReviewCount() {
 }
 
 async function searchLibrary(q: string, locale: "en" | "fr") {
-  const [milestones, mathematicians, references] = await Promise.all([
+  const [quotes, milestones, mathematicians, references] = await Promise.all([
+    prisma.quote.findMany({
+      where: { archivedAt: null, ...quoteSearch(q) }, orderBy: { createdAt: "desc" }, take: 7,
+      select: { slug: true, text: true, language: true }
+    }),
     prisma.historyMilestone.findMany({
       where: { status: PUBLISHED, translations: { some: { OR: [{ title: { contains: q, mode: "insensitive" } }, { summaryMarkdown: { contains: q, mode: "insensitive" } }, { yearLabel: { contains: q, mode: "insensitive" } }] } } },
       include: { translations: true },
@@ -252,6 +257,9 @@ async function searchLibrary(q: string, locale: "en" | "fr") {
   return [
     { path: "/library/history", room: "history", label: locale === "fr" ? "Histoire" : "History", items: milestones.map((entry) => { const translation = localizedTranslation(entry.translations, locale); return { href: `/library/history/${entry.slug}`, title: translation?.title ?? entry.slug, language: translation?.language ?? null }; }) },
     { path: "/library/mathematicians", room: "people", label: locale === "fr" ? "Mathématiciens" : "Mathematicians", items: mathematicians.map((entry) => { const translation = localizedTranslation(entry.translations, locale); return { href: `/library/mathematicians/${entry.slug}`, title: translation?.displayName ?? entry.name, language: translation?.language ?? null }; }) },
+    { path: "/library/quotes", room: "quotes", label: locale === "fr" ? "Citations" : "Quotes", items: quotes.map(entry => ({
+      href: `/quotes/${entry.slug}`, title: entry.text.length > 95 ? entry.text.slice(0, 94) + "…" : entry.text, language: entry.language
+    })) },
     { path: "/library/references", room: "references", label: locale === "fr" ? "Références" : "References", items: references.map((entry) => { const translation = localizedTranslation(entry.translations, locale); return { href: `/library/references/${entry.slug}`, title: translation?.displayTitle ?? entry.canonicalTitle, language: translation?.language ?? null }; }) }
   ];
 }

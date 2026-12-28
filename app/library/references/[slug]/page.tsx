@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { RelatedQuotes } from "@/components/quotes/RelatedQuotes";
 import { AsyncMarkdownInline } from "@/components/AsyncMarkdownInline";
 import { MarkdownBlock } from "@/components/MarkdownBlock";
 import { referenceParts, referenceContents, referencePartKey, presentationTargets } from "@/lib/reference-parts";
@@ -301,6 +302,7 @@ export default async function LibraryReferencePage({ params, searchParams }: { p
             {[...bibliography.errors, ...bibliography.warnings].map((message, index) => <p className="muted" key={index}>{message}</p>)}
             <pre className="library-bibtex">{bibliography.text}</pre>
           </details>
+          <RelatedQuotes locale={locale} referenceId={entry.id} />
         </article>
 
         <LibraryEntryRail locale={locale} className="reference-rail"

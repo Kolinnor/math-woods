@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { RelatedQuotes } from "@/components/quotes/RelatedQuotes";
 import { LibraryMissingEntry } from "@/components/library/LibraryMissingEntry";
 import { notFound } from "next/navigation";
 import { Clock3, UsersRound } from "lucide-react";
@@ -137,6 +138,7 @@ export default async function LibraryMathematicianPage({ params, searchParams }:
               return <li key={milestone.id}><span className="library-mini-timeline-date">{t?.yearLabel ?? milestone.sortYear}</span><Link href={`/library/history/${milestone.slug}`}>{t?.title ?? milestone.slug}</Link>{t && <ContentLanguageFallback language={t.language} expectedLanguage={locale} />}</li>;
             })}</ol>
           </section>}
+          <RelatedQuotes locale={locale} mathematicianId={entry.id} />
         </article>
 
         <LibraryEntryRail locale={locale} className="mathematician-rail"

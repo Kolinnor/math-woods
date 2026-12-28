@@ -26,6 +26,8 @@ import {
 } from "@/lib/daily-problem-schedule";
 import { getOrCreateDailyProblemSchedule } from "@/lib/automatic-daily-problem";
 import { loadDailyProblemFlashback } from "@/lib/daily-problem-flashback";
+import { dailyQuote } from "@/lib/daily-quote";
+import { QuoteFace } from "@/components/quotes/QuoteFace";
 import { loadDailyTip } from "@/lib/daily-tip";
 import { prisma } from "@/lib/db";
 import { EXPLORATIONS_ENABLED } from "@/lib/feature-flags";
@@ -266,7 +268,7 @@ export default async function HomePage({
     usesScheduledDailyProblem ? scheduledDailyProblem?.imagePositionY : 50
   );
 
-  const [recommendedData, guestRecommendationRows, tip, recentProblemRows, explorationRows, friendships] = await Promise.all([
+  const [recommendedData, guestRecommendationRows, tip, quote, recentProblemRows, explorationRows, friendships] = await Promise.all([
     user ? recommendationsForUser(user.id, 5, preferredLanguage, { batchId: recommendationSet }) : null,
     !user
       ? prisma.problem.findMany({
@@ -296,6 +298,7 @@ export default async function HomePage({
         })
       : [],
     loadDailyTip(new Date(), preferredLanguage),
+    dailyQuote(preferredLanguage, todayDateKey),
     user
       ? prisma.problem.findMany({
           where: {
@@ -549,6 +552,7 @@ export default async function HomePage({
       solvers={dailySolvers}
     />
   ) : null;
+  const quoteCard = quote && <QuoteFace daily quote={quote} locale={locale} slug={quote.slug} />;
   const dailyTipCard = tip ? (
     <DailyTipCard
       tip={{
@@ -704,6 +708,7 @@ export default async function HomePage({
             )}
 
             {dailyTipCard}
+            {quoteCard}
 
             {prioritiesCard}
 
@@ -843,6 +848,7 @@ export default async function HomePage({
           />}
 
           {dailyTipCard}
+          {quoteCard}
 
           <section>
             <div className="mw-section-heading">

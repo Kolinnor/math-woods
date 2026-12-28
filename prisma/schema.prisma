@@ -667,6 +667,7 @@ model OAuthAttempt {
 }
 
 model Mathematician {
+  quotations Quote[]
   id              Int                             @id @default(autoincrement())
   slug            String                          @unique
   name            String
@@ -1065,6 +1066,7 @@ model KnownProblemSource {
 }
 
 model LibraryReference {
+  quotations Quote[]
   id                 Int                           @id @default(autoincrement())
   slug               String                        @unique
   referenceType      LibraryReferenceType          @default(OTHER)
@@ -2686,7 +2688,39 @@ model PlaylistChoice {
   @@index([toNodeId])
 }
 
+enum QuoteAttribution {
+  ATTESTED
+  ATTRIBUTED
+  UNCERTAIN
+  ANONYMOUS
+}
+
+model QuoteDay {
+  language String
+  dateKey  String
+  quoteId  Int
+  quote    Quote  @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+
+  @@id([language, dateKey])
+  @@index([quoteId, dateKey])
+}
+
 model Quote {
+  attribution        QuoteAttribution @default(ATTRIBUTED)
+  dateLabel          String?
+  passage            String?
+  mathematicianId    Int?
+  mathematician      Mathematician?   @relation(fields: [mathematicianId], references: [id], onDelete: SetNull)
+  referenceId        Int?
+  reference          LibraryReference? @relation(fields: [referenceId], references: [id], onDelete: SetNull)
+  archivedAt         DateTime?
+  homeEligible       Boolean          @default(false)
+  appearances        QuoteDay[]
+
+  @@index([language, homeEligible, archivedAt])
+  @@index([mathematicianId])
+  @@index([referenceId])
+
   id                 Int            @id @default(autoincrement())
   slug               String         @unique
   language           String         @default("en")

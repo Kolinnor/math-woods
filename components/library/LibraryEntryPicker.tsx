@@ -9,12 +9,13 @@ type Entry = { id: number; label: string; detail?: string };
  * Chooses one published library entry by searching for it, so that forms do not list the whole
  * catalogue. The chosen id is submitted in a hidden input named `name` (empty when cleared).
  */
-export function LibraryEntryPicker({ name, kind, label, locale, initial }: {
+export function LibraryEntryPicker({ name, kind, label, locale, initial, onPick }: {
   name: string;
   kind: "mathematician" | "milestone" | "reference";
   label: string;
   locale: "fr" | "en";
   initial?: Entry | null;
+  onPick?: (entry: Entry | null) => void;
 }) {
   const fr = locale === "fr";
   const [selected, setSelected] = useState<Entry | null>(initial ?? null);
@@ -45,14 +46,14 @@ export function LibraryEntryPicker({ name, kind, label, locale, initial }: {
     return () => clearTimeout(timer);
   }, [kind, locale, query]);
 
-  const choose = (entry: Entry) => { setSelected(entry); setQuery(""); setResults([]); setStatus("idle"); };
+  const choose = (entry: Entry) => { setSelected(entry); onPick?.(entry); setQuery(""); setResults([]); setStatus("idle"); };
 
   return <div className="library-entry-picker">
     <span className="library-entry-picker-label">{label}</span>
     <input type="hidden" name={name} value={selected?.id ?? ""} />
     {selected ? <div className="library-entry-picker-selected">
       <span><strong>{selected.label}</strong>{selected.detail && <small>{selected.detail}</small>}</span>
-      <button type="button" className="library-entry-picker-clear" onClick={() => setSelected(null)} aria-label={fr ? `Retirer ${selected.label}` : `Remove ${selected.label}`}><X size={15} aria-hidden="true" /></button>
+      <button type="button" className="library-entry-picker-clear" onClick={() => { setSelected(null); onPick?.(null); }} aria-label={fr ? `Retirer ${selected.label}` : `Remove ${selected.label}`}><X size={15} aria-hidden="true" /></button>
     </div> : <div className="library-entry-picker-search">
       <Search size={15} aria-hidden="true" />
       <input type="search" value={query} placeholder={fr ? "Rechercher…" : "Search…"} aria-label={label} role="combobox" aria-expanded={results.length > 0} aria-controls={listId} aria-autocomplete="list"

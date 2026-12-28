@@ -1,7 +1,7 @@
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { localizedTranslation, searchMathematicians } from "@/lib/library-queries";
-import { canUseAdminTools } from "@/lib/permissions";
+import { canUseAdminTools, canUseModerationTools } from "@/lib/permissions";
 import { assertRateLimit } from "@/lib/rate-limit";
 import { matchingReferenceIds } from "@/lib/reference-search";
 
@@ -11,13 +11,14 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const headers = { "Cache-Control": "private, no-store" };
   const user = await getCurrentUser();
-  // The Library remains reserved to admins/owners, including this search API.
-  if (!user || !canUseAdminTools(user)) return Response.json({ results: [] }, { status: 403, headers });
+  const params = new URL(request.url).searchParams;
+  const kind = params.get("kind");
+  // Trusted quote editors can link published authors and references only.
+  const quoteField = kind === "mathematician" || kind === "reference";
+  if (!user || !(quoteField ? canUseModerationTools(user) : canUseAdminTools(user))) return Response.json({ results: [] }, { status: 403, headers });
   try { await assertRateLimit(`library-entry-search:${user.id}`, 120, 60_000); }
   catch { return Response.json({ results: [] }, { status: 429, headers }); }
-  const params = new URL(request.url).searchParams;
   const q = (params.get("q") ?? "").trim().slice(0, 120);
-  const kind = params.get("kind");
   const language = params.get("lang") === "en" ? "en" : "fr";
   if (q.length < 2) return Response.json({ results: [] }, { headers });
 

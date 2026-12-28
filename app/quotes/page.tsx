@@ -4,17 +4,15 @@ import { Prisma } from "@prisma/client";
 import Link from "next/link";
 import { ForestPageLayout } from "@/components/ForestPageLayout";
 import { ContentLanguageFallback } from "@/components/ContentLanguageFallback";
-import { LanguageField } from "@/components/LanguageField";
 import { LiveSearchForm } from "@/components/LiveSearchForm";
-import { MarkdownEditor } from "@/components/markdown/MarkdownEditor";
-import { SignInLink } from "@/components/SignInLink";
 import { UserName } from "@/components/UserName";
-import { createQuoteAction } from "@/lib/actions/quote-actions";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getTranslations } from "@/lib/i18n/server";
 import { ACTIVE_CONTENT_LANGUAGES, contentLanguageLabel } from "@/lib/languages";
-import { isVerifiedContributor } from "@/lib/permissions";
+import { canUseModerationTools } from "@/lib/permissions";
+import { QuoteFace } from "@/components/quotes/QuoteFace";
+import { quoteSearch } from "@/lib/quote-search";
 import { canViewProblem } from "@/lib/problem-visibility";
 import { visibleProblemWhere } from "@/lib/problem-visibility";
 import { getPreferredContentLanguage } from "@/lib/server-language";
@@ -36,8 +34,8 @@ async function findQuotes(where: Prisma.QuoteWhereInput, user: Awaited<ReturnTyp
       take: 60,
       include: {
         contributor: true,
-        relatedProblems: { include: { problem: true }, take: 4 },
-        relatedConcepts: { include: { concept: true }, take: 4 },
+        relatedProblems: { where: { problem: { status: "PUBLISHED", listed: true } }, include: { problem: true }, take: 4 },
+        relatedConcepts: { where: { concept: { canAppearInConceptBrowser: true } }, include: { concept: true }, take: 4 },
         _count: { select: { relatedProblems: true, relatedConcepts: true } }
       }
     });
@@ -65,22 +63,14 @@ export default async function QuotesPage({
   const t = await getTranslations();
   const labels = t.quotesPage;
   const preferredLanguage = await getPreferredContentLanguage();
-  const canContribute = Boolean(user && isVerifiedContributor(user));
+  const canContribute = Boolean(user && canUseModerationTools(user));
   const { q = "" } = await searchParams;
   const query = q.trim();
   const normalizedIds = query ? await matchingSearchTextIds("quote", [query]) : [];
-  const where: Prisma.QuoteWhereInput = query
-    ? {
-        language: { in: ACTIVE_CONTENT_LANGUAGES.map(({ code }) => code) },
-        OR: [
-          { id: { in: normalizedIds } },
-          { text: { contains: query, mode: "insensitive" } },
-          { attributedTo: { contains: query, mode: "insensitive" } },
-          { provenance: { contains: query, mode: "insensitive" } },
-          { provenanceDetails: { contains: query, mode: "insensitive" } }
-        ]
-      }
-    : { language: { in: ACTIVE_CONTENT_LANGUAGES.map(({ code }) => code) } };
+  const where: Prisma.QuoteWhereInput = {
+    archivedAt: null, language: { in: ACTIVE_CONTENT_LANGUAGES.map(({ code }) => code) },
+    ...(query ? quoteSearch(query, normalizedIds) : {})
+  };
 
   const { quotes: quoteRows, unavailable } = await findQuotes(where, user);
   const selectedQuotes = selectContentTranslationsByGroup(quoteRows, preferredLanguage);
@@ -124,64 +114,10 @@ export default async function QuotesPage({
           <p>{contentLanguageLabel(preferredLanguage)}</p>
         </>
       }
-      sidebar={
-        <>
-        <h2 className="mb-3 font-semibold">{labels.addQuote}</h2>
-        {canContribute ? (
-          <form action={createQuoteAction} className="quote-form">
-            <label className="grid gap-2">
-              <span className="text-sm font-medium">{labels.quote}</span>
-              <textarea name="text" required maxLength={1200} placeholder={labels.quotePlaceholder} />
-            </label>
-            <LanguageField defaultValue={preferredLanguage} label={t.contentEditor.language} />
-            <label className="grid gap-2">
-              <span className="text-sm font-medium">{labels.attributedTo}</span>
-              <input name="attributedTo" maxLength={160} placeholder={labels.attributedToPlaceholder} />
-            </label>
-            <label className="grid gap-2">
-              <span className="text-sm font-medium">{labels.provenance}</span>
-              <input name="provenance" maxLength={240} placeholder="Unknown" />
-            </label>
-            <label className="grid gap-2">
-              <span className="text-sm font-medium">{labels.detailedProvenance}</span>
-              <textarea
-                name="provenanceDetails"
-                className="compact-textarea"
-                maxLength={3000}
-                placeholder={labels.detailedProvenancePlaceholder}
-              />
-            </label>
-            <label className="grid gap-2">
-              <span className="text-sm font-medium">{labels.relatedProblemSlugs}</span>
-              <input name="problemSlugs" placeholder="roots-and-coefficients, ..." />
-            </label>
-            <label className="grid gap-2">
-              <span className="text-sm font-medium">{labels.relatedConceptSlugs}</span>
-              <input name="conceptSlugs" placeholder="polynomial vieta-relations" />
-            </label>
-            <div className="grid gap-2">
-              <span className="text-sm font-medium">{labels.optionalNote}</span>
-              <MarkdownEditor name="noteMarkdown" initialValue="" minHeight="8rem" lineNumbers={false} />
-            </div>
-            <button type="submit">{labels.addQuote}</button>
-          </form>
-        ) : user ? (
-          <p className="panel p-4 text-sm">
-            <Link href="/settings?verify=required" className="underline">
-              {labels.verifyEmail}
-            </Link>{" "}
-            {labels.beforeAdding}
-          </p>
-        ) : (
-          <p className="panel p-4 text-sm">
-            <SignInLink className="underline">
-              {t.nav.signIn}
-            </SignInLink>{" "}
-            {labels.signInToAdd}
-          </p>
-        )}
-        </>
-      }
+      actions={canContribute && <div className="mw-quote-tools">
+        <Link className="button secondary" href="/library/quotes">{t.nav.library}</Link>
+        <Link className="button" href="/library/quotes/new">{labels.addQuote}</Link>
+      </div>}
     >
       <LiveSearchForm className="quote-search mb-6">
         <label className="grid gap-2">
@@ -200,11 +136,9 @@ export default async function QuotesPage({
       <div className="quote-list">
         {quotes.map((quote) => (
           <article key={quote.id} className="quote-card">
-            <Link href={`/quotes/${quote.slug}`} className="quote-text">
-              "{quote.text}"<ContentLanguageFallback language={quote.language} expectedLanguage={preferredLanguage} />
-            </Link>
+            <QuoteFace locale={preferredLanguage === "fr" ? "fr" : "en"} quote={quote} slug={quote.slug} />
             <div className="quote-meta-row">
-              <span>{quote.attributedTo ? `${labels.attributedTo} ${quote.attributedTo}` : labels.noAttribution}</span>
+              <ContentLanguageFallback language={quote.language} expectedLanguage={preferredLanguage} />
               <span>{labels.addedBy} {quote.contributor ? <UserName user={quote.contributor} /> : labels.formerUser}</span>
             </div>
             <details className="quote-provenance">

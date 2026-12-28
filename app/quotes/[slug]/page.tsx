@@ -1,3 +1,6 @@
+import { QuoteFace } from "@/components/quotes/QuoteFace";
+import { canUseModerationTools } from "@/lib/permissions";
+import { ContentTranslations } from "@/components/ContentTranslations";
 import { AsyncMarkdownInline } from "@/components/AsyncMarkdownInline";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -26,16 +29,20 @@ export default async function QuotePage({ params }: { params: Promise<{ slug: st
     getInterfaceLocale()
   ]);
   const quote = await prisma.quote.findUnique({
-    where: { slug },
+    where: { slug, archivedAt: null },
     include: {
       contributor: true,
+      mathematician: { select: { slug: true, status: true } },
+      reference: { select: { slug: true, status: true, searchable: true, mergedIntoId: true } },
       relatedProblems: {
+        where: { problem: { status: "PUBLISHED", listed: true } },
         include: {
           problem: true
         },
         orderBy: { problem: { title: "asc" } }
       },
       relatedConcepts: {
+        where: { concept: { canAppearInConceptBrowser: true } },
         include: {
           concept: {
             include: { aliases: { orderBy: { alias: "asc" } } }
@@ -47,6 +54,12 @@ export default async function QuotePage({ params }: { params: Promise<{ slug: st
   });
 
   if (!quote) notFound();
+  const canEdit = Boolean(user && canUseModerationTools(user));
+  const fr = interfaceLocale === "fr";
+  const translations = await prisma.quote.findMany({
+    where: { translationGroupId: quote.translationGroupId, id: { not: quote.id }, archivedAt: null },
+    select: { language: true, slug: true }
+  });
   const relatedProblems = quote.relatedProblems.filter(({ problem }) => canViewProblem(user, problem));
   const relatedProblemSlugs = relatedProblems.map(({ problem }) => problem.slug);
   const relatedConceptSlugs = quote.relatedConcepts.map(({ concept }) => concept.slug);
@@ -62,7 +75,7 @@ export default async function QuotePage({ params }: { params: Promise<{ slug: st
 
   return (
     <ForestPageLayout
-      title={quote.attributedTo ?? t.quotePage.unattributed}
+      title={quote.attribution === "ANONYMOUS" ? (fr ? "Anonyme" : "Anonymous") : quote.attributedTo ?? t.quotePage.unattributed}
       eyebrow={t.quotePage.eyebrow}
       heroImage="/art/pine-forest.jpg"
       heroAlt="Ivan Shishkin, Pine Forest"
@@ -81,10 +94,7 @@ export default async function QuotePage({ params }: { params: Promise<{ slug: st
     >
     <div className="grid gap-6 lg:grid-cols-[1fr_18rem]">
       <article>
-        <section className="quote-reading">
-          <blockquote>“{quote.text}”</blockquote>
-          {quote.attributedTo && <p>— {quote.attributedTo}</p>}
-        </section>
+        <QuoteFace locale={interfaceLocale} quote={quote} />
 
         {quote.noteHtml && (
           <section className="mt-6 reading-surface">
@@ -135,13 +145,24 @@ export default async function QuotePage({ params }: { params: Promise<{ slug: st
 
       <aside className="grid content-start gap-5">
         <section className="action-surface">
+          <ContentTranslations currentLanguage={quote.language} hrefPrefix="/quotes"
+            translations={translations.map(item => ({ ...item, title: item.language }))}
+            createHref={canEdit && !translations.length ? "/library/quotes/new?translate=" + quote.slug : undefined}
+            addTranslationLabel={fr ? "Traduire la citation" : "Translate quote"} />
+          {canEdit && <>
+            <Link href={`/library/quotes/${quote.slug}/edit`} className="button">{fr ? "Modifier la citation" : "Edit quote"}</Link>
+            <Link href="/library/quotes">{fr ? "Citations de la bibliothèque" : "Library quotes"}</Link>
+            {quote.mathematician?.status === "PUBLISHED" && <Link href={`/library/mathematicians/${quote.mathematician.slug}`}>{quote.attributedTo}</Link>}
+            {quote.reference?.status === "PUBLISHED" && quote.reference.searchable && !quote.reference.mergedIntoId &&
+              <Link href={`/library/references/${quote.reference.slug}`}>{quote.provenance}</Link>}
+          </>}
           <Link href="/quotes" className="button secondary">
             {t.quotePage.allQuotes}
           </Link>
           <details className="problem-origin text-sm" open>
             <summary>
               <span className="muted">{t.quotePage.provenance}</span>
-              <span>{quote.provenance}</span>
+              <span>{quote.provenance === "Unknown" && fr ? "Inconnue" : quote.provenance}</span>
             </summary>
             <p className="whitespace-pre-wrap pt-3">
               {quote.provenanceDetails || t.quotePage.noProvenanceDetails}
