@@ -1,0 +1,109 @@
+/* Keep the 1440px layout as the starting point. Each extra 100px of
+   viewport width gives the page 40px, up to a cap specific to its use. */
+@media (min-width: 1441px) {
+  :root {
+    --wide-space: clamp(0px, 40vw - 576px, 460px);
+    --wide-type: min(1.25px, var(--wide-space) / 300);
+    --wide-sidebar: min(60px, var(--wide-space) / 6);
+    --wide-catalogue: calc(1240px + var(--wide-space));
+    --wide-reading: calc(1240px + min(180px, var(--wide-space) / 2));
+    --wide-home: calc(1240px + min(340px, var(--wide-space)));
+  }
+
+  body:has(.home-dashboard, .problems-page-shell, .concepts-page-shell, .problem-detail-shell,
+           .concept-detail-page, .translation-compose-main) :is(.site-nav, .site-footer .site-content-width) {
+    max-width: calc(var(--site-content-width) + min(300px, var(--wide-space) * .75));
+  }
+
+  /* Dashboard and its single-column guest variant. */
+  .home-dashboard .home-member-hero-copy,
+  .home-dashboard .home-dashboard-grid {
+    max-width: var(--wide-home);
+  }
+
+  .home-dashboard .home-dashboard-grid {
+    grid-template-columns: minmax(0, 1fr) calc(320px + var(--wide-sidebar));
+  }
+
+  .home-dashboard .home-guest-dashboard-hero {
+    max-width: calc(1440px + min(260px, var(--wide-space)));
+    margin-inline: auto;
+  }
+
+  .home-dashboard .home-dashboard-grid.home-dashboard-grid-guest {
+    max-width: calc(62rem + min(260px, var(--wide-space)));
+  }
+
+  .home-dashboard .home-public-stats {
+    max-width: calc(760px + min(200px, var(--wide-space)));
+  }
+
+  .home-dashboard .home-daily-problem {
+    grid-template-columns: minmax(0, 1fr) calc(260px + min(100px, var(--wide-space) / 3));
+  }
+
+  .home-dashboard .home-daily-problem h2 {
+    font-size: calc(28px + 1.6 * var(--wide-type));
+  }
+
+  .home-dashboard .home-tip-copy > .prose-math {
+    font-size: calc(.92rem + var(--wide-type));
+  }
+
+  .home-dashboard .mw-quote-interlude blockquote {
+    font-size: calc(1.25rem + var(--wide-type));
+  }
+
+  /* Catalogues. Let the narrower problems view catch up with concepts. */
+  .problems-page-shell :is(.problems-hero-content, .problems-recommendations, .problems-shortcuts,
+                            .problem-domain-strip, .problems-workspace),
+  .concepts-page-shell .forest-page-hero-content {
+    max-width: var(--wide-catalogue);
+  }
+
+  .concepts-page-shell .concept-browser-workspace {
+    max-width: max(1320px, var(--wide-catalogue));
+  }
+
+  .problems-page-shell .problems-workspace {
+    grid-template-columns: calc(220px + var(--wide-sidebar)) minmax(0, 1fr);
+  }
+
+  .concepts-page-shell .concept-browser-layout {
+    grid-template-columns: calc(220px + var(--wide-sidebar)) minmax(0, 1fr) calc(260px + var(--wide-sidebar));
+  }
+
+  .problems-page-shell .problem-ledger-main h3,
+  .concepts-page-shell .concept-ledger-title-row h2 {
+    font-size: calc(1rem + var(--wide-type));
+  }
+
+  /* Keep the reading column below 950px, including its inner padding. */
+  .problem-detail-shell .problem-detail-body,
+  .concept-detail-page :is(.forest-page-title-strip, .concept-detail-workspace) {
+    max-width: var(--wide-reading);
+  }
+
+  .problem-detail-shell .problem-detail-body,
+  .concept-detail-page .concept-detail-layout {
+    grid-template-columns: minmax(0, 1fr) calc(300px + var(--wide-sidebar));
+    gap: calc(28px + var(--wide-sidebar) / 5);
+  }
+
+  .problem-detail-shell .problem-statement .prose-math {
+    font-size: calc(1.05rem + var(--wide-type));
+  }
+
+  .concept-detail-page .concept-reading-surface {
+    font-size: calc(1.03rem + var(--wide-type));
+  }
+
+  /* Only problem and concept editors, including their two-column translations. */
+  .forest-page-workspace:has(.translation-compose-main) {
+    max-width: calc(var(--site-content-width) + min(380px, var(--wide-space)));
+  }
+
+  .forest-page-workspace-narrow:has(.translation-compose-main) {
+    max-width: calc(860px + min(360px, var(--wide-space)));
+  }
+}

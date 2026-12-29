@@ -173,6 +173,18 @@ try {
   const overviewTitles = await drawnTitles(page);
   assert.ok(overviewTitles.length > 0 && overviewTitles.length <= 6, 'overview has a small set of domain names');
   assert.ok(overviewTitles.every(title => Object.values(domainLabels).includes(title)), 'overview has no permanent concept titles');
+  // A wider or narrower workspace can resize the canvas without a window resize.
+  const mapStage = page.locator('.concept-map-stage');
+  await mapStage.evaluate(node => {
+    node.querySelector('canvas.sigma-labels').__drawnText = [];
+    node.style.width = '90%';
+  });
+  await page.waitForFunction(width => {
+    const labels = document.querySelector('canvas.sigma-labels');
+    return labels.clientWidth < width && labels.__drawnText?.length > 0;
+  }, frameBox.width, { timeout: 5000 });
+  await mapStage.evaluate(node => node.style.removeProperty('width'));
+
   for (let step = 0; step < 2; step++) {
     await page.getByRole('button', { name: en.conceptMap.zoomIn }).click();
     await page.waitForTimeout(400);

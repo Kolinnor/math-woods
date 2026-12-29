@@ -61,6 +61,10 @@ try {
   };
   const payment = changes => post({ message_id: randomUUID(), kofi_transaction_id: randomUUID(), ...changes });
   await expect(guest.locator("#kofi, #support-total")).toHaveCount(0);
+  await expect(guest.getByRole("heading", { name: /À quoi servent les dons/ })).toHaveCount(0);
+  const family = guest.getByRole("img", { name: /quatre ours bruns/ });
+  await family.scrollIntoViewIfNeeded();
+  await expect.poll(() => family.evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
   await post({}, 403);
   await owner.locator("input[name=token]").fill(secret);
   await owner.locator("button[value=configure]").click();

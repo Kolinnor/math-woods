@@ -1717,8 +1717,8 @@ export const en = {
   support: {
     title: "Support Math Woods",
     description: "Math Woods is free and open source, with no ads or subscriptions. It always will be.",
-    heading: "What do donations pay for?",
-    funding: "Our team of four maths enthusiasts covers the cost of hosting and running Math Woods. If you find the site useful, you can help us cover these costs.",
+    bearFamilyAlt: "A family of four brown bears on a forest path.",
+    funding: "Our team of four maths enthusiasts covers the cost of hosting and running Math Woods. If you enjoy the site and would like to contribute, you can support us financially.",
     donate: "Donate on Ko-fi",
     volunteer: "You can also",
     tasks: "contribute to the site’s content",

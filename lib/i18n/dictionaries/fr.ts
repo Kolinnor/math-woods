@@ -1722,8 +1722,8 @@ export const fr = {
   support: {
     title: "Soutenir Math Woods",
     description: "Math Woods est gratuit, open source, sans publicité ni abonnement, et le restera toujours.",
-    heading: "À quoi servent les dons ?",
-    funding: "Notre équipe de quatre passionnés de mathématiques finance l’hébergement et le fonctionnement de Math Woods. Si le site vous est utile, vous pouvez nous aider à couvrir ces frais.",
+    bearFamilyAlt: "Une famille de quatre ours bruns sur un chemin forestier.",
+    funding: "Notre équipe de quatre passionnés de mathématiques finance l’hébergement et le fonctionnement de Math Woods. Si vous aimez le site et que vous souhaitez contribuer, vous pouvez nous aider financièrement.",
     donate: "Faire un don sur Ko-fi",
     volunteer: "Vous pouvez aussi",
     tasks: "contribuer au contenu du site",

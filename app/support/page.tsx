@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { ForestPageLayout } from "@/components/ForestPageLayout";
@@ -45,23 +46,35 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
       heroImage="/art/birch-grove.jpg"
       heroAlt="Ivan Shishkin, Birch Grove"
     >
-      <section className="max-w-2xl py-3 md:py-6">
-        <h2 className="font-serif text-3xl font-semibold">{support.heading}</h2>
-        <p className="mt-4 text-lg leading-relaxed">{support.description} {support.funding}</p>
-        <div className="mt-6 flex flex-wrap items-center gap-4">
-          <a className="button" href={koFiUrl} target="_blank" rel="noopener noreferrer">
-            {support.donate}
-            <ArrowUpRight size={18} aria-hidden="true" />
-          </a>
-          {(connection?.live || raised > 0) && (
-            <p id="support-total" className="font-semibold">{support.received(amount)}</p>
-          )}
+      <div className="grid items-center gap-6 py-3 lg:grid-cols-[1.15fr_1fr] lg:gap-12 lg:py-5">
+        <div className="max-w-2xl">
+          <p className="font-serif text-2xl font-semibold leading-snug text-balance lg:text-[1.7rem]">
+            {support.description}
+          </p>
+          <p className="mt-4 text-lg leading-relaxed">{support.funding}</p>
+          <div className="mt-6 flex flex-wrap items-center gap-4">
+            <a className="button" href={koFiUrl} target="_blank" rel="noopener noreferrer">
+              {support.donate}
+              <ArrowUpRight size={18} aria-hidden="true" />
+            </a>
+            {(connection?.live || raised > 0) && (
+              <p id="support-total" className="font-semibold">{support.received(amount)}</p>
+            )}
+          </div>
+          <p className="mt-5">
+            {support.volunteer}{" "}
+            <Link href="/contributing/tasks" className="underline underline-offset-4">{support.tasks}</Link>.
+          </p>
         </div>
-        <p className="mt-5">
-          {support.volunteer}{" "}
-          <Link href="/contributing/tasks" className="underline underline-offset-4">{support.tasks}</Link>.
-        </p>
-      </section>
+        <Image
+          src="/art/bear-family.webp"
+          alt={support.bearFamilyAlt}
+          width={1535}
+          height={1025}
+          sizes="(min-width: 1312px) 565px, (min-width: 1024px) 44vw, (min-width: 720px) 672px, 100vw"
+          className="h-auto w-full max-w-2xl rounded-xl lg:max-w-none"
+        />
+      </div>
       <Supporters copy={support} locale={locale} live={Boolean(connection?.live)} />
       {user && canUseOwnerTools(user) && (
         <Connection copy={support} connection={connection} invalid={params.invalid === "token"} />

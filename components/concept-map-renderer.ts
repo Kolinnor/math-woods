@@ -428,13 +428,14 @@ export function createConceptMapRenderer(
     // Dense maps get lighter lines, closer to the paper.
     renderer.setSetting("defaultEdgeColor", mix(EDGE, "#f7f3ea", (1 - scale) * 0.8));
   };
-  const resizeObserver =
-    typeof ResizeObserver === "undefined"
-      ? null
-      : new ResizeObserver(() => {
-          renderer.resize();
-          updateDensity();
-        });
+  const resize = () => {
+    renderer.resize();
+    updateDensity();
+    // Resizing the canvas clears it. A CSS-only resize has no window event
+    // to tell Sigma to rebuild the label grid and draw the graph again.
+    renderer.scheduleRefresh();
+  };
+  const resizeObserver = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resize);
   resizeObserver?.observe(container);
 
   return {
@@ -529,10 +530,7 @@ export function createConceptMapRenderer(
       const current = camera.getState();
       camera.animate({ x: current.x + dx * current.ratio, y: current.y + dy * current.ratio }, { duration: options.reducedMotion ? 0 : 120 });
     },
-    resize: () => {
-      renderer.resize();
-      updateDensity();
-    },
+    resize,
     getCamera: () => {
       const current = camera.getState();
       return { x: current.x, y: current.y, ratio: current.ratio };

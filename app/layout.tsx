@@ -35,6 +35,7 @@ import "./styles/95-content-links.css";
 import "./styles/96-library.css";
 import "./styles/98-browsing.css";
 import "./styles/99-community-reading.css";
+import "./styles/100-wide-screens.css";
 import { SectionLink } from "@/components/SectionLink";
 import { AchievementToast } from "@/components/AchievementToast";
 import { CitationDraftReceipt } from "@/components/CitationDraftReceipt";
