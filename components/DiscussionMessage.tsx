@@ -1,9 +1,10 @@
 "use client";
 
-import { useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
+import { useRef, useState, useTransition, type ReactNode } from "react";
 import { unstable_rethrow } from "next/navigation";
-import { Ellipsis, Flag, Link2, Pencil, Reply, ThumbsUp, Trash2 } from "lucide-react";
+import { Ellipsis, Flag, Link2, Pencil, Reply, Trash2 } from "lucide-react";
 import { AutoClosingDetails } from "@/components/AutoClosingDetails";
+import { DiscussionVoteButton } from "@/components/DiscussionVoteButton";
 import { DiscussionComposer } from "@/components/DiscussionComposer";
 import { reportMessageAction, setMessageVoteAction } from "@/lib/actions/discussion-message-actions";
 import { CONTENT_LIMITS } from "@/lib/content-limits";
@@ -24,40 +25,6 @@ type Props = {
   publish?: PublishMessage;
   edit?: EditMessage;
 };
-
-function MessageVote({ target, id, initial, fr }: { target: DiscussionTarget; id: number; initial: Vote; fr: boolean }) {
-  const [saved, setSaved] = useState(initial);
-  const [vote, optimistic] = useOptimistic(saved);
-  const [pending, transition] = useTransition();
-  const [failed, setFailed] = useState(false);
-  const label = vote.active ? (fr ? "Retirer le vote utile" : "Remove useful vote")
-    : (fr ? "Marquer comme utile" : "Mark as useful");
-  return <>
-    <button type="button" className={`discussion-useful-button${vote.active ? " is-active" : ""}`}
-      title={label} aria-label={`${label} (${vote.count})`} aria-pressed={vote.active} disabled={pending}
-      onClick={() => {
-        if (pending) return;
-        const active = !vote.active;
-        setFailed(false);
-        transition(async () => {
-          optimistic({ active, count: vote.count + (active ? 1 : -1) });
-          try {
-            const count = await setMessageVoteAction(target, id, active);
-            setSaved({ active, count });
-          } catch (error) {
-            unstable_rethrow(error);
-            setFailed(true);
-          }
-        });
-      }}>
-      <ThumbsUp size={16} aria-hidden="true" />
-      {vote.count > 0 && <span>{vote.count}</span>}
-    </button>
-    {failed && <span className="discussion-vote-error" role="alert">
-      {fr ? "Vote non enregistré. Réessayez." : "Vote not saved. Please try again."}
-    </span>}
-  </>;
-}
 
 export function DiscussionMessage({ target, locale, message, author, children, hint, vote, draftKey, publish, edit }: Props) {
   const fr = locale === "fr";
@@ -119,7 +86,10 @@ export function DiscussionMessage({ target, locale, message, author, children, h
       <header className="discussion-post-header">
         <div className="discussion-post-author">{author}</div>
         <div className="discussion-post-header-actions">
-          {publish && <MessageVote key={`${vote.count}:${vote.active}`} initial={vote} id={message.id} target={target} fr={fr} />}
+          {publish && <DiscussionVoteButton
+            key={`${vote.count}:${vote.active}`} initial={vote} fr={fr}
+            saveAction={setMessageVoteAction.bind(null, target, message.id)}
+          />}
           {publish && (
             <button type="button" ref={replyButton} disabled={busy} className="discussion-text-action"
               aria-expanded={panel === "reply"} aria-label={replyLabel} title={replyLabel}

@@ -564,6 +564,7 @@ model User {
   announcementsCreated            Announcement[]                  @relation("AnnouncementAuthor")
   announcementLikes               AnnouncementLike[]
   announcementComments            AnnouncementComment[]
+  announcementCommentLikes        AnnouncementCommentLike[]
   announcementPollVotes           AnnouncementPollVote[]
   conceptMergeProposalsCreated    ConceptMergeProposal[]          @relation("ConceptMergeProposer")
   conceptMergeProposalsReviewed   ConceptMergeProposal[]          @relation("ConceptMergeReviewer")
@@ -3166,6 +3167,17 @@ model AnnouncementLike {
   @@index([announcementId])
 }
 
+model AnnouncementCommentLike {
+  userId    Int
+  commentId Int
+  createdAt DateTime            @default(now())
+  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  comment   AnnouncementComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  @@id([userId, commentId])
+  @@index([commentId])
+}
+
 model AnnouncementComment {
   id             Int          @id @default(autoincrement())
   announcementId Int
@@ -3176,6 +3188,7 @@ model AnnouncementComment {
   updatedAt      DateTime     @updatedAt
   announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
   author         User?        @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  likes          AnnouncementCommentLike[]
 
   @@index([announcementId, createdAt])
   @@index([authorId])

@@ -717,10 +717,10 @@ function localizeFrenchNotification(notification: LocalizableNotification): Loca
     case NotificationType.ANNOUNCEMENT_COMMENTED: {
       const actor = notificationActor(notification, " commented on ");
       return {
-        title: "Nouveau commentaire sur votre annonce",
+        title: "Nouveau commentaire sur une annonce",
         body: problemTitle
           ? `${actor} a commenté « ${problemTitle} ».`
-          : `${actor} a commenté votre annonce.`
+          : `${actor} a commenté une annonce.`
       };
     }
   }

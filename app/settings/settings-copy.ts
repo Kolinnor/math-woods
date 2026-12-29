@@ -336,9 +336,9 @@ const frenchSettingsText: Record<string, string> = {
   "Weekly contest updates": "Actualités du concours hebdomadaire",
   "When a contest begins, approaches its deadline, or announces its results.":
     "Lorsqu'un concours commence, approche de sa date limite ou annonce ses résultats.",
-  "Comments on your announcements": "Commentaires sur vos annonces",
-  "When someone comments on an announcement you posted.":
-    "Lorsqu'une personne commente une annonce que vous avez publiée."
+  "Comments on announcements": "Commentaires sur les annonces",
+  "When someone comments on an announcement you posted or help manage.":
+    "Lorsqu'une personne commente une annonce que vous avez publiée ou que vous gérez."
 };
 
 export function settingsText(locale: string, text: string) {

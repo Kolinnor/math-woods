@@ -252,7 +252,7 @@
 .discussion-page .discussion-post:first-child { border-radius: 9px 9px 0 0; }
 .discussion-page .discussion-post:last-child { border-radius: 0 0 9px 9px; }
 .discussion-page .discussion-post:only-child { border-radius: 9px; }
-.discussion-page .discussion-post:target,
+:is(.discussion-page, .announcement-discussion) .discussion-post:target,
 .discussion-page .discussion-post.is-new {
   background: #f0f4e9;
   box-shadow: inset 3px 0 0 var(--accent);
@@ -296,6 +296,7 @@
 }
 
 .discussion-page .discussion-post-header-actions button,
+.announcement-discussion .discussion-post-header-actions .discussion-useful-button,
 .discussion-more summary {
   align-items: center;
   background: transparent;
@@ -315,7 +316,7 @@
 }
 
 .discussion-page .discussion-post-header-actions .discussion-text-action { color: #326447; }
-.discussion-page .discussion-post-header-actions .discussion-useful-button {
+:is(.discussion-page, .announcement-discussion) .discussion-post-header-actions .discussion-useful-button {
   justify-content: flex-start;
   min-width: 49px;
   font-variant-numeric: tabular-nums;
@@ -328,13 +329,14 @@
 .discussion-page .discussion-post-header-actions button:hover,
 .discussion-more summary:hover,
 .discussion-more[open] summary,
-.discussion-page .discussion-post-header-actions .is-active,
+:is(.discussion-page, .announcement-discussion) .discussion-post-header-actions .is-active,
+.announcement-discussion .discussion-post-header-actions .discussion-useful-button:hover,
 .discussion-follow summary:hover {
   background: #e6f0e2;
   color: var(--accent);
 }
 .discussion-page .discussion-post-header-actions button:disabled { cursor: progress; }
-.discussion-page .discussion-post-header-actions .discussion-useful-button:disabled { opacity: 1; }
+:is(.discussion-page, .announcement-discussion) .discussion-post-header-actions .discussion-useful-button:disabled { opacity: 1; }
 
 .discussion-page .discussion-post-body,
 .discussion-solution-body {
@@ -480,8 +482,9 @@ a.discussion-reply-quote:hover { text-decoration: underline; }
   .discussion-page .discussion-post-header { gap: 3px; margin-right: -10px; min-height: 44px; }
   .discussion-page .discussion-post-header-actions { gap: 0; }
   .discussion-page .discussion-post-header-actions button,
+  .announcement-discussion .discussion-post-header-actions .discussion-useful-button,
   .discussion-more summary { min-height: 44px; min-width: 44px; padding: 0 5px; }
-  .discussion-page .discussion-post-header-actions .discussion-useful-button { min-width: 47px; }
+  :is(.discussion-page, .announcement-discussion) .discussion-post-header-actions .discussion-useful-button { min-width: 47px; }
   .discussion-page .discussion-text-action span { display: none; }
   .discussion-page .discussion-post-body .prose-math { font-size: 1.02rem; }
   .discussion-page .discussion-post-body .prose-math p { line-height: 1.58; }

@@ -1,18 +1,20 @@
-/* Keep the 1440px layout as the starting point. Each extra 100px of
-   viewport width gives the page 40px, up to a cap specific to its use. */
+/* Grow gently from 1440 to 1920, then use 80% of the additional width
+   on catalogue pages. Both ramps start at zero at their breakpoint. */
 @media (min-width: 1441px) {
   :root {
-    --wide-space: clamp(0px, 40vw - 576px, 460px);
-    --wide-type: min(1.25px, var(--wide-space) / 300);
-    --wide-sidebar: min(60px, var(--wide-space) / 6);
+    --wide-base: clamp(0px, 50vw - 720px, 240px);
+    --wide-extra: clamp(0px, 80vw - 1536px, 1360px);
+    --wide-space: calc(var(--wide-base) + var(--wide-extra));
+    --wide-type: min(5px, var(--wide-space) / 300);
+    --wide-sidebar: min(240px, var(--wide-space) / 6);
     --wide-catalogue: calc(1240px + var(--wide-space));
-    --wide-reading: calc(1240px + min(180px, var(--wide-space) / 2));
-    --wide-home: calc(1240px + min(340px, var(--wide-space)));
+    --wide-reading: calc(1240px + var(--wide-space) / 2);
+    --wide-home: calc(1240px + var(--wide-base) + .8 * var(--wide-extra));
   }
 
   body:has(.home-dashboard, .problems-page-shell, .concepts-page-shell, .problem-detail-shell,
            .concept-detail-page, .translation-compose-main) :is(.site-nav, .site-footer .site-content-width) {
-    max-width: calc(var(--site-content-width) + min(300px, var(--wide-space) * .75));
+    max-width: calc(var(--site-content-width) + var(--wide-space) * .75);
   }
 
   /* Dashboard and its single-column guest variant. */
@@ -26,24 +28,42 @@
   }
 
   .home-dashboard .home-guest-dashboard-hero {
-    max-width: calc(1440px + min(260px, var(--wide-space)));
+    max-width: calc(1440px + var(--wide-base) + var(--wide-extra) / 2);
     margin-inline: auto;
   }
 
   .home-dashboard .home-dashboard-grid.home-dashboard-grid-guest {
-    max-width: calc(62rem + min(260px, var(--wide-space)));
+    max-width: calc(62rem + var(--wide-base) + var(--wide-extra) / 2);
   }
 
   .home-dashboard .home-public-stats {
-    max-width: calc(760px + min(200px, var(--wide-space)));
+    max-width: calc(760px + min(200px, var(--wide-base)) + var(--wide-extra) / 3);
   }
 
   .home-dashboard .home-daily-problem {
-    grid-template-columns: minmax(0, 1fr) calc(260px + min(100px, var(--wide-space) / 3));
+    grid-template-columns: minmax(0, 1fr) calc(260px + var(--wide-base) / 3 + var(--wide-extra) / 5);
   }
 
   .home-dashboard .home-daily-problem h2 {
     font-size: calc(28px + 1.6 * var(--wide-type));
+  }
+
+  .home-dashboard .home-recommendation-grid strong {
+    font-size: calc(19.5px + var(--wide-extra) / 300);
+  }
+
+  .home-dashboard .home-tip-card {
+    --wide-tip-image: calc(232px + var(--wide-extra) / 24);
+    grid-template-columns: var(--wide-tip-image) minmax(0, 1fr);
+  }
+
+  .home-dashboard .home-tip-image {
+    width: var(--wide-tip-image);
+    height: var(--wide-tip-image);
+  }
+
+  .home-dashboard .home-tip-copy h2 {
+    font-size: calc(1.45rem + var(--wide-extra) / 300);
   }
 
   .home-dashboard .home-tip-copy > .prose-math {
@@ -78,7 +98,36 @@
     font-size: calc(1rem + var(--wide-type));
   }
 
-  /* Keep the reading column below 950px, including its inner padding. */
+  .problems-page-shell .recommendation-reader {
+    grid-template-columns: calc(250px + var(--wide-extra) / 7) minmax(0, 1fr);
+  }
+
+  .problems-page-shell .recommendation-reader-list strong {
+    font-size: calc(14px + var(--wide-extra) / 400);
+  }
+
+  .problems-page-shell .recommendation-reader-panel h3 {
+    font-size: calc(23px + var(--wide-extra) / 300);
+  }
+
+  .problems-page-shell .problem-domain-tile > span:nth-child(2) {
+    font-size: calc(13px + var(--wide-extra) / 400);
+  }
+
+  .problems-page-shell .recommendation-statement {
+    font-size: calc(17.5px + var(--wide-extra) / 320);
+    height: calc(104px + var(--wide-extra) / 40);
+  }
+
+  .concepts-page-shell .concept-map-frame {
+    grid-template-columns: minmax(0, 1fr) calc(300px + var(--wide-extra) / 8);
+  }
+
+  .concepts-page-shell .concept-map-frame:not(.is-fullscreen) {
+    --concept-map-height: min(76vh, 760px + var(--wide-extra) / 4);
+  }
+
+  /* Reading pages use half the extra width, shared with the sidebar. */
   .problem-detail-shell .problem-detail-body,
   .concept-detail-page :is(.forest-page-title-strip, .concept-detail-workspace) {
     max-width: var(--wide-reading);
@@ -100,10 +149,10 @@
 
   /* Only problem and concept editors, including their two-column translations. */
   .forest-page-workspace:has(.translation-compose-main) {
-    max-width: calc(var(--site-content-width) + min(380px, var(--wide-space)));
+    max-width: calc(var(--site-content-width) + var(--wide-base) + .75 * var(--wide-extra));
   }
 
   .forest-page-workspace-narrow:has(.translation-compose-main) {
-    max-width: calc(860px + min(360px, var(--wide-space)));
+    max-width: calc(860px + var(--wide-base) + var(--wide-extra) / 2);
   }
 }

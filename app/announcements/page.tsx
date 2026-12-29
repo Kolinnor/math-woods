@@ -1,5 +1,6 @@
 import { MessageCircle, Send, Trash2 } from "lucide-react";
 import Link from "next/link";
+import { DiscussionVoteButton } from "@/components/DiscussionVoteButton";
 import { AnnouncementLikeButton } from "@/components/AnnouncementLikeButton";
 import { AnnouncementPoll } from "@/components/AnnouncementPoll";
 import { AnnouncementPollFields } from "@/components/AnnouncementPollFields";
@@ -14,7 +15,8 @@ import { UserName } from "@/components/UserName";
 import {
   createAnnouncementFormAction,
   createAnnouncementCommentAction,
-  deleteAnnouncementCommentAction
+  deleteAnnouncementCommentAction,
+  setAnnouncementCommentLikeAction
 } from "@/lib/actions/announcement-actions";
 import { announcementUnreadSince } from "@/lib/announcements";
 import { requireVerifiedUser } from "@/lib/auth";
@@ -54,6 +56,8 @@ export default async function AnnouncementsPage({
       comments: {
         orderBy: { createdAt: "asc" },
         include: {
+          likes: { where: { userId: user.id }, select: { userId: true } },
+          _count: { select: { likes: true } },
           author: {
             select: {
               id: true,
@@ -150,7 +154,7 @@ export default async function AnnouncementsPage({
                       const canDeleteComment = comment.authorId === user.id || canManageAnnouncements;
                       return (
                         <article key={comment.id} id={`comment-${comment.id}`} className="discussion-post">
-                          <header className="discussion-post-header">
+                          <header className="discussion-post-header flex-wrap">
                             <div className="discussion-post-author">
                               {comment.author ? (
                                 <Link href={`/profile/${comment.author.profileSlug}`}>
@@ -161,18 +165,27 @@ export default async function AnnouncementsPage({
                                 {formatUserDateTime(comment.createdAt, timeZone)}
                               </time>
                             </div>
-                            {canDeleteComment && (
-                              <form action={deleteAnnouncementCommentAction.bind(null, comment.id)}>
-                                <ConfirmSubmitButton
-                                  className="discussion-text-action discussion-delete-action"
-                                  message={labels.confirmDeleteComment}
-                                  title={labels.deleteComment}
-                                >
-                                  <Trash2 size={14} aria-hidden="true" />
-                                  {labels.deleteComment}
-                                </ConfirmSubmitButton>
-                              </form>
-                            )}
+                            <div className="discussion-post-header-actions relative ml-auto flex items-center gap-1">
+                              <DiscussionVoteButton
+                                key={`${comment._count.likes}:${comment.likes.length}`}
+                                initial={{ active: comment.likes.length > 0, count: comment._count.likes }}
+                                saveAction={setAnnouncementCommentLikeAction.bind(null, comment.id)}
+                                labels={{ like: labels.like, unlike: labels.unlike }}
+                                fr={locale === "fr"}
+                              />
+                              {canDeleteComment && (
+                                <form action={deleteAnnouncementCommentAction.bind(null, comment.id)}>
+                                  <ConfirmSubmitButton
+                                    className="discussion-text-action discussion-delete-action"
+                                    message={labels.confirmDeleteComment}
+                                    title={labels.deleteComment}
+                                  >
+                                    <Trash2 size={14} aria-hidden="true" />
+                                    <span className="sr-only sm:not-sr-only">{labels.deleteComment}</span>
+                                  </ConfirmSubmitButton>
+                                </form>
+                              )}
+                            </div>
                           </header>
                           <div className="discussion-post-body">
                             <MarkdownBlock html={comment.bodyHtml} />
@@ -189,15 +202,18 @@ export default async function AnnouncementsPage({
                     action={createAnnouncementCommentAction.bind(null, announcement.id)}
                     className="discussion-composer"
                   >
-                    <LazyMarkdownEditor
-                      name="bodyMarkdown"
-                      minHeight="6rem"
-                      lineNumbers={false}
-                      draftKey={`announcement:${announcement.id}:comment`}
-                      resetSignal={
-                        announcement.comments.filter((comment) => comment.authorId === user.id).at(-1)?.id ?? 0
-                      }
-                    />
+                    {/* Keep the lazy boundary after the server action's hidden inputs during hydration. */}
+                    <div className="min-w-0">
+                      <LazyMarkdownEditor
+                        name="bodyMarkdown"
+                        minHeight="6rem"
+                        lineNumbers={false}
+                        draftKey={`announcement:${announcement.id}:comment`}
+                        resetSignal={
+                          announcement.comments.filter((comment) => comment.authorId === user.id).at(-1)?.id ?? 0
+                        }
+                      />
+                    </div>
                     <div className="discussion-composer-actions">
                       <button type="submit">
                         <Send size={16} aria-hidden="true" />

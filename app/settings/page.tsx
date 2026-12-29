@@ -295,8 +295,8 @@ const notificationOptions = [
   },
   {
     type: NotificationType.ANNOUNCEMENT_COMMENTED,
-    title: "Comments on your announcements",
-    description: "When someone comments on an announcement you posted."
+    title: "Comments on announcements",
+    description: "When someone comments on an announcement you posted or help manage."
   }
 ] as const;
 

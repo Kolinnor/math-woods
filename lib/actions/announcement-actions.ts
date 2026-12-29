@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { requireAdmin, requireVerifiedUser } from "@/lib/auth";
 import { CONTENT_LIMITS, requiredBoundedText } from "@/lib/content-limits";
 import { prisma } from "@/lib/db";
-import { createNotification } from "@/lib/notifications";
+import { insertNotification } from "@/lib/notifications";
 import { canUseAdminTools } from "@/lib/permissions";
 import { assertRateLimit, isRateLimitError } from "@/lib/rate-limit";
 import { AnnouncementInputError, announcementPollCopy, parseAnnouncementPoll } from "@/lib/announcement-polls";
@@ -154,24 +154,54 @@ export async function createAnnouncementCommentAction(announcementId: number, fo
   const { renderMarkdown } = await import("@/lib/markdown");
   const bodyHtml = await renderMarkdown(bodyMarkdown);
 
-  const comment = await prisma.announcementComment.create({
-    data: { announcementId, authorId: user.id, bodyMarkdown, bodyHtml }
+  await prisma.$transaction(async tx => {
+    const comment = await tx.announcementComment.create({
+      data: { announcementId, authorId: user.id, bodyMarkdown, bodyHtml },
+      select: { id: true }
+    });
+
+    // A single query also covers the case where a team member wrote the announcement.
+    const recipients = await tx.user.findMany({
+      where: {
+        deletedAt: null,
+        id: { not: user.id },
+        OR: [
+          ...(announcement.createdById ? [{ id: announcement.createdById }] : []),
+          { username: "ancient-tree", role: "OWNER" },
+          { username: "sequoia", role: { in: ["ADMIN", "OWNER"] } }
+        ]
+      },
+      select: { id: true }
+    });
+
+    for (const recipient of recipients) {
+      await insertNotification(tx, {
+        userId: recipient.id,
+        actorId: user.id,
+        type: NotificationType.ANNOUNCEMENT_COMMENTED,
+        title: "New comment on an announcement",
+        body: `${displayNameForUser(user)} commented on "${announcement.title}".`,
+        href: `/announcements#comment-${comment.id}`
+      });
+    }
   });
 
-  revalidatePath("/announcements");
+  revalidatePath("/", "layout");
+}
 
-  if (announcement.createdById) {
-    await createNotification({
-      userId: announcement.createdById,
-      actorId: user.id,
-      type: NotificationType.ANNOUNCEMENT_COMMENTED,
-      title: "New comment on your announcement",
-      body: `${displayNameForUser(user)} commented on "${announcement.title}".`,
-      href: `/announcements#comment-${comment.id}`
-    });
+export async function setAnnouncementCommentLikeAction(commentId: number, active: boolean) {
+  const user = await requireVerifiedUser();
+  await assertRateLimit(`announcement:comment:like:${user.id}`, 60, 60_000);
+  if (!Number.isSafeInteger(commentId) || commentId < 1 || typeof active !== "boolean") {
+    throw new Error("Invalid comment like.");
   }
-
-  redirect(`/announcements#comment-${comment.id}` as Route);
+  const like = { userId: user.id, commentId };
+  if (active) {
+    await prisma.announcementCommentLike.createMany({ data: [like], skipDuplicates: true });
+  } else {
+    await prisma.announcementCommentLike.deleteMany({ where: like });
+  }
+  return prisma.announcementCommentLike.count({ where: { commentId } });
 }
 
 export async function deleteAnnouncementCommentAction(commentId: number) {

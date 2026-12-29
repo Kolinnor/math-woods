@@ -262,7 +262,8 @@ try {
         for (const [width, menu] of [[320, ".nav-menu"], [1024, ".community-menu"]]) {
           await page.setViewportSize({ width, height: 800 });
           await l(menu + " > summary").click();
-          for (const href of ["/users", "/contest", "/contributing/tasks", "/announcements", "/recent-changes"]) {
+          await expect(l(menu + ' a[href="/announcements"], ' + menu + ' a[href="/recent-changes"]')).toHaveCount(0);
+          for (const href of ["/users", "/contest", "/contributing/tasks"]) {
             await expect(l(`.site-nav a[href="${href}"]:visible`)).toHaveCount(1);
           }
           for (const href of ["/forum", "/friends", "/library"]) {

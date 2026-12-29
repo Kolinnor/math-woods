@@ -224,8 +224,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <SectionLink href="/contest" data-close-details>{t.nav.contest}</SectionLink>
       <SectionLink href={"/contributing/tasks" as Route} data-close-details>{t.nav.contributionTasks}</SectionLink>
       {user && canUseAdminTools(user) && <Link href="/contributing" data-close-details>{t.nav.contributing}</Link>}
-      <SectionLink href={"/announcements" as Route} data-close-details>{t.nav.announcements}</SectionLink>
-      <SectionLink href="/recent-changes" data-close-details>{t.nav.recentChanges}</SectionLink>
     </>
   );
 
