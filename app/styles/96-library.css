@@ -471,8 +471,6 @@
   margin: 0 0 10px;
 }
 
-.library-detail-attribution .library-attribution { font-size: 13px; line-height: 1.6; margin: 0; }
-
 .reference-contributor-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .reference-contributor-list li { display: grid; gap: 3px; min-width: 0; }
 .reference-contributor-list small { color: var(--mw-secondary); font-size: 12px; line-height: 1.5; }

@@ -175,7 +175,7 @@ export function formatConceptSnapshotFieldValue(
   if (field === "references") {
     return (value as ConceptRevisionSnapshot["references"]).map(({ title }) => title).join(", ") || "None";
   }
-  if (field === "citations") return (value as ProblemCitation[] | undefined)?.map(c => [c.text, c.locator, c.note, c.url].filter(Boolean).join(" — ")).join("; ") || "None";
+  if (field === "citations") return (value as ProblemCitation[] | undefined)?.map(c => [c.text, c.resourceTitle, c.locator, c.note, c.url].filter(Boolean).join(" — ")).join("; ") || "None";
   if (field === "practiceExercises") {
     return (value as ConceptRevisionSnapshot["practiceExercises"]).map(({ title }) => title).join(", ") || "None";
   }

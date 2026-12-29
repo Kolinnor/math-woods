@@ -30,10 +30,18 @@ test('stable message links and search handle title changes, accents and ligature
   assert.equal(forumSearchText('THÉORIE des nœuds'), forumSearchText('theorie des noeuds'));
   for (const input of ['', '-1', '1.1', 'NaN', 'Infinity', '9999999999999']) assert.equal(forumId(input), null);
 });
-test('every forum page checks access, and navigation places the forum between library and users', () => {
+test('forum pages check access and both menus put the gated forum in Community after the main tabs', () => {
   for (const path of ['layout.tsx', 'page.tsx', 'new/page.tsx', '[topicId]/page.tsx', '[topicId]/posts/[postId]/edit/page.tsx', '[topicId]/posts/[postId]/history/page.tsx', 'reports/page.tsx']) {
     assert.match(readFileSync(`app/forum/${path}`, 'utf8'), /await requireForumUser\(\)/);
   }
   const layout = readFileSync('app/layout.tsx', 'utf8');
-  assert.equal([...layout.matchAll(/t.nav.library[\s\S]{0,200}canAccessForum\(user\)[\s\S]{0,150}t.nav.users/g)].length, 2);
+  const shared = layout.slice(layout.indexOf('const communityLinks ='), layout.indexOf('</>', layout.indexOf('const communityLinks =')));
+  assert.match(shared, /t\.nav\.users/);
+  assert.match(shared, /canAccessForum\(user\) && <SectionLink href=\{"\/forum" as Route\}/);
+  assert.equal([...layout.matchAll(/href="\/forum"|href=\{"\/forum"/g)].length, 1);
+  const menus = layout.split('{communityLinks}');
+  assert.equal(menus.length, 3);
+  for (const menu of menus.slice(0, 2)) {
+    assert.match(menu, /href="\/concepts"[\s\S]*href="\/explorations"[\s\S]*t\.nav\.library[\s\S]*t\.users\.community/);
+  }
 });

@@ -10,7 +10,7 @@ export async function matchingConceptReferences(db: Pick<Prisma.TransactionClien
   if (!words.length) return [];
   return db.$queryRaw<Array<{ id: number; label: string }>>(Prisma.sql`
     WITH sources AS (
-      SELECT c."conceptId" AS id, concat_ws(' ', c.text, c.locator, c.note,
+      SELECT c."conceptId" AS id, concat_ws(' ', c.text, c."resourceTitle", c.locator, c.note,
         r."canonicalTitle", r.authors, array_to_string(r.aliases, ' '),
         (SELECT string_agg(t."displayTitle", ' ') FROM "LibraryReferenceTranslation" t WHERE t."referenceId" = r.id)) AS document
       FROM "ConceptLibraryReference" c

@@ -126,8 +126,8 @@ test('preview renders proofs and includes their real links when hiding additiona
   assert.equal((await preview([first, first])).status, 400);
 });
 
-function actionFixture(initialProofs = []) {
-  let row = { ...source, id: 42, slug: 'theoreme', translationGroupId: 'family', proofs: initialProofs,
+function actionFixture(initialProofs = [], reviewState = {}) {
+  let row = { ...source, ...reviewState, id: 42, slug: 'theoreme', translationGroupId: 'family', proofs: initialProofs,
     updatedAt: new Date('2026-11-07T12:00:00Z'), createdById: 1, translatedFromConceptId: null };
   let publish = true, proposal = null;
   const actor = { id: 2, username: 'Contributor', conceptGuideAcknowledgedAt: new Date() };
@@ -199,16 +199,40 @@ function actionFixture(initialProofs = []) {
   return { actions, form, revisions, links, notifications, get row() { return row; }, get proposal() { return proposal; }, setPublish: value => { publish = value; } };
 }
 
-test('actual save records proofs, requests review and pins the pre-feature baseline for rollback', async () => {
+test('actual save records proofs, retains review and pins the pre-feature baseline for rollback', async () => {
   const f = actionFixture();
   await assert.rejects(f.actions.updateConceptAction(42, f.form([first])), /REDIRECT:\/concepts\//);
-  assert.deepEqual(f.row.proofs, [first]); assert.equal(f.row.needsReviewAfterEdit, true);
+  assert.deepEqual(f.row.proofs, [first]); assert.equal(f.row.needsReviewAfterEdit, false);
+  assert.equal(f.row.status, "REVIEWED");
   assert.deepEqual(f.revisions[0].conceptSnapshot.proofs, []);
   assert.deepEqual(f.revisions.at(-1).conceptSnapshot.proofs, [first]);
   assert.match(f.links.at(-1), /\[\[homothetie\]\]/);
   await assert.rejects(f.actions.rollbackConceptRevisionAction(42, 1), /REDIRECT:\/concepts\//);
   assert.deepEqual(f.row.proofs, []);
+  assert.equal(f.row.needsReviewAfterEdit, false);
+  assert.equal(f.row.status, "REVIEWED");
   assert.doesNotMatch(f.links.at(-1), /homothetie/);
+});
+
+test('edits and rollbacks preserve reviewed, excellent, unreviewed and already pending states', async () => {
+  for (const status of ['STUB', 'USABLE', 'REVIEWED', 'EXCELLENT']) {
+    for (const needsReviewAfterEdit of [false, true]) {
+      const f = actionFixture([], {status, needsReviewAfterEdit});
+      const form = f.form([first]);
+      form.set('title', 'Nouveau titre');
+      form.set('bodyMarkdown', 'Nouvel énoncé');
+      form.set('historyEnabled', 'on');
+      form.set('historyMarkdown', 'Contexte historique modifié');
+      form.set('additionalConceptSlugs', JSON.stringify(['homothetie']));
+      await assert.rejects(f.actions.updateConceptAction(42, form), /REDIRECT:/);
+      assert.equal(f.row.status, status);
+      assert.equal(f.row.needsReviewAfterEdit, needsReviewAfterEdit);
+      assert.equal(f.revisions.at(-1).conceptSnapshot.needsReviewAfterEdit, needsReviewAfterEdit);
+      await assert.rejects(f.actions.rollbackConceptRevisionAction(42, 1), /REDIRECT:/);
+      assert.equal(f.row.status, status);
+      assert.equal(f.row.needsReviewAfterEdit, needsReviewAfterEdit);
+    }
+  }
 });
 
 test('actual proposals keep public proofs unchanged until approval, then credit the proposer', async () => {
@@ -220,6 +244,8 @@ test('actual proposals keep public proofs unchanged until approval, then credit 
   await assert.rejects(f.actions.approveConceptEditProposalAction(9), /REDIRECT:\/concepts\//);
   assert.deepEqual(f.row.proofs, [first]);
   assert.equal(f.proposal.status, 'APPROVED');
+  assert.equal(f.row.needsReviewAfterEdit, false);
+  assert.equal(f.row.status, 'REVIEWED');
   assert.equal(f.revisions.at(-1).editedById, f.proposal.proposerId);
 });
 

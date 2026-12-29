@@ -45,8 +45,9 @@
 .problem-citations-export a:hover { color: var(--text); }
 .problem-citations-export a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: 2px; }
 @media (max-width: 600px) {
-  .problem-citation-card-heading { flex-direction: column; }
-  .problem-citation-card-heading > :first-child { width: 100%; }
+  .problem-citation-card-heading:has(textarea) { flex-direction: column; }
+  .problem-citation-card-heading > label { width: 100%; }
+  .problem-citation-card-heading > strong { align-self: center; }
   .problem-reference-dialog { padding: 16px; }
   .problem-reference-results li { align-items: start; gap: 8px; flex-direction: column; }
 }
@@ -55,4 +56,15 @@
 .citation-passage-fields label { font-size: .9rem; }
 .citation-passage-fields :is(input,select) { max-width: 100%; text-overflow: ellipsis; }
 .citation-more { justify-self: start; font-size: .86rem; }
+.citation-resource { display: grid; min-width: 0; gap: .55rem; padding-inline-start: .85rem; border-inline-start: 2px solid var(--line); }
+.citation-resource > p, .citation-match { margin: 0; font-size: .88rem; overflow-wrap: anywhere; }
+.citation-match { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.citation-match button { font-size: .85rem; }
+.problem-citation-card details > .citation-passage-fields { margin-bottom: .7rem; }
+.citation-role { display: block; font-size: .82rem; font-weight: 600; color: var(--muted); }
+.citation-actions { display: flex; gap: .25rem 1rem; flex-wrap: wrap; margin-top: .2rem; font-size: .88rem; }
+.citation-actions a { color: var(--accent-strong); text-underline-offset: .15em; text-decoration: underline; }
+.citation-actions a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.problem-citation-card :is(details, .citation-passage-fields, .citation-resource) { min-width: 0; }
+.problem-citation-card .citation-url-error { color: var(--danger, #962e20); font-size: .85rem; }
 .citation-summary { display: block; width: fit-content; color: var(--accent-strong); font-size: .88rem; margin-top: .25rem; overflow-wrap: anywhere; }

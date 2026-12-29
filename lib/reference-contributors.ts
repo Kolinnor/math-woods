@@ -2,7 +2,7 @@ export const referenceContributorUserSelect = {
   id: true, username: true, profileSlug: true, displayName: true, avatarUrl: true, avatarBackground: true
 } as const;
 
-type ContributorUser = {
+export type ContributorUser = {
   id: number; username: string; profileSlug: string; displayName: string | null;
   avatarUrl: string | null; avatarBackground: string | null;
 };

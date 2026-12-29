@@ -542,15 +542,6 @@ export async function updateConceptAction(conceptId: number, formData: FormData)
     : existingConcept.canAppearInConceptBrowser;
 
   const bodyHtml = await renderMarkdownContent(bodyMarkdown);
-  const hasReviewSensitiveChanges =
-    title.trim() !== existingConcept.title.trim() || bodyMarkdown !== existingConcept.bodyMarkdown ||
-    JSON.stringify(proofs) !== JSON.stringify(existingConcept.proofs) ||
-    JSON.stringify(history) !== JSON.stringify(contentHistory(existingConcept)) ||
-    JSON.stringify(additionalConceptSlugs) !== JSON.stringify(existingConcept.additionalConceptSlugs ?? []);
-  const needsReviewAfterEdit =
-    existingConcept.needsReviewAfterEdit ||
-    ((existingConcept.status === ConceptStatus.REVIEWED || existingConcept.status === ConceptStatus.EXCELLENT) &&
-      hasReviewSensitiveChanges);
 
   if (!publishesImmediately) {
     const baseUpdatedAt = new Date(String(formData.get("baseUpdatedAt") ?? ""));
@@ -609,7 +600,6 @@ export async function updateConceptAction(conceptId: number, formData: FormData)
           additionalConceptNotations,
           ...conceptDomainData(submittedConceptDomains(formData, current)),
           kind,
-          needsReviewAfterEdit,
           aliases: aliases
             .filter((alias) => alias.aliasSlug !== current.slug)
             .sort((left, right) => left.aliasSlug.localeCompare(right.aliasSlug)),
@@ -761,7 +751,7 @@ export async function updateConceptAction(conceptId: number, formData: FormData)
         bodyHtml,
         ...conceptDomainData(submittedConceptDomains(formData, currentSnapshotSource)),
         kind,
-        needsReviewAfterEdit,
+        // Ordinary edits retain the current review state, as for problems.
           canAppearInConceptBrowser,
         ...(refreshedSourceRevisionId ? { translatedFromRevisionId: refreshedSourceRevisionId } : {}),
           lastEditedById: effectiveEditorId
@@ -1417,13 +1407,6 @@ export async function rollbackConceptRevisionAction(conceptId: number, revisionI
         ...(restoredSnapshot?.additionalConceptSlugs !== undefined ? { additionalConceptSlugs: restoredSnapshot.additionalConceptSlugs, additionalConceptNotations: restoredSnapshot.additionalConceptNotations ?? {} } : {}),
         bodyHtml: await renderMarkdownContent(revision.markdown),
         ...(revision.conceptKind ? { kind: revision.conceptKind } : {}),
-        needsReviewAfterEdit:
-          existingConcept.needsReviewAfterEdit ||
-          ((existingConcept.status === ConceptStatus.REVIEWED || existingConcept.status === ConceptStatus.EXCELLENT) &&
-            (revision.markdown !== existingConcept.bodyMarkdown ||
-              (restoredSnapshot?.proofs !== undefined && JSON.stringify(restoredSnapshot.proofs) !== JSON.stringify(before.proofs)) ||
-              (restoredSnapshot?.historyMarkdown !== undefined && JSON.stringify(contentHistory(restoredSnapshot)) !== JSON.stringify(contentHistory(before))) ||
-              (restoredSnapshot?.additionalConceptSlugs !== undefined && JSON.stringify(restoredSnapshot.additionalConceptSlugs) !== JSON.stringify(before.additionalConceptSlugs ?? [])))),
         lastEditedById: user.id
       }
     });

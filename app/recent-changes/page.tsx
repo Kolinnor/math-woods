@@ -1,4 +1,4 @@
-import { groupRevisions } from "@/lib/revision-groups";
+import { groupRevisions, referenceRepairRevision } from "@/lib/revision-groups";
 import type { Route } from "next";
 import Link from "next/link";
 import { ForestPageLayout } from "@/components/ForestPageLayout";
@@ -18,7 +18,7 @@ export default async function RecentChangesPage() {
     getInterfaceLocale()
   ]);
   const revisions = await prisma.pageRevision.findMany({
-    where: { pageType: { in: ["CONCEPT", "PROBLEM"] } },
+    where: { pageType: { in: ["CONCEPT", "PROBLEM"] }, NOT: referenceRepairRevision },
     select: {
       id: true, pageId: true, pageType: true, editedById: true, editSummary: true, createdAt: true,
       editedBy: { select: { username: true, displayName: true, avatarUrl: true, avatarBackground: true } }

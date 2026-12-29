@@ -131,7 +131,7 @@ test('problem and exercise edits preserve reviews; explicit downgrades and rollb
   }
 });
 
-test('concept history is persisted by direct edits, proposed edits and rollback, with review semantics', async () => {
+test('concept history is persisted by direct edits, proposed edits and rollback without invalidating review', async () => {
   const stop = new Error('inspected database write');
   const current = { id: 7, title: 'Concept', slug: 'concept', language: 'fr', translationGroupId: 'family',
     kind: 'DEFINITION', domainCode: 'other', status: 'REVIEWED', needsReviewAfterEdit: false, createdById: 2,
@@ -163,13 +163,13 @@ test('concept history is persisted by direct edits, proposed edits and rollback,
     form.set('language', 'fr'); form.set('baseUpdatedAt', current.updatedAt.toISOString());
     form.set('historyMarkdown', 'New history'); form.set('historyEnabled', 'on');
     await assert.rejects(actions.updateConceptAction(7, form), e => e === stop);
-    const saved = publishes ? written : proposed.snapshot;
+    const saved = publishes ? { ...current, ...written } : proposed.snapshot;
     assert.equal(saved.historyMarkdown, 'New history'); assert.equal(saved.historyEnabled, true);
-    assert.equal(saved.needsReviewAfterEdit, true);
+    assert.equal(saved.needsReviewAfterEdit, current.needsReviewAfterEdit);
     if (publishes) {
       await assert.rejects(actions.rollbackConceptRevisionAction(7, 1), e => e === stop);
       assert.equal(written.historyMarkdown, 'Old history'); assert.equal(written.historyEnabled, true);
-      assert.equal(written.needsReviewAfterEdit, true);
+      assert.equal(({ ...current, ...written }).needsReviewAfterEdit, current.needsReviewAfterEdit);
     }
   }
 });

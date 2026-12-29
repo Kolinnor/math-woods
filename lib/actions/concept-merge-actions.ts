@@ -422,7 +422,7 @@ export async function mergeDuplicateConceptsAction(proposalId: number, survivorC
     const mergedCitations = parseConceptCitations(survivor.libraryReferences);
     for (const incoming of parseConceptCitations(duplicate.libraryReferences)) {
       const existing = mergedCitations.find(c => (c.text === incoming.text || incoming.referenceId !== null) &&
-        c.url === incoming.url && c.note === incoming.note && c.locator === incoming.locator && c.referenceId === incoming.referenceId);
+        c.resourceTitle === incoming.resourceTitle && c.url === incoming.url && c.note === incoming.note && c.locator === incoming.locator && c.referenceId === incoming.referenceId);
       if (existing) {
         if (incoming.pageId && !existing.pageId) existing.pageId = incoming.pageId;
         continue;

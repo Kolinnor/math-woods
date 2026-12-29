@@ -8,6 +8,7 @@ import { ContentLanguageFallback } from "@/components/ContentLanguageFallback";
 import { LibraryPageLayout } from "@/components/library/LibraryPageLayout";
 import { PortraitSource } from "@/components/library/PortraitSource";
 import { LibraryAttribution } from "@/components/library/LibraryAttribution";
+import { referenceContributorUserSelect } from "@/lib/reference-contributors";
 import { LibraryBreadcrumb, LibraryEntryRail, LibraryEntryToolbar } from "@/components/library/LibraryEntryNavigation";
 import { LibraryPersonPortrait } from "@/components/library/LibraryPersonPortrait";
 import { LibraryReviewNote } from "@/components/library/LibraryReviewNote";
@@ -64,8 +65,9 @@ export default async function LibraryMathematicianPage({ params, searchParams }:
       where: { slug },
       include: {
         translations: { include: { relatedItems: { include: mathematicianRelatedInclude, orderBy: [{ position: "asc" }, { id: "asc" }] } } },
-        createdBy: true,
-        reviewedBy: true,
+        createdBy: { select: referenceContributorUserSelect },
+        lastEditedBy: { select: referenceContributorUserSelect },
+        reviewedBy: { select: referenceContributorUserSelect },
         authoredReferences: { where: { reference: { status: "PUBLISHED", searchable: true, mergedIntoId: null } }, include: { reference: true }, orderBy: { reference: { year: "asc" } } },
         milestoneLinks: { where: { milestone: { status: "PUBLISHED" } }, include: { milestone: { include: { translations: true } } }, orderBy: { position: "asc" } }
       }
@@ -144,7 +146,7 @@ export default async function LibraryMathematicianPage({ params, searchParams }:
         <LibraryEntryRail locale={locale} className="mathematician-rail"
           editHref={canEdit ? `/library/mathematicians/${entry.slug}/edit?lang=${contentLanguage}` : undefined}
           translateHref={canEdit ? `/library/mathematicians/${entry.slug}/edit?lang=${contentLanguage === "fr" ? "en" : "fr"}` : undefined}
-          attribution={(entry.createdBy || entry.reviewedBy) && <LibraryAttribution creator={entry.createdBy} reviewer={entry.reviewedBy} locale={locale} />}
+          attribution={<LibraryAttribution creator={entry.createdBy} lastEditor={entry.lastEditedBy} reviewer={entry.reviewedBy} locale={locale} />}
         >
           {peers.length > 0 && <section className="concept-rail-section library-rail-people">
             <h2><UsersRound size={16} aria-hidden="true" />{fr ? "Contemporains" : "Contemporaries"}</h2>

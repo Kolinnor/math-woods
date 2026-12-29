@@ -32,7 +32,7 @@ export async function syncProblemCitations(tx: Prisma.TransactionClient, problem
     await tx.problemLibraryReference.upsert({
       where: { problemId_citationKey: { problemId, citationKey: citation.citationKey } },
       create: { problemId, ...citation, position },
-      update: { ...citation, pageId: citation.pageId ?? null, position }
+      update: { ...citation, resourceTitle: citation.resourceTitle ?? null, pageId: citation.pageId ?? null, position }
     });
   }
 }

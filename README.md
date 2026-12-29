@@ -92,6 +92,9 @@ The editor has a history of delicate edge cases around live LaTeX, selections, l
 Please read [`docs/editor-regressions.md`](./docs/editor-regressions.md) before changing it. The production setup is
 documented separately in [`deploy/INFOMANIAK.md`](./deploy/INFOMANIAK.md).
 
+The [reference and citation guide](./docs/references/README.md) records how Math Woods handles works,
+editions, summaries, direct links, attribution and spoilers. The editorial decisions are documented in French.
+
 ## Contributing
 
 There are many useful ways to take part: write or translate mathematical content, improve a proof, review a page, report

@@ -10,6 +10,7 @@ import { syncConceptCitations } from "../lib/concept-citations-db.ts";
 import { pageBibliographyResponse } from "../lib/page-bibliography.ts";
 import { readerPageLinks, validateCitationPages } from "../lib/citation-pages-db.ts";
 import { referenceContainer } from "../lib/reference-editions.ts";
+import { matchingResource, citationSources } from "../lib/citation-resources-db.ts";
 
 const intro = "Présentation de l’œuvre.\r\n\r\n";
 const body = "\r\n### Proposition 1\r\n[Un problème](/problems/test) · $x^2$\r\n\r\n~~~\r\n## Livre III\r\n~~~\r\n";
@@ -60,6 +61,35 @@ test("multiple passages retain distinct keys, spoilers and localized text when e
 });
 
 const connection=process.env.CITATION_TEST_DATABASE_URL;
+test("resource matches are explicit, unambiguous and limited to the public catalogue", {skip:!connection}, async()=>{
+  const url = new URL(connection);
+  assert.equal(url.hostname,"127.0.0.1"); assert.equal(url.port,"55436");
+  const db = new PrismaClient({datasourceUrl:connection});
+  const tag = "resources-"+randomUUID();
+  const id = randomUUID().replaceAll("-","").slice(0,11);
+  const video = "https://www.youtube.com/watch?v="+id;
+  const short = "https://youtu.be/"+id+"?t=77";
+  try {
+    await assert.rejects(db.$transaction(async tx=>{
+      const make = (key, data={})=>tx.libraryReference.create({data:{
+        slug:tag+key, canonicalTitle:key, dedupeKey:tag+key, referenceType:"VIDEO", url:video, status:"PUBLISHED", ...data
+      }});
+      const draft = await make("draft",{status:"DRAFT"});
+      const hidden = await make("hidden",{searchable:false});
+      const website = await make("unrelated",{url:"https://example.org/"+id});
+      assert.equal(await matchingResource(tx,short,"fr"),null);
+      assert.deepEqual(await citationSources(tx,[draft.id,hidden.id]),{});
+      const live = await make("one",{translations:{create:{displayTitle:"Le titre français",language:"fr"}}});
+      assert.equal((await matchingResource(tx,short,"fr")).title,"Le titre français");
+      assert.equal((await matchingResource(tx,short,"en")).id,live.id);
+      assert.equal((await matchingResource(tx,website.url,"en")).id,website.id);
+      await make("two",{url:short});
+      assert.equal(await matchingResource(tx,video,"en"),null);
+      assert.equal(await matchingResource(tx,"https://secret:pwd@site.test/","fr"),null);
+      throw new Error("TEST_ROLLBACK");
+    }),/^Error: TEST_ROLLBACK$/);
+  } finally { await db.$disconnect(); }
+});
 test("independent FR/EN pages, explicit transfer, conflicts, editions, attribution, multiple citations and exports", {skip:!connection}, async()=>{
   const url=new URL(connection);
   assert.equal(url.hostname,"127.0.0.1"); assert.equal(url.port,"55436");
@@ -120,8 +150,17 @@ test("independent FR/EN pages, explicit transfer, conflicts, editions, attributi
       const rows=()=>tx.problemLibraryReference.findMany({where:{problemId:problem.id},orderBy:{position:"asc"}});
       const before=await rows();
       assert.equal(before.length,2);
+      const detail = {...a,resourceTitle:"Une vidéo",url:"https://example.org/video"};
+      await syncProblemCitations(tx,problem.id,[q,detail]);
+      await syncConceptCitations(tx,concept.id,[q,detail]);
+      assert.equal((await rows())[1].resourceTitle,"Une vidéo");
+      const title = async()=>(await tx.conceptLibraryReference.findFirstOrThrow({where:{conceptId:concept.id,citationKey:detail.citationKey}})).resourceTitle;
+      assert.equal(await title(),"Une vidéo");
+      await syncConceptCitations(tx,concept.id,[q,a]);
+      assert.equal(await title(),null);
       assert.equal(await tx.conceptLibraryReference.count({where:{conceptId:concept.id}}),2);
       await syncProblemCitations(tx,problem.id,[a,q]);
+      assert.equal((await rows())[0].resourceTitle,null);
       assert.deepEqual((await rows()).map(c=>c.id),[before[1].id,before[0].id]);
       assert.deepEqual(await readerPageLinks(tx,null,[q],"en"),{});
       assert.deepEqual(await readerPageLinks(tx,{...actor,role:"USER"},[q],"fr"),{});

@@ -237,7 +237,46 @@ try {
       await check("detail", "/problems/" + prefix + "-2?viewLanguage=fr", async l => {
         await expect(l(".add-proof")).toHaveCount(0);
       }, widths);
+      if (!process.env.MW_CHECKS || process.env.MW_CHECKS.split(",").includes("language")) {
+        await ctx.clearCookies({ name: "math-woods-language" });
+        await check("language", "/concepts/" + prefix + "-en", async l => {
+          const selector = l(".language-selector select");
+          const problems = l(".primary-nav > a[href='/problems']");
+          await page.waitForURL(/viewLanguage=en/);
+          await expect(problems).toHaveText("Problems");
+          await selector.selectOption("fr");
+          await expect(page).toHaveURL(new RegExp("/concepts/" + source.slug + "[?]viewLanguage=fr"), { timeout: 15000 });
+          await expect(problems).toHaveText("Problèmes");
+          await expect(l("html")).toHaveAttribute("lang", "fr");
+          await expect(l(".community-menu summary")).toHaveText("Communauté");
+          await l(".translation-menu-button").first().click();
+          await l(".translation-menu-link").filter({ hasText: "English" }).click();
+          await expect(problems).toHaveText("Problems");
+          await expect(l("html")).toHaveAttribute("lang", "en");
+          await expect(selector).toHaveValue("en");
+        });
+        await ctx.addCookies([{ name: "math-woods-language", value: locale, url: baseURL }]);
+      }
+      const checkCommunity = async (l, member) => {
+        await expect(l(".primary-nav > a[href='/contest']")).toHaveCount(0);
+        for (const [width, menu] of [[320, ".nav-menu"], [1024, ".community-menu"]]) {
+          await page.setViewportSize({ width, height: 800 });
+          await l(menu + " > summary").click();
+          for (const href of ["/users", "/contest", "/contributing/tasks", "/announcements", "/recent-changes"]) {
+            await expect(l(`.site-nav a[href="${href}"]:visible`)).toHaveCount(1);
+          }
+          for (const href of ["/forum", "/friends", "/library"]) {
+            await expect(l(`.site-nav a[href="${href}"]:visible`)).toHaveCount(member ? 1 : 0);
+          }
+          const box = await l(menu + " .nav-menu-popover").boundingBox();
+          assert.ok(box.x >= 0 && box.x + box.width <= width, "community links clipped");
+          await page.keyboard.press("Escape");
+          await expect(l(menu + " .nav-menu-popover")).toBeHidden();
+        }
+      };
+      await check("community", "/concepts/" + source.slug, l => checkCommunity(l, false));
       await ctx.addCookies([{name:"math_woods_session", value:token, url:baseURL}]);
+      await check("community-member", "/concepts/" + source.slug, l => checkCommunity(l, true));
       const checkReading = async prose => {
         const [leading, ...gaps] = await prose.evaluate(node => {
           const style = getComputedStyle(node);

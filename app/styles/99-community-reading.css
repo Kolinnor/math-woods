@@ -1,4 +1,5 @@
-.primary-nav a[aria-current] {
+.primary-nav > a[aria-current],
+.community-menu:has(a[aria-current]) > summary {
   color: #fff;
   border-radius: 0;
   box-shadow: inset 0 -2px #f6f1df;

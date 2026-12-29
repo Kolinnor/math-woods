@@ -3,7 +3,7 @@ import type { Route } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import localFont from "next/font/local";
-import { Github, Menu } from "lucide-react";
+import { ChevronDown, Github, Menu } from "lucide-react";
 import { cookies } from "next/headers";
 import "../node_modules/jsxgraph/distrib/jsxgraph.css";
 import "./globals.css";
@@ -215,6 +215,18 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const initialLanguage = parseActiveContentLanguage(cookieStore.get(CONTENT_LANGUAGE_COOKIE)?.value);
   const t = dictionaryForContentLanguage(initialLanguage);
   const needsEmailVerification = Boolean(user && !user.emailVerifiedAt && !canUseModerationTools(user));
+  const communityLinks = (
+    <>
+      <SectionLink href={usersRoute} data-close-details>{t.nav.users}</SectionLink>
+      {user && <SectionLink href={"/friends" as Route} data-close-details>{t.nav.friends}</SectionLink>}
+      {canAccessForum(user) && <SectionLink href={"/forum" as Route} data-close-details>Forum</SectionLink>}
+      <SectionLink href="/contest" data-close-details>{t.nav.contest}</SectionLink>
+      <SectionLink href={"/contributing/tasks" as Route} data-close-details>{t.nav.contributionTasks}</SectionLink>
+      {user && canUseAdminTools(user) && <Link href="/contributing" data-close-details>{t.nav.contributing}</Link>}
+      <SectionLink href={"/announcements" as Route} data-close-details>{t.nav.announcements}</SectionLink>
+      <SectionLink href="/recent-changes" data-close-details>{t.nav.recentChanges}</SectionLink>
+    </>
+  );
 
   return (
     <html
@@ -256,9 +268,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               {canAccessArticles(user) && <SectionLink href="/explorations">{t.nav.playlists}</SectionLink>}
               {user && canUseAdminTools(user) && <SectionLink href="/tips">{t.nav.tips}</SectionLink>}
               {user && canUseModerationTools(user) && <SectionLink href={libraryRoute}>{t.nav.library}</SectionLink>}
-              {canAccessForum(user) && <SectionLink href={"/forum" as Route}>Forum</SectionLink>}
-              <SectionLink href={usersRoute}>{t.nav.users}</SectionLink>
-              <SectionLink href="/contest">{t.nav.contest}</SectionLink>
+              <AutoClosingDetails className="community-menu">
+                <summary>{t.users.community}<ChevronDown size={14} aria-hidden="true" /></summary>
+                <div className="nav-menu-popover">{communityLinks}</div>
+              </AutoClosingDetails>
             </div>
             <div className="nav-tools">
               {!user && (
@@ -282,16 +295,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                     {canAccessArticles(user) && <Link href="/explorations">{t.nav.playlists}</Link>}
                     {user && canUseAdminTools(user) && <Link href="/tips">{t.nav.tips}</Link>}
                     {user && canUseModerationTools(user) && <Link href={libraryRoute}>{t.nav.library}</Link>}
-                    {canAccessForum(user) && <Link href={"/forum" as Route}>Forum</Link>}
-                    <Link href={usersRoute}>{t.nav.users}</Link>
-                    <Link href="/contest">{t.nav.contest}</Link>
+                    <div className="nav-menu-divider" />
+                    <strong className="community-menu-label">{t.users.community}</strong>
+                    {communityLinks}
                   </div>
                   <div className="nav-menu-divider nav-menu-primary-divider" />
                   <Link href="/search">{t.common.search}</Link>
-                  <Link href={"/announcements" as Route}>{t.nav.announcements}</Link>
-                  <Link href="/recent-changes">{t.nav.recentChanges}</Link>
-                  <Link href={"/contributing/tasks" as Route}>{t.nav.contributionTasks}</Link>
-                  {user && canUseAdminTools(user) && <Link href="/contributing">{t.nav.contributing}</Link>}
                   <Link href="/about">{t.nav.about}</Link>
                   <Link href="/support">{t.support.title}</Link>
                   {user && <div className="nav-menu-divider" />}
@@ -301,7 +310,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                       <span>{displayNameForUser(user)}</span>
                     </Link>
                   )}
-                  {user && <Link href={"/friends" as never}>{t.nav.friends}</Link>}
                   {user && <Link href="/settings">{t.nav.settings}</Link>}
                   {user && canUseModerationTools(user) && <Link href="/moderation">{t.nav.moderation}</Link>}
                   {user ? (
@@ -357,7 +365,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <p>{t.footer.legal}</p>
             <div className="flex flex-wrap justify-end gap-4">
               <Link href="/about">{t.footer.about}</Link>
-              <Link href="/support">{t.support.title}</Link>
               <Link href="/contributing">{t.footer.contribute}</Link>
               <Link href={"/legal" as Route}>{t.footer.legalAndBrand}</Link>
               <a

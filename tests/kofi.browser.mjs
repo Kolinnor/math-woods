@@ -60,7 +60,7 @@ try {
     assert.equal(res.status(), status);
   };
   const payment = changes => post({ message_id: randomUUID(), kofi_transaction_id: randomUUID(), ...changes });
-  await expect(guest.locator("#kofi, #support-progress")).toHaveCount(0);
+  await expect(guest.locator("#kofi, #support-total")).toHaveCount(0);
   await post({}, 403);
   await owner.locator("input[name=token]").fill(secret);
   await owner.locator("button[value=configure]").click();
@@ -100,7 +100,7 @@ try {
     assert.ok(!saved.includes(raw));
   }
   await guest.reload();
-  await expect(guest.locator("#support-progress")).toHaveAttribute("value", "29.9");
+  await expect(guest.locator("#support-total")).toHaveText(/48[,.]90?.*(25\/12|25 December)/);
   await expect(guest.locator("#supporters li")).toHaveCount(0);
   assert.ok(!(await guest.content()).includes(event.from_name));
   const zeta = await visit("Zeta");
@@ -120,7 +120,7 @@ try {
   await expect(alpha.locator("#supporters li")).toHaveText(["Alpha", "Zeta"]);
   await guest.reload();
   await expect(guest.locator("#supporters li")).toHaveText(["Alpha", "Zeta"]);
-  await expect(guest.locator("#support-progress")).toHaveAttribute("value", "150");
+  await expect(guest.locator("#support-total")).toContainText("169");
   mkdirSync("runtime/kofi", { recursive: true });
   for (const width of [1280, 375, 320]) {
     await guest.setViewportSize({ width, height: 850 });
@@ -133,10 +133,9 @@ try {
   await expect(zeta.locator("#supporters li")).toHaveText(["Alpha"]);
   await payment({ amount: "550" });
   await guest.reload();
-  await expect(guest.locator("#support-progress")).toHaveAttribute("value", "600");
-  await expect(guest.locator("#support-progress")).toHaveAttribute("aria-valuetext", /700/);
+  await expect(guest.locator("#support-total")).toContainText("719");
   await expect(guest.locator("#supporters li")).toHaveText(["Alpha"]);
-  console.log("Ko-fi webhook, consent, profile, withdrawal, calendar year, duplicates and total OK");
+  console.log("Ko-fi webhook, consent, profile, withdrawal, cumulative donations, duplicates and total OK");
 } finally {
   await browser.close();
   await db.user.deleteMany({ where: { username: { startsWith: prefix } } });

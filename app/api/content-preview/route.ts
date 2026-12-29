@@ -47,7 +47,11 @@ export async function POST(request: Request) {
   try {
     const rawProofs = parseConceptProofs((payload as { proofs?: unknown }).proofs ?? []);
     const proofs = await Promise.all(rawProofs.filter(proof => proof.markdown.trim()).map(async proof => ({ id: proof.id, title: proof.title, html: await renderMarkdown(proof.markdown) })));
-    const citations = parseProblemCitations((payload as { citations?: unknown }).citations ?? []);
+    let citations = parseProblemCitations((payload as { citations?: unknown }).citations ?? []);
+    if (citations.some(c => c.referenceId)) {
+      const { previewLinkedCitations } = await import("./citations");
+      citations = await previewLinkedCitations(citations, user);
+    }
     const extras = payload as { additionalConceptSlugs?: unknown; additionalConceptNotations?: unknown; language?: unknown };
     const slugs = parseAdditionalConceptSlugs(extras.additionalConceptSlugs ?? []);
     const notations = parseAdditionalConceptNotations(extras.additionalConceptNotations, slugs);

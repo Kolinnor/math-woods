@@ -1,5 +1,8 @@
 # Problem references
 
+The [reference guide](references/README.md) records the editorial decisions for
+both problems and concepts, with examples and implementation notes in French.
+
 Citation inputs become editable once the local draft has been restored. This prevents
 typing during hydration from racing the restored controlled value. Choosing a catalogue
 record focuses its card while keeping additional details closed; the contributor can
@@ -10,7 +13,7 @@ Free text is the default in problem creation and editing; leaving it blank is al
 An optional "Original" checkbox records that the problem was created by its author
 and is not available elsewhere. It is included in drafts, revisions, proposals,
 translations, preview and export. Linked citations show the exact passage separately
-from additional details. Free citations keep the combined details field. Unedited
+from additional details. Free citations can also use a separate direct URL. Unedited
 legacy structured metadata remains unchanged. The optional search
 dialog queries published records in pages of ten results, supports accents and
 localized titles, and leaves free entry available during a search failure.
@@ -31,15 +34,17 @@ retain links already present on a sibling. A reader without library access still
 sees the bibliographic text and passage of each visible citation.
 
 Per-page JSON exports keep one entry per visible citation. BibTeX combines visible
-passages in citation order under one key per catalogue record. Neither export
-includes private summaries.
+passages in citation order under one key per catalogue record. Different videos
+or pages cited via a shared channel or website get separate entries. Neither
+export includes private summaries.
 
 ## Storage and permissions
 
 `ProblemLibraryReference` stores free citations (`referenceId = null`) and linked
 citations. Stable `citationKey` values identify rows across edits and snapshots.
 `text` retains a readable label even if the catalogue record is deleted. Links
-accept only HTTP(S), without credentials. Limits: 20 citations, 2,000 characters
+accept only HTTP(S), without credentials. Limits are 20 citations, 500 characters
+for an optional resource title, 2,000 characters
 of text/URL, 1,000 for a passage and 8,000 for additional details.
 
 Verified contributors can search and propose references. Normal problem editing
@@ -120,6 +125,8 @@ node tests/concept-citations.browser.mjs
 node tests/reference-bibliography.browser.mjs
 node --experimental-strip-types --test tests/reference-pages.test.mjs
 node tests/reference-pages.browser.mjs
+node tests/citation-resources.browser.mjs
+node tests/citation-validation.browser.mjs
 ```
 
 The runner also requires `CITATION_TEST_DATABASE_URL` and the same test secret.

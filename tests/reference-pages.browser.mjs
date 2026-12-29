@@ -75,7 +75,7 @@ try {
   const editor = page.locator(".problem-citation-editor");
   const rows = editor.locator("fieldset");
   await rows.first().locator("input[data-locator]").fill("Livre II, proposition 4");
-  await rows.first().locator("select").selectOption(String(summary.id));
+  await rows.first().locator("select[data-page]").selectOption(String(summary.id));
   await editor.getByRole("button",{name:"Citer un autre passage"}).click();
   await expect(rows).toHaveCount(2);
   await rows.last().locator("input[data-locator]").fill("CORRIGE-INVISIBLE");
@@ -119,10 +119,10 @@ try {
   }});
   await page.goto("/concepts/"+slug+"/edit");
   await rows.first().locator("input[data-locator]").fill("Livre I, proposition 1");
-  await rows.first().locator("select").selectOption({label:"Livre I"});
+  await rows.first().locator("select[data-page]").selectOption({label:"Livre I"});
   await editor.getByRole("button",{name:"Citer un autre passage"}).click();
   await rows.last().locator("input[data-locator]").fill("Livre II, proposition 4");
-  await rows.last().locator("select").selectOption(String(summary.id));
+  await rows.last().locator("select[data-page]").selectOption(String(summary.id));
   await page.locator('.content-editor-actions button[type="submit"]').click();
   await expect(page).toHaveURL(url => url.pathname === "/concepts/"+slug);
   await expect(page.locator(".citation-summary")).toHaveCount(2);

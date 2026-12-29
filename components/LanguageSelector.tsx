@@ -3,7 +3,7 @@
 import type { Route } from "next";
 import { useEffect, useState } from "react";
 import { ChevronDown, Languages } from "lucide-react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   CONTENT_LANGUAGE_COOKIE,
   ACTIVE_CONTENT_LANGUAGES,
@@ -31,6 +31,7 @@ function rememberLanguage(language: string) {
 
 export function LanguageSelector({ initialLanguage, label, title }: LanguageSelectorProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
   const initialActiveLanguage = parseActiveContentLanguage(initialLanguage);
   const requestedLanguage = requestedTranslationLanguage(
@@ -53,11 +54,13 @@ export function LanguageSelector({ initialLanguage, label, title }: LanguageSele
       }
     }
 
+    // A translated entry can redirect to a new slug while keeping the same viewLanguage.
+    // Recheck the shared layout there if the redirect interrupted the first refresh.
     if (activeRequestedLanguage && activeRequestedLanguage !== initialActiveLanguage) {
       rememberLanguage(activeRequestedLanguage);
       router.refresh();
     }
-  }, [activeRequestedLanguage, initialActiveLanguage, router]);
+  }, [activeRequestedLanguage, initialActiveLanguage, pathname, router]);
 
   return (
     <label className="language-selector" title={title}>
@@ -78,7 +81,14 @@ export function LanguageSelector({ initialLanguage, label, title }: LanguageSele
           if (currentEntryHref !== currentHref) {
             window.history.replaceState(window.history.state, "", currentEntryHref);
           }
-          router.push(hrefWithTranslationViewLanguage(currentHref, nextLanguage) as Route, { scroll: false });
+          // Use the entry's own translation link to avoid loading the old slug in the new language first.
+          const alternate = document.querySelector<HTMLAnchorElement>(
+            `.translation-menu a[rel="alternate"][hreflang="${nextLanguage}"]`
+          );
+          const destination = alternate?.origin === window.location.origin
+            ? `${alternate.pathname}${window.location.search}${window.location.hash}`
+            : currentHref;
+          router.push(hrefWithTranslationViewLanguage(destination, nextLanguage) as Route, { scroll: false });
         }}
       >
         {ACTIVE_CONTENT_LANGUAGES.map((option) => (

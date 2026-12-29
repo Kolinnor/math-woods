@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import Link from "next/link";
-import { Archive, ArchiveRestore, Languages, Link2, Pencil } from "lucide-react";
+import { Archive, ArchiveRestore, Languages, Pencil } from "lucide-react";
 import { AsyncMarkdownInline } from "@/components/AsyncMarkdownInline";
 import { ContentLanguageFallback } from "@/components/ContentLanguageFallback";
 import { MarkdownBlock } from "@/components/MarkdownBlock";
@@ -72,18 +72,16 @@ export async function QuoteList({ entries, user, locale, selected, filters }: {
       const ref = entry.reference;
       const last = entry.appearances?.[0]?.dateKey;
       const other = translations.find(item => item.translationGroupId === entry.translationGroupId && item.slug !== entry.slug);
-      const linkLabel = fr ? "Lien vers cette citation" : "Link to this quote";
       return <article key={entry.slug} id={`quote-${entry.slug}`} className="mw-quote-item"
         aria-current={selected === entry.slug ? "true" : undefined}>
         {selected === entry.slug && <ScrollToQuote slug={entry.slug} />}
-        <QuoteFace locale={locale} quote={entry} portrait={person} />
+        <QuoteFace locale={locale} quote={entry} portrait={person} authorSlug={library ? person?.slug : undefined} />
         <details className="mw-quote-details" open={selected === entry.slug}>
           <summary>{fr ? "Détails" : "Details"}</summary>
           <div className="mw-quote-context">
             {entry.provenanceDetails && <p className="whitespace-pre-wrap">{entry.provenanceDetails}</p>}
             {entry.noteHtml && <MarkdownBlock html={entry.noteHtml} />}
             {library && <div className="quote-related">
-              {person && <Link href={`/library/mathematicians/${person.slug}`}>{entry.attributedTo}</Link>}
               {ref?.status === "PUBLISHED" && ref.searchable && !ref.mergedIntoId &&
                 <Link href={`/library/references/${ref.slug}`}>{entry.provenance}</Link>}
             </div>}
@@ -115,7 +113,6 @@ export async function QuoteList({ entries, user, locale, selected, filters }: {
           {admin && entry.homeEligible && <span className="tag">{fr ? "Accueil" : "Homepage"}</span>}
           {admin && last && <small>{fr ? "Dernière apparition le " : "Last shown "}{format(new Date(last))}</small>}
           {!entry.archivedAt && <>
-            <Link href={quoteHref(entry.slug)} aria-label={linkLabel} title={linkLabel}><Link2 size={16} aria-hidden /></Link>
             {other ? <Link href={quoteHref(other.slug, library)} hrefLang={other.language} rel="alternate">
               <Languages size={15} aria-hidden />{contentLanguageNativeLabel(other.language)}
             </Link> : canEdit && <Link href={quoteEditorHref("translate", entry.slug, filters)}>

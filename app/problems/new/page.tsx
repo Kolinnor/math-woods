@@ -386,7 +386,7 @@ export default async function NewProblemPage({
               {t.contentEditor.publish}
             </button>
             <ContentPreviewButton contentType="problem" locale={interfaceLocale} />
-            <ProblemDetailsDisclosure label={t.contentEditor.addDetails}>
+            <ProblemDetailsDisclosure locale={interfaceLocale}>
                 <AdditionalConceptLinksEditor locale={interfaceLocale} initial={await resolveAdditionalConceptLinks(sourceProblem?.additionalConceptSlugs ?? [], initialLanguage, undefined, sourceProblem?.additionalConceptNotations)} />
         <ContentHistoryEditor locale={interfaceLocale} allowSpoiler={true}
           initial={sourceProblem ? { ...contentHistory(sourceProblem), historyMarkdown: await prepareHistoryForTranslation(sourceProblem.historyMarkdown, initialLanguage) } : undefined}

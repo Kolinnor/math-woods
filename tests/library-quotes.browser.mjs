@@ -136,7 +136,10 @@ try {
   const path = quotePath(entry.slug);
   const oldPath = "/quotes/" + entry.slug;
   await expect(admin.locator(".mw-quote-item[aria-current=true]")).toContainText("Édition de test");
-  await expect(admin.locator(".mw-quote-context a[href^='/library/']")).toHaveCount(2);
+  const authorPath = "/library/mathematicians/" + person.slug;
+  await expect(admin.locator(".mw-quote-context a[href^='/library/']")).toHaveCount(1);
+  await expect(admin.locator(".mw-quote-item .mw-quote-author")).toHaveAttribute("href", authorPath);
+  await expect(admin.locator(".mw-quote-item .mw-quote-portrait")).toHaveAttribute("href", authorPath);
   assert.equal(entry.mathematicianId, person.id);
   assert.equal(entry.referenceId, book.id);
   assert.equal(entry.homeEligible, true);
@@ -159,7 +162,7 @@ try {
     await expect(picked(reader).locator(".mw-quote-interlude")).toBeVisible();
     await expect(picked(reader).locator("blockquote")).toHaveCSS("overflow-y", "visible");
     await expect(picked(reader).locator("blockquote")).toHaveCSS("overflow-x", "visible");
-    await expect(picked(reader).locator("a")).toHaveAttribute("href", path);
+    await expect(picked(reader).locator("a")).toHaveCount(0);
     await expect(portrait(reader)).toBeVisible();
     await expect(portrait(reader)).toHaveAttribute("src", portraitUrl);
     await expect(portrait(reader)).toHaveCSS("object-position", "45% 2%");
@@ -167,6 +170,19 @@ try {
     await fits(reader);
   }
   await expect(picked(english)).toHaveCount(0);
+  await trusted.goto("/");
+  await expect(picked(trusted).locator("a")).toHaveCount(2);
+  await expect(picked(trusted).locator(".mw-quote-author")).toHaveAttribute("href", authorPath);
+  await expect(picked(trusted).locator(".mw-quote-portrait")).toHaveAttribute("href", authorPath);
+  await expect(trusted).toHaveURL(url => url.searchParams.has("recommendationSet"));
+  await picked(trusted).locator("blockquote").click();
+  await expect(trusted).toHaveURL(url => url.pathname === "/");
+  await picked(trusted).locator(".mw-quote-portrait img").click();
+  await expect(trusted).toHaveURL(url => url.pathname === authorPath);
+  await trusted.goto("/search?q=impairs");
+  await expect(trusted.locator("#results-quotes a")).toHaveAttribute("href", authorPath);
+  await trusted.goto("/library?q=impairs");
+  await expect(trusted.locator(".library-search-groups [data-room=quotes] li a")).toHaveAttribute("href", authorPath);
   assert.equal(await db.quoteDay.count(), 1);
   if (screenshots) {
     await guest.screenshot({path: "../accueil-mobile.png", fullPage: true});
@@ -184,6 +200,9 @@ try {
     await guest.reload();
     await expect(picked(guest)).toHaveCount(1);
     await expect(picked(guest).locator(".library-portrait-frame")).toHaveCount(0);
+    await trusted.goto("/");
+    await expect(picked(trusted).locator(".mw-quote-portrait")).toHaveCount(0);
+    await expect(picked(trusted).locator(".mw-quote-author")).toHaveCount(data.status === "DRAFT" ? 0 : 1);
   }
   await db.mathematician.update({ where: { id: person.id }, data: { portraitUrl, portraitCrop: Prisma.DbNull } });
   await guest.reload();
@@ -196,7 +215,8 @@ try {
   for (const catalogue of ["mathematicians", "references"]) {
     const linkedPage = await trusted.context().newPage();
     await linkedPage.goto("/library/" + catalogue + "/" + key + "?lang=fr");
-    await expect(linkedPage.locator(".mw-quote-related a")).toHaveAttribute("href", quotePath(entry.slug, true));
+    await expect(linkedPage.locator(".mw-quote-related a")).toHaveAttribute("href", authorPath);
+    await expect(linkedPage.locator(".mw-quote-related a blockquote")).toHaveCount(0);
     await linkedPage.close();
   }
   await admin.goto(library + "?status=eligible&author=Ada&language=fr");
@@ -247,7 +267,7 @@ try {
   await guest.goto(oldPath);
   await expect(guest.locator(".mw-quote")).toHaveCount(0);
   await guest.goto("/search?q=nouvelle");
-  await expect(guest.locator('a[href="' + path + '"]')).toHaveCount(0);
+  await expect(guest.locator("#results-quotes").getByText(/Une nouvelle version/)).toHaveCount(0);
   await admin.goto(library + "?status=archived");
   await admin.locator(".mw-quote-item form button").click();
   await expect(admin.locator(".mw-quote-item")).toHaveCount(0);
@@ -258,11 +278,12 @@ try {
   // Simulate older publication days without changing the app clock.
   const second = await db.quote.create({data:{slug:key+"-second", language:"fr",text:"Deux",homeEligible:true}});
   const third = await db.quote.create({data:{slug:key+"-third",language:"fr",text:"Trois",homeEligible:true}});
-  await db.quote.update({where:{id:entry.id},data:{homeEligible:true}});
+  const updated = await db.quote.update({where:{id:entry.id},data:{homeEligible:true}});
   await db.quoteDay.updateMany({where:{quoteId:entry.id},data:{dateKey:"2020-01-01"}});
-  for (const [index, expected] of [second, third, entry].entries()) {
+  for (const [index, expected] of [second, third, updated].entries()) {
     await guest.goto("/");
-    await expect(picked(guest).locator("a")).toHaveAttribute("href",quotePath(expected.slug));
+    await expect(picked(guest).locator("blockquote")).toContainText(expected.text);
+    await expect(picked(guest).locator("a")).toHaveCount(0);
     await db.quoteDay.updateMany({where:{dateKey:{gt:"2020-01-04"}},data:{dateKey:"2020-01-0" + (index + 2)}});
   }
   console.log("No repeat before every eligible quote has appeared");

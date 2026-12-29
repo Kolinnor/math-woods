@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
-export function ProblemDetailsDisclosure({ children, label = "Add details" }: { children: ReactNode; label?: string }) {
+export function ProblemDetailsDisclosure({ children, locale }: { children: ReactNode; locale: "fr" | "en" }) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -14,7 +14,7 @@ export function ProblemDetailsDisclosure({ children, label = "Add details" }: { 
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
       >
-        {label}
+        {locale === "fr" ? "Références et autres options" : "References and other options"}
       </button>
       <div
         className="problem-compose-details-body problem-compose-card"

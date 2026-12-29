@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { citationUrl, type ProblemCitation } from "@/lib/problem-citations";
+import { citationAuthor, citationLinks, isCollection } from "@/lib/citation-resources";
+import { referenceRoleLabel } from "@/lib/library";
 import type { IllustratedCitation } from "@/lib/citation-images";
 import { ImageCredit } from "@/components/library/ImageCredit";
 
@@ -14,17 +16,33 @@ function LinkedText({ text }: { text: string }) {
 
 type PageLink = { title: string; href: string };
 function CitationTitle({ citation, locale, page }: { page?: PageLink; citation: IllustratedCitation; locale: "fr" | "en" }) {
-  let url: string | null = null;
-  try { url = citationUrl(citation.url); } catch { /* An incomplete draft URL stays plain text. */ }
-  const title = url
-    ? <a href={url} target="_blank" rel="noreferrer">{citation.text}</a>
-    : <span><LinkedText text={citation.text} /></span>;
+  const fr = locale === "fr";
+  const { direct, about, video, timed } = citationLinks(citation, citation.source);
+  const channel = citation.source?.referenceType === "CHANNEL";
+  const showActions = isCollection(citation.source) || video;
+  const action = video ? (fr ? "Voir la vidéo" : "Watch video") : (fr ? "Consulter la page" : "View page");
+  const parts = citation.text.split(" — ");
+  const text = channel && parts.length === 2 && !citationAuthor(parts[0], parts[1]) ? parts[1] : citation.text;
+  const title = direct && !showActions
+    ? <a href={direct} target="_blank" rel="noreferrer">{text}</a>
+    : <LinkedText text={text} />;
   return <div className="problem-citation-title">
     {citation.image && <div className="problem-citation-image">
       <img src={citation.image.url} alt={citation.image.alt} width={citation.image.size} height={citation.image.size} loading="lazy" />
       <ImageCredit credit={citation.image.credit} creditUrl={citation.image.creditUrl} license={citation.image.license} label={locale === "fr" ? "Crédits de l’image" : "Image credits"} />
     </div>}
-    <span>{title}{citation.locator && <> · <LinkedText text={citation.locator} /></>}
+    <span>
+      {citation.role !== "SOURCE" && <span className="citation-role">{referenceRoleLabel(citation.role, locale)}</span>}
+      {title}{citation.resourceTitle && <> — <cite>{citation.resourceTitle}</cite></>}
+      {citation.locator && !timed && <> · <LinkedText text={citation.locator} /></>}
+      {showActions && (direct || about) && <span className="citation-actions">
+        {direct && <a href={direct} target="_blank" rel="noreferrer">
+          {action}{timed && (fr ? " à " : " at ") + citation.locator}
+        </a>}
+        {about && <a href={about} target="_blank" rel="noreferrer">
+          {channel ? (fr ? "Découvrir la chaîne" : "Visit channel") : (fr ? "Visiter le site" : "Visit website")}
+        </a>}
+      </span>}
       {page && <Link className="citation-summary" prefetch={false} href={page.href as never}>
         {locale === "fr" ? "Résumé" : "Summary"} · {page.title}
       </Link>}

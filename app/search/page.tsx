@@ -5,7 +5,7 @@ import { ContentLanguageFallback } from "@/components/ContentLanguageFallback";
 import Link from "next/link";
 import { ForestPageLayout } from "@/components/ForestPageLayout";
 import { LiveSearchForm } from "@/components/LiveSearchForm";
-import { quoteHref } from "@/lib/quote-links";
+import { QuoteAuthor } from "@/components/quotes/QuoteFace";
 import { canUseModerationTools } from "@/lib/permissions";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -36,6 +36,7 @@ async function searchQuotes(query: string, language: string, databaseSearchVaria
           { provenance: { contains: variant, mode: "insensitive" as const } }
         ])]
       },
+      include: { mathematician: { select: { status: true, slug: true } } },
       take: 100
     });
     return selectContentTranslationsByGroup(quotes, language);
@@ -294,10 +295,13 @@ export default async function SearchPage({
           <h2 className="mb-3 font-semibold">{t.searchPage.quotes}</h2>
           <div className="grid gap-3">
             {rankedQuotes.map((quote) => (
-              <Link key={quote.id} href={quoteHref(quote.slug, Boolean(user && canUseModerationTools(user)))} className="panel block p-4">
+              <div key={quote.id} className="panel block p-4">
                 <div className="font-medium">"{quote.text}"<ContentLanguageFallback language={quote.language} expectedLanguage={preferredLanguage} /></div>
-                <div className="muted mt-1 text-xs">{quote.attributedTo ?? quote.provenance}</div>
-              </Link>
+                <div className="muted mt-1 text-xs">
+                  <QuoteAuthor quote={quote} locale={preferredLanguage}
+                    authorSlug={user && canUseModerationTools(user) && quote.mathematician?.status === "PUBLISHED" ? quote.mathematician.slug : undefined} />
+                </div>
+              </div>
             ))}
           </div>
         </section>}

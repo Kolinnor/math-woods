@@ -1,29 +1,17 @@
-import Link from "next/link";
-import { UserName } from "@/components/UserName";
+import { ReferenceContributors } from "@/components/library/ReferenceContributors";
+import type { ContributorUser } from "@/lib/reference-contributors";
 
-type LibraryUser = {
-  username: string;
-  profileSlug: string;
-  displayName: string | null;
-  avatarUrl: string | null;
-  avatarBackground: string | null;
-};
-
-export function LibraryAttribution({
-  creator,
-  reviewer,
-  locale
-}: {
-  creator: LibraryUser | null;
-  reviewer: LibraryUser | null;
+export function LibraryAttribution({ creator, lastEditor, reviewer, locale }: {
+  creator: ContributorUser | null;
+  lastEditor?: ContributorUser | null;
+  reviewer: ContributorUser | null;
   locale: "en" | "fr";
 }) {
-  if (!creator && !reviewer) return null;
-  return (
-    <p className="library-attribution">
-      {creator && <>{locale === "fr" ? "Créé par" : "Created by"} <Link href={`/profile/${creator.profileSlug}`}><UserName user={creator} /></Link></>}
-      {creator && reviewer && <span aria-hidden="true"> · </span>}
-      {reviewer && <>{locale === "fr" ? "Relu par" : "Reviewed by"} <Link href={`/profile/${reviewer.profileSlug}`}><UserName user={reviewer} /></Link></>}
-    </p>
-  );
+  // New biographies also record their creator as the last editor.
+  const contributions = [];
+  if (lastEditor && lastEditor.id !== creator?.id) {
+    contributions.push({ user: lastEditor, edited: true, reviewed: false });
+  }
+  if (reviewer) contributions.push({ user: reviewer, edited: false, reviewed: true });
+  return <ReferenceContributors creator={creator} contributions={contributions} locale={locale} />;
 }

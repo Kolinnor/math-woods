@@ -15,13 +15,21 @@ writeFileSync(path.join(dir, 'navigation.js'), `export const usePathname=()=>loc
 writeFileSync(path.join(dir, 'entry.js'), `
 import React from 'react';import {createRoot} from 'react-dom/client';
 import {LiveSearchForm} from '@/components/LiveSearchForm';
+import {ProblemSortControl} from '@/components/ProblemSortControl';
 import {RememberProblemContentTypes} from '@/components/RememberProblemContentTypes';
 const config=window.initialFilter;
-createRoot(document.getElementById('root')).render(React.createElement(LiveSearchForm,{persistKey:config.personal?undefined:'problems:'+config.userId,debounceMs:20,resetLabel:'Reset'},
+const persistKey=config.personal?undefined:'problems:'+config.userId;
+const defaultValue=config.personal?'recentActivity':'reviewed';
+const sort=React.createElement(ProblemSortControl,{
+ persistKey,defaultValue,value:new URLSearchParams(location.search).get('sort')||defaultValue,
+ options:['reviewed','newest','recentActivity'].map(value=>({value,label:value}))
+});
+createRoot(document.getElementById('root')).render(React.createElement(React.Fragment,null,sort,
+ React.createElement(LiveSearchForm,{persistKey,debounceMs:20,resetLabel:'Reset'},
  React.createElement(RememberProblemContentTypes,{cookieName:config.cookieName,selected:config.selected,persist:!config.personal},
   ['problem','exercise'].map(value=>React.createElement('label',{key:value},value,React.createElement('input',{name:'contentType',type:'checkbox',value,defaultChecked:config.selected.includes(value)})))
  ),React.createElement('input',{name:'q',defaultValue:new URLSearchParams(location.search).get('q')??''})
-));
+)));
 `);
 await new Promise((resolve,reject)=>webpack.webpack({mode:'development',devtool:false,entry:path.join(dir,'entry.js'),output:{path:dir,filename:'bundle.js'},resolve:{extensions:['.js','.ts','.tsx'],modules:[path.join(root,'node_modules')],alias:{'@':root,'next/navigation':path.join(dir,'navigation.js')}},module:{rules:[{test:/\.tsx?$/,exclude:/node_modules/,use:path.join(dir,'loader.cjs')}]}},(e,s)=>e||s.hasErrors()?reject(e??Error(s.toString({all:false,errors:true}))):resolve()));
 const bundle=readFileSync(path.join(dir,'bundle.js'),'utf8');
@@ -78,7 +86,24 @@ for(const browserType of [chromium,webkit]) {
   assert.notEqual(new URL(page.url()).searchParams.get('progress'),'inProgress');
   userId=8;await page.goto(`${base}/problems`);await page.locator('[value=problem]').waitFor();
   assert.equal(await page.locator('#root').getAttribute('data-initial-types'),'problem','accounts have separate preferences');
-  console.log(`PASS ${browserType.name()}: new session, server selection, checkbox state, reset, explicit URL, personal-list and account isolation`);
+  const sort=page.locator('.problems-ledger-sort select');
+  assert.equal(await sort.inputValue(),'reviewed');
+  await sort.selectOption('newest');
+  await page.waitForURL(/sort=newest/);
+  await page.waitForFunction(()=>sessionStorage.getItem('math-woods:filters:problems:8')==='sort=newest');
+  await page.reload();
+  assert.equal(await sort.inputValue(),'newest');
+  await sort.selectOption('reviewed');
+  await page.waitForURL(base+'/problems',{timeout:3000});
+  assert.equal(await page.evaluate(()=>sessionStorage.getItem('math-woods:filters:problems:8')),null);
+  await page.reload();
+  assert.equal(await sort.inputValue(),'reviewed');
+  await page.goto(base+'/problems?q=algebra&sort=newest&page=3');
+  await sort.selectOption('reviewed');
+  await page.waitForURL(base+'/problems?q=algebra');
+  await page.waitForFunction(()=>sessionStorage.getItem('math-woods:filters:problems:8')==='q=algebra');
+  assert.equal(await page.evaluate(()=>sessionStorage.getItem('math-woods:filters:problems:7')),'contentType=problem');
+  console.log(`PASS ${browserType.name()}: session, filters, sort reset, explicit URL, personal-list and account isolation`);
  } finally {await context?.close();await browser.close();}
 }
 } finally {await new Promise(resolve=>server.close(resolve));}

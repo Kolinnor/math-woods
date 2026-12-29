@@ -73,8 +73,6 @@ export default async function AnnouncementsPage({
   return (
     <ForestPageLayout
       title={labels.title}
-      eyebrow={labels.eyebrow}
-      description={labels.description}
       sidebar={
         canManageAnnouncements ? (
           <>

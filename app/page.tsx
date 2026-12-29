@@ -3,7 +3,7 @@ import Image from "next/image";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import type { Route } from "next";
-import { Target } from "lucide-react";
+import { Heart, Target } from "lucide-react";
 import { AsyncMarkdownInline } from "@/components/AsyncMarkdownInline";
 import { DailyProblemCard } from "@/components/DailyProblemCard";
 import { DailyTipCard } from "@/components/DailyTipCard";
@@ -26,7 +26,6 @@ import {
 } from "@/lib/daily-problem-schedule";
 import { getOrCreateDailyProblemSchedule } from "@/lib/automatic-daily-problem";
 import { loadDailyProblemFlashback } from "@/lib/daily-problem-flashback";
-import { quoteHref } from "@/lib/quote-links";
 import { canUseModerationTools } from "@/lib/permissions";
 import { dailyQuote } from "@/lib/daily-quote";
 import { QuoteFace } from "@/components/quotes/QuoteFace";
@@ -554,9 +553,10 @@ export default async function HomePage({
       solvers={dailySolvers}
     />
   ) : null;
+  const quoteAuthor = quote?.mathematician?.status === "PUBLISHED" ? quote.mathematician : null;
   const quoteCard = quote && (
-    <QuoteFace daily quote={quote} locale={locale} href={quoteHref(quote.slug, Boolean(user && canUseModerationTools(user)))}
-      portrait={quote.mathematician?.status === "PUBLISHED" ? quote.mathematician : null} />
+    <QuoteFace daily quote={quote} locale={locale} portrait={quoteAuthor}
+      authorSlug={user && canUseModerationTools(user) ? quoteAuthor?.slug : undefined} />
   );
   const dailyTipCard = tip ? (
     <DailyTipCard
@@ -612,6 +612,13 @@ export default async function HomePage({
     showContestLabel: locale === "fr" ? "Réafficher le concours" : "Show the contest again",
     sectionLabel: locale === "fr" ? "À la une" : "Featured"
   };
+  const supportCard = (
+    <Link href="/support" className="mw-card home-support-card">
+      <Heart aria-hidden="true" size={22} strokeWidth={1.6} />
+      {t.support.title}
+    </Link>
+  );
+
   const prioritiesCard = (
     <section className="home-priorities">
       <div className="home-priorities-tape" aria-hidden="true" />
@@ -717,7 +724,7 @@ export default async function HomePage({
             {dailyTipCard}
 
             {prioritiesCard}
-
+            {!tourMode && supportCard}
           </div>
           {tourMode && (
             <aside className="home-dashboard-rail">
@@ -748,6 +755,7 @@ export default async function HomePage({
                   </div>
                 ))}
               </section>
+              {supportCard}
             </aside>
           )}
         </main>
@@ -936,6 +944,7 @@ export default async function HomePage({
               ))}
             </section>
           )}
+          {supportCard}
         </aside>
       </main>
     </div>

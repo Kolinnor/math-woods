@@ -61,6 +61,10 @@ legacy forms and stale writes. Apply the migration before running the updated ap
 
 ## References
 
+See the [editorial and technical decisions on references](references/README.md) (French)
+for examples of works, editions, video citations and the distinction between an external
+source and a Math Woods summary.
+
 Problem references default to free text with an optional URL. Choosing a catalogue
 record is optional. Both kinds share stable citation keys, passages, notes and an
 optional per-problem spoiler flag. They participate in local drafts, proposals,
@@ -72,7 +76,7 @@ See [problem citation maintenance and tests](problem-references.md).
 A reference is globally unique. Deduplication prefers DOI, then ISBN, then URL, then normalized title, author, and year. A problem or concept links to the reference and stores only contextual information:
 
 - role (`SOURCE`, `FURTHER_READING`, `PROOF`, or `ATTRIBUTION`);
-- page, chapter, timestamp, or other locator;
+- optional resource title and direct URL, page, chapter, timestamp, or other locator;
 - a short note;
 - the primary-source marker for problems.
 

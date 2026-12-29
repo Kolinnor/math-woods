@@ -26,9 +26,9 @@ export async function syncConceptCitations(tx: Prisma.TransactionClient, concept
   await validateConceptCitations(tx, citations, conceptId, historical);
   await tx.conceptLibraryReference.deleteMany({ where: { conceptId, citationKey: { notIn: citations.map(c => c.citationKey) } } });
   for (const [position, { isPrimary: _primary, spoiler: _spoiler, ...citation }] of citations.entries()) {
-    await tx.conceptLibraryReference.upsert({ where: { conceptId_citationKey: { conceptId, citationKey: citation.citationKey } }, create: { conceptId, ...citation, position }, update: { ...citation, pageId: citation.pageId ?? null, position } });
+    await tx.conceptLibraryReference.upsert({ where: { conceptId_citationKey: { conceptId, citationKey: citation.citationKey } }, create: { conceptId, ...citation, position }, update: { ...citation, resourceTitle: citation.resourceTitle ?? null, pageId: citation.pageId ?? null, position } });
   }
   // Keep the old plain-text representation readable by legacy snapshots and tools.
   await tx.conceptReference.deleteMany({ where: { conceptId } });
-  if (citations.length) await tx.conceptReference.createMany({ data: citations.map((c, position) => ({ conceptId, title: c.text, url: c.url, note: [c.locator, c.note].filter(Boolean).join("\n\n") || null, position })) });
+  if (citations.length) await tx.conceptReference.createMany({ data: citations.map((c, position) => ({ conceptId, title: c.text, url: c.url, note: [c.resourceTitle, c.locator, c.note].filter(Boolean).join("\n\n") || null, position })) });
 }

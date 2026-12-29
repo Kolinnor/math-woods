@@ -56,12 +56,12 @@ export async function matchingProblemReferences(
   const rows = await db.$queryRaw<ProblemReferenceMatch[]>(Prisma.sql`
     WITH sources AS (
       SELECT p.id, p."translationGroupId", c.position, c.id AS "citationId",
-        ARRAY[c.text, c.locator, c.note, r."canonicalTitle", r.authors,
+        ARRAY[c.text, c."resourceTitle", c.locator, c.note, r."canonicalTitle", r.authors,
           array_to_string(r.aliases, ' '),
           (SELECT string_agg(t."displayTitle", ' ') FROM "LibraryReferenceTranslation" t WHERE t."referenceId" = r.id)] AS fields,
         concat_ws(' — ', NULLIF(r.authors, ''), NULLIF(c.text, ''),
           CASE WHEN r."canonicalTitle" IS DISTINCT FROM c.text THEN NULLIF(r."canonicalTitle", '') END,
-          NULLIF(c.locator, ''), NULLIF(c.note, '')) AS label
+          NULLIF(c."resourceTitle", ''), NULLIF(c.locator, ''), NULLIF(c.note, '')) AS label
       FROM "Problem" p
       JOIN "ProblemLibraryReference" c ON c."problemId" = p.id
       LEFT JOIN "LibraryReference" r ON r.id = c."referenceId"

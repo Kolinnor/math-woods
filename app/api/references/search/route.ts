@@ -6,12 +6,37 @@ import { prisma } from "@/lib/db";
 import { assertRateLimit } from "@/lib/rate-limit";
 import { getInterfaceLocale } from "@/lib/i18n/server";
 import { referenceMatchSql } from "@/lib/reference-search";
+import { citationSources, matchingResource } from "@/lib/citation-resources-db";
+import type { CatalogueResult } from "@/lib/citation-resources";
+import { MAX_PROBLEM_CITATIONS } from "@/lib/problem-citations";
 
-export async function GET(request: Request) {
+async function checkContributor() {
   const user = await getCurrentUser();
   if (!user || !isVerifiedContributor(user)) return NextResponse.json({ error: "Sign in to search references." }, { status: 403 });
   try { await assertRateLimit(`reference-search:${user.id}`, 90, 60_000); }
   catch { return NextResponse.json({ error: "Too many searches. Please try again shortly." }, { status: 429 }); }
+}
+
+// Keep pasted URLs out of request paths. Never fetch the URL or expose draft catalogue records.
+export async function POST(request: Request) {
+  const error = await checkContributor();
+  if (error) return error;
+  const body = await request.json().catch(() => null);
+  const headers = { "Cache-Control": "private, no-store" };
+  if (Array.isArray(body?.ids) && body.ids.length <= MAX_PROBLEM_CITATIONS &&
+    body.ids.every((id: number) => Number.isSafeInteger(id) && id > 0 && id <= 2147483647)) {
+    return NextResponse.json(await citationSources(prisma, body.ids), { headers });
+  }
+  if (typeof body?.url === "string" && body.url.length <= 2000) {
+    const match = await matchingResource(prisma, body.url, await getInterfaceLocale());
+    return NextResponse.json({ match }, { headers });
+  }
+  return NextResponse.json({ error: "Invalid reference search." }, { status: 400 });
+}
+
+export async function GET(request: Request) {
+  const error = await checkContributor();
+  if (error) return error;
   const params = new URL(request.url).searchParams;
   const query = (params.get("q") ?? "").trim().slice(0, 120);
   const workId = params.has("workId") ? Number(params.get("workId")) : null;
@@ -22,8 +47,8 @@ export async function GET(request: Request) {
   const offset = Math.min(1000, Math.max(0, Number.parseInt(params.get("offset") ?? "0", 10) || 0));
   const match = workId ? Prisma.sql`TRUE` : referenceMatchSql(query, { includeEditions: true });
   const locale = await getInterfaceLocale();
-  const references = await prisma.$queryRaw<Array<{ id: number; title: string; authors: string | null; publisher: string | null; year: number | null; url: string | null; edition: string | null; volume: string | null; translator: string | null; containerTitle: string | null; editionCount: number }>>(Prisma.sql`
-    SELECT r.id, COALESCE((SELECT NULLIF(t."displayTitle", '') FROM "LibraryReferenceTranslation" t WHERE t."referenceId" = r.id AND t.language = ${locale} LIMIT 1), r."canonicalTitle") AS title, r.authors, r.publisher, r.year, r.url, r.edition, r.volume, r.translator,
+  const references = await prisma.$queryRaw<CatalogueResult[]>(Prisma.sql`
+    SELECT r.id, r."referenceType", COALESCE((SELECT NULLIF(t."displayTitle", '') FROM "LibraryReferenceTranslation" t WHERE t."referenceId" = r.id AND t.language = ${locale} LIMIT 1), r."canonicalTitle") AS title, r.authors, r.publisher, r.year, r.url, r.edition, r.volume, r.translator,
       (SELECT c."canonicalTitle" FROM "LibraryReference" c WHERE c.id = r."containerId"
         AND c.status = 'PUBLISHED' AND c.searchable AND c."mergedIntoId" IS NULL) AS "containerTitle",
       (SELECT count(*)::int FROM "LibraryReference" e WHERE e."workId" = r.id AND e.status = 'PUBLISHED' AND e.searchable AND e."mergedIntoId" IS NULL) AS "editionCount"

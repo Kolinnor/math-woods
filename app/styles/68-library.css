@@ -103,8 +103,6 @@
   .library-portrait-workspace { grid-template-columns: minmax(90px, 42%) minmax(0, 1fr); gap: 10px; }
 }
 
-.library-detail-attribution .library-attribution { margin: 0; font-size: 13px; line-height: 1.6; }
-
 .library-editor-toolbar .library-review-actions { border: 0; color: var(--ink); display: grid; grid-template-columns: minmax(0, 1fr); padding: 0; margin-top: 12px; align-items: start; gap: 16px; }
 
 .library-editor-toolbar .library-review-feedback > summary { cursor: pointer; padding: 5px 0; }
@@ -253,18 +251,6 @@
 }
 
 .library-review-note p { margin: 5px 0 0; white-space: pre-wrap; }
-
-.library-attribution {
-  align-items: center;
-  color: var(--mw-secondary);
-  display: flex;
-  flex-wrap: wrap;
-  font-size: 13px;
-  gap: 5px;
-  margin: -7px 0 16px;
-}
-
-.library-attribution a { color: inherit; }
 
 .library-translation-editor {
   align-items: center;

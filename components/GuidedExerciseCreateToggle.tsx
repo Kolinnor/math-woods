@@ -10,12 +10,12 @@ const LABELS = {
   fr: {
     toggle: "Ajouter un exercice guidé",
     help:
-      "Le problème sera accompagné d'un encadré « Sous forme d'exercice guidé » qui détaille la démonstration en questions intermédiaires. Les sections Indications et Solutions ne seront pas affichées. Ce choix ne peut être fait qu'à la création."
+      "Décomposez le problème en questions intermédiaires. Vous pouvez ajouter une indication et une réponse à chaque question. La section Solutions reste disponible pour les démonstrations complètes. Ce choix se fait uniquement à la création du problème."
   },
   en: {
     toggle: "Add a guided exercise",
     help:
-      "The problem will come with an “As a guided exercise” box detailing the proof as intermediate questions. The Hints and Solutions sections will not be shown. This can only be chosen when creating the problem."
+      "Break the problem into intermediate questions. You can add a hint and an answer to each question. The Solutions section remains available for full proofs. You can only enable this option when creating the problem."
   }
 };
 

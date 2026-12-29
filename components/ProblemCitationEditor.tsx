@@ -7,12 +7,14 @@ import { FieldHelp } from "@/components/FieldHelp";
 import { clearAcknowledgedCitationDraft } from "@/components/CitationDraftReceipt";
 import { ProblemCitations } from "@/components/ProblemCitations";
 import { parseConceptCitations } from "@/lib/concept-citations";
+import { referenceRoleLabel } from "@/lib/library";
+import { catalogueCitationTitle, citationAuthor, isCollection, passageHint, safeCitationUrl, type CatalogueResult as Result, type CitationSource } from "@/lib/citation-resources";
+import { CitationResourceFields } from "@/components/CitationResourceFields";
 
-type Result = { id: number; title: string; authors: string | null; publisher: string | null; year: number | null; url: string | null; edition?: string | null; volume?: string | null; translator?: string | null; containerTitle?: string | null; editionCount?: number };
 function blank(citationKey: string): ProblemCitation {
   return { citationKey, referenceId: null, text: "", url: null, locator: null, note: null, role: LibraryReferenceRole.SOURCE, isPrimary: false, spoiler: false };
 }
-function meaningful(items: ProblemCitation[]) { return items.filter((c) => c.text.trim() || c.referenceId || c.url || c.locator || c.note); }
+function meaningful(items: ProblemCitation[]) { return items.filter((c) => c.text.trim() || c.referenceId || c.resourceTitle || c.url || c.locator || c.note); }
 function initialRows(items: ProblemCitation[], original: boolean) {
   return original ? meaningful(items) : items.length ? items : [blank("initial")];
 }
@@ -43,6 +45,24 @@ export function ProblemCitationEditor({ initial, initialOriginal = false, draftK
   const section = useRef<HTMLElement>(null);
   const initialJson = JSON.stringify(initial);
   const [pages, setPages] = useState<Record<number, { id: number; title: string }[]>>({});
+  const [sources, setSources] = useState<Record<number, CitationSource>>({});
+  const missingIds = [...new Set(citations.flatMap(c => c.referenceId && !sources[c.referenceId] ? [c.referenceId] : []))].sort().join(",");
+  useEffect(() => {
+    if (!missingIds) return;
+    const controller = new AbortController();
+    fetch("/api/references/search", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids: missingIds.split(",").map(Number) }), signal: controller.signal
+    }).then(async response => {
+      if (!response.ok) return;
+      const data = await response.json();
+      if (!controller.signal.aborted) setSources(current => ({ ...current, ...data }));
+    }).catch(() => { /* Preserve local fields when optional catalogue details are offline. */ });
+    return () => controller.abort();
+  }, [missingIds]);
+  function remember(result: Result) {
+    setSources(current => ({ ...current, [result.id]: { referenceType: result.referenceType, url: safeCitationUrl(result.url) } }));
+  }
   const pageIds = allowPages ? [...new Set(citations.flatMap(c => c.referenceId ? [c.referenceId] : []))].sort().join(",") : "";
   useEffect(() => {
     if (!pageIds) return;
@@ -98,20 +118,29 @@ export function ProblemCitationEditor({ initial, initialOriginal = false, draftK
       section.current?.querySelector<HTMLElement>(`[data-citation="${key}"]`)?.focus();
     });
   }
-  function addPassage(from: ProblemCitation) {
+  function addPassage(from: ProblemCitation, source = from.referenceId ? sources[from.referenceId] : undefined) {
     if (meaningful(citations).length >= MAX_PROBLEM_CITATIONS) return;
     const key = browserUUID();
-    change([...meaningful(citations), { ...blank(key), referenceId: from.referenceId, text: from.text, url: from.url, role: from.role, spoiler: from.spoiler }]);
-    requestAnimationFrame(() => section.current?.querySelector<HTMLInputElement>(`[data-citation="${key}"] input[data-locator]`)?.focus());
+    const url = isCollection(source) ? null : source ? safeCitationUrl(source.url) : from.url;
+    change([...meaningful(citations), { ...blank(key), referenceId: from.referenceId, text: from.text, url, role: from.role, spoiler: from.spoiler }]);
+    requestAnimationFrame(() => section.current?.querySelector<HTMLInputElement>(`[data-citation="${key}"] :is([data-resource-title],[data-locator])`)?.focus());
+  }
+  function useMatch(citation: ProblemCitation, result: Result) {
+    remember(result);
+    const title = citation.resourceTitle?.trim() || (!citation.referenceId && citation.text.trim() !== citation.url ? citation.text.trim() : "");
+    update(citation.citationKey, {
+      referenceId: result.id, text: catalogueCitationTitle(result, fr),
+      resourceTitle: title && title !== result.title ? title : undefined
+    });
+    focusPassage(citation.citationKey);
   }
   function choose(result: Result) {
+    remember(result);
     const existing = citations.find((c) => c.referenceId === result.id);
-    if (existing) { close(); addPassage(existing); return; }
+    if (existing) { close(); addPassage(existing, result); return; }
     const key = browserUUID();
-    const editionDetails = [result.edition, result.volume ? `vol. ${result.volume}` : null, result.translator, result.publisher, result.year].filter(Boolean).join(", ");
-    const title = [result.authors, result.title].filter(Boolean).join(" — ") +
-      (result.containerTitle ? (fr ? ", dans " : ", in ") + result.containerTitle : "");
-    const next = [...meaningful(citations), { ...blank(key), referenceId: result.id, text: `${title}${editionDetails ? ` (${editionDetails})` : ""}`, url: result.url }];
+    const next = [...meaningful(citations), { ...blank(key), referenceId: result.id, text: catalogueCitationTitle(result, fr),
+      url: isCollection(result) ? null : safeCitationUrl(result.url) }];
     change(next);
     close();
     focusPassage(key);
@@ -146,7 +175,12 @@ export function ProblemCitationEditor({ initial, initialOriginal = false, draftK
     <input type="hidden" name={`${fieldName}Base`} value={JSON.stringify(isConcept ? parseConceptCitations(base) : base)} />
     <input type="hidden" name="citationDraftKey" value={draftKey} />
     <input type="hidden" name="citationDraftToken" value={token} />
-    <div className="problem-citation-list">{citations.map((c, index) => <fieldset key={c.citationKey} disabled={!token} data-citation={c.citationKey} tabIndex={-1} className="problem-citation-card">
+    <div className="problem-citation-list">{citations.map((c, index) => {
+      const source = c.referenceId ? sources[c.referenceId] : undefined;
+      const video = source?.referenceType === "VIDEO" || source?.referenceType === "CHANNEL";
+      const fields = <CitationResourceFields citation={c} source={source} fr={fr}
+        onChange={patch => update(c.citationKey, patch)} onMatch={match => useMatch(c, match)} />;
+      return <fieldset key={c.citationKey} disabled={!token} data-citation={c.citationKey} tabIndex={-1} className="problem-citation-card">
       <legend id={`${id}-citation-${c.citationKey}`}>{fr ? `Référence ${index + 1}` : `Reference ${index + 1}`}</legend>
       <div className="problem-citation-card-heading">
         {c.referenceId ? <strong>{c.text}</strong> : <label>
@@ -156,17 +190,18 @@ export function ProblemCitationEditor({ initial, initialOriginal = false, draftK
         </label>}
         <button type="button" className="secondary" aria-label={fr ? `Retirer la référence ${index + 1}` : `Remove reference ${index + 1}`} onClick={() => change(citations.filter((item) => item.citationKey !== c.citationKey))}>{fr ? "Retirer" : "Remove"}</button>
       </div>
+      {isCollection(source) && fields}
       {c.referenceId && <div className="citation-passage-fields">
-        <label><span>Passage</span>
+        <label><span>{video ? (fr ? "Passage ou minutage" : "Passage or timestamp") : "Passage"}</span>
           <input data-locator="" maxLength={1000} value={c.locator ?? ""}
-            placeholder={fr ? "Livre II, proposition 4" : "Book II, proposition 4"}
+            placeholder={passageHint(source?.referenceType, fr)}
             ref={input => { input?.setCustomValidity(citations.slice(0, index).some(item => samePassage(item, c))
               ? (fr ? "Ce passage est déjà cité. Précisez un autre passage ou retirez le doublon." : "This passage is already cited. Specify a different passage or remove this citation.") : ""); }}
             onChange={event => update(c.citationKey, { locator: event.target.value || null })} />
         </label>
         {allowPages && (pages[c.referenceId]?.length || c.pageId ? <label>
           <span>{fr ? "Résumé associé (facultatif)" : "Related summary (optional)"}</span>
-          <select value={c.pageId ?? ""} onChange={event => update(c.citationKey, { pageId: Number(event.target.value) || undefined })}>
+          <select data-page="" value={c.pageId ?? ""} onChange={event => update(c.citationKey, { pageId: Number(event.target.value) || undefined })}>
             <option value="">{fr ? "Aucun" : "None"}</option>
             {c.pageId && !pages[c.referenceId]?.some(p => p.id === c.pageId) && <option value={c.pageId}>{fr ? "Résumé actuel" : "Current summary"}</option>}
             {pages[c.referenceId]?.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}
@@ -175,25 +210,34 @@ export function ProblemCitationEditor({ initial, initialOriginal = false, draftK
       </div>}
       {!isConcept && <label className="problem-citation-checkbox"><input type="checkbox" checked={c.spoiler} onChange={(e) => update(c.citationKey, { spoiler: e.target.checked })} /><span>{fr ? "Masquer cette référence jusqu’à résolution" : "Hide this reference until solved"}</span></label>}
       <details data-details={c.citationKey}><summary id={`${id}-details-${c.citationKey}`}>{fr ? "Précisions supplémentaires" : "Additional details"}</summary>
-        <textarea aria-labelledby={`${id}-details-${c.citationKey}`} data-passage={c.citationKey} rows={3} maxLength={8000} value={c.referenceId ? c.note ?? "" : citationAdditionalDetails(c)} onChange={(e) => update(c.citationKey, c.referenceId ? { note: e.target.value || null } : { note: e.target.value || null, locator: null, url: null })} placeholder={fr ? "Lien ou commentaire…" : "Link or comment…"} />
+        {!isCollection(source) && fields}
+        <label><span>{fr ? "Rôle de la référence" : "Reference role"}</span>
+          <select data-role="" value={c.role} onChange={event => update(c.citationKey, { role: event.target.value as LibraryReferenceRole })}>
+            {Object.values(LibraryReferenceRole).map(role => <option key={role} value={role}>{referenceRoleLabel(role, locale)}</option>)}
+          </select>
+        </label>
+        <textarea aria-labelledby={`${id}-details-${c.citationKey}`} data-passage={c.citationKey} rows={3} maxLength={8000} value={c.referenceId ? c.note ?? "" : citationAdditionalDetails({ ...c, url: null })} onChange={(e) => update(c.citationKey, c.referenceId ? { note: e.target.value || null } : { note: e.target.value || null, locator: null })} placeholder={fr ? "Commentaire…" : "Comment…"} />
         {c.referenceId && <button type="button" className="secondary" onClick={() => update(c.citationKey, { referenceId: null, pageId: undefined })}>{fr ? "Conserver comme texte libre" : "Keep as a free reference"}</button>}
       </details>
       {c.referenceId && !citations.slice(index + 1).some(next => next.referenceId === c.referenceId) &&
         <button type="button" className="secondary citation-more" disabled={selected.length >= MAX_PROBLEM_CITATIONS}
-          onClick={() => addPassage(c)}>{fr ? "Citer un autre passage" : "Cite another passage"}</button>}
-    </fieldset>)}</div>
+          onClick={() => addPassage(c)}>{source?.referenceType === "CHANNEL" ? (fr ? "Citer une autre vidéo" : "Cite another video")
+            : source?.referenceType === "WEBSITE" ? (fr ? "Citer une autre page" : "Cite another page")
+            : fr ? "Citer un autre passage" : "Cite another passage"}</button>}
+    </fieldset>;
+    })}</div>
     <div className="problem-citation-buttons">
       <button type="button" className="secondary" disabled={!token || citations.length >= MAX_PROBLEM_CITATIONS} onClick={() => change([...citations, blank(browserUUID())])}>{fr ? "+ Ajouter une référence" : "+ Add a reference"}</button>
       <button type="button" className="secondary" ref={searchButton} disabled={!token || selected.length >= MAX_PROBLEM_CITATIONS} aria-haspopup="dialog" onClick={() => { setOpen(true); dialog.current?.showModal(); searchInput.current?.focus(); }}>{fr ? "Rechercher dans le catalogue" : "Search the catalogue"}</button>
       {(selected.length > 0 || original) && <button type="button" className="secondary" aria-expanded={preview} onClick={() => setPreview(!preview)}>{fr ? "Aperçu des références" : "Preview references"}</button>}
     </div>
-    {preview && <ProblemCitations citations={selected} isOriginal={!isConcept && original} locale={locale} />}
+    {preview && <ProblemCitations citations={selected.map(c => ({ ...c, source: c.referenceId ? sources[c.referenceId] : undefined }))} isOriginal={!isConcept && original} locale={locale} />}
     <dialog ref={dialog} className="problem-reference-dialog" aria-labelledby={`${id}-search-title`} onCancel={() => { setOpen(false); searchButton.current?.focus(); }} onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div className="problem-reference-dialog-header"><h2 id={`${id}-search-title`}>{fr ? "Rechercher une référence" : "Find a reference"}</h2><button type="button" className="secondary" onClick={close}>{fr ? "Fermer" : "Close"}</button></div>
       <label><span>{fr ? "Titre, auteur, ISBN ou DOI" : "Title, author, ISBN or DOI"}</span><input ref={searchInput} value={query} maxLength={120} onChange={(e) => { setQuery(e.target.value); setWork(null); setOffset(0); }} onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }} autoComplete="off" /></label>
       {work && <div><button type="button" className="secondary" onClick={() => { setWork(null); setOffset(0); }}>{fr ? "Retour aux œuvres" : "Back to works"}</button><p><strong>{work.title}</strong> — {fr ? "Éditions disponibles" : "Available editions"}</p><button type="button" className="secondary" onClick={() => choose(work)}>{fr ? "Citer l’œuvre sans préciser d’édition" : "Cite the work without specifying an edition"}</button></div>}
       <div role="status" aria-live="polite">{loading ? (fr ? "Recherche…" : "Searching…") : error || (!work && query.trim().length < 2 ? (fr ? "Saisissez au moins deux caractères." : "Enter at least two characters.") : fr ? `${results.length} résultat(s)` : `${results.length} result(s)`)}</div>
-      {!loading && <ul className="problem-reference-results">{results.map((r) => <li key={r.id}><div><strong>{r.title}</strong><p>{[r.authors, r.containerTitle, r.edition, r.volume ? `vol. ${r.volume}` : null, r.translator, r.publisher, r.year].filter(Boolean).join(" · ")}</p></div><div className="problem-citation-buttons"><button type="button" className="secondary" onClick={() => choose(r)}>{citations.some(c => c.referenceId === r.id) ? (fr ? "Citer un autre passage" : "Cite another passage") : (fr ? "Choisir" : "Choose")}</button>{!!r.editionCount && <button type="button" className="secondary" onClick={() => { setWork(r); setOffset(0); }}>{fr ? `Voir les éditions (${r.editionCount})` : `View editions (${r.editionCount})`}</button>}</div></li>)}</ul>}
+      {!loading && <ul className="problem-reference-results">{results.map((r) => <li key={r.id}><div><strong>{r.title}</strong><p>{[citationAuthor(r.authors, r.title), r.containerTitle, r.edition, r.volume ? `vol. ${r.volume}` : null, r.translator, r.publisher, r.year].filter(Boolean).join(" · ")}</p></div><div className="problem-citation-buttons"><button type="button" className="secondary" onClick={() => choose(r)}>{citations.some(c => c.referenceId === r.id) ? (fr ? "Citer un autre passage" : "Cite another passage") : (fr ? "Choisir" : "Choose")}</button>{!!r.editionCount && <button type="button" className="secondary" onClick={() => { setWork(r); setOffset(0); }}>{fr ? `Voir les éditions (${r.editionCount})` : `View editions (${r.editionCount})`}</button>}</div></li>)}</ul>}
       <div className="problem-citation-buttons">{offset > 0 && <button type="button" className="secondary" onClick={() => setOffset(Math.max(0, offset - 10))}>{fr ? "Précédents" : "Previous"}</button>}{more && !loading && <button type="button" className="secondary" onClick={() => setOffset(offset + 10)}>{fr ? "Suivants" : "Next"}</button>}</div>
       <button type="button" className="secondary" onClick={() => { close(); const key = browserUUID(); change([...meaningful(citations), { ...blank(key), text: query }]); requestAnimationFrame(() => section.current?.querySelector<HTMLTextAreaElement>("fieldset:last-child textarea")?.focus()); }}>{fr ? "Utiliser un texte libre" : "Use a free reference"}</button>
     </dialog>

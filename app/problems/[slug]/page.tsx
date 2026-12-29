@@ -1283,9 +1283,6 @@ export default async function ProblemPage({
         <section className="problem-statement reading-surface" data-tour-target="statement">
           <MarkdownBlock html={problemBodyHtml} />
         </section>
-        {problem.hasGuidedExercise && !canViewSolutions && (
-          <p className="quality-banner quality-unreviewed">{t.problemDetail.solutionsHiddenUntilVerified}</p>
-        )}
         {problem.hasGuidedExercise && canViewSolutions && (problem.guidedExercises.length > 0 || (user && problem.status !== "ARCHIVED")) && (
           <GuidedExercises
             problemId={problem.id}
@@ -1569,7 +1566,6 @@ export default async function ProblemPage({
           </section>
         )}
 
-        {!problem.hasGuidedExercise && (
         <section id="problem-solutions" className="zen-hide proof-section mt-8" data-tour-target="help">
           <div className="section-heading">
             <h2>{t.problemDetail.solutions}</h2>
@@ -1578,7 +1574,7 @@ export default async function ProblemPage({
           {isConjecture && proofs.length === 0 && (
             <p className="quality-banner quality-stub">{t.problemDetail.conjectureNoSolution}</p>
           )}
-          {proofs.length > 0 && !canViewSolutions && (
+          {!canViewSolutions && (problem.hasGuidedExercise || proofs.length > 0) && (
             <p className="quality-banner quality-unreviewed">
               {t.problemDetail.solutionsHiddenUntilVerified}
             </p>
@@ -1697,7 +1693,7 @@ export default async function ProblemPage({
               </div>
             </details>
           )}
-          {user && attempt?.status === "SOLVED" && ownProofForHint && (
+          {!problem.hasGuidedExercise && user && attempt?.status === "SOLVED" && ownProofForHint && (
             <details
               id="solution-hint"
               className="solution-hint-callout"
@@ -1726,7 +1722,7 @@ export default async function ProblemPage({
             </details>
           )}
           {user && (
-            translationSourceProof ? (
+            canViewSolutions && translationSourceProof ? (
               <details id="translate-solution" className="add-proof" open>
                 <summary className="button">
                   {t.problemDetail.translateSolution}
@@ -1790,7 +1786,6 @@ export default async function ProblemPage({
             )
           )}
         </section>
-        )}
 
         <section id="report" className="problem-report-section zen-hide">
           <details>

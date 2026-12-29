@@ -1235,6 +1235,7 @@ model ProblemLibraryReference {
   referenceId Int?
   citationKey String               @default(cuid())
   text        String               @default("")
+  resourceTitle String?
   url         String?
   spoiler     Boolean              @default(false)
   role        LibraryReferenceRole @default(SOURCE)
@@ -1260,6 +1261,7 @@ model ConceptLibraryReference {
   referenceId Int?
   citationKey String               @default(cuid())
   text        String               @default("")
+  resourceTitle String?
   url         String?
   role        LibraryReferenceRole @default(FURTHER_READING)
   locator     String?

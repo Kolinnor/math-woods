@@ -356,6 +356,7 @@ export default async function ProblemsPage({
   const tourMode = tour === "1";
   const progressValue = user && !tourMode ? parseProgressFilter(progress) : "all";
   const inProgressView = progressValue === "inProgress";
+  const filterPersistKey = inProgressView ? undefined : `problems:${user?.id ?? "guest"}`;
   const preferredLanguage = await getPreferredContentLanguage();
   const showSpoilerTags = includeSpoilerTags === "1" || includeSpoilerTags === "on";
   const showAllProblems = showAll === "1" || showAll === "on";
@@ -874,7 +875,7 @@ export default async function ProblemsPage({
         <aside className="problems-filter-panel">
           <LiveSearchForm
             className="problem-filter-form"
-            persistKey={inProgressView ? undefined : `problems:${user?.id ?? "guest"}`}
+            persistKey={filterPersistKey}
             resetLabel={t.problems.resetFilters}
           >
             <label className="problem-filter-search">
@@ -1044,6 +1045,7 @@ export default async function ProblemsPage({
               options={sortOptions}
               value={sortValue}
               defaultValue={defaultSortValue}
+              persistKey={filterPersistKey}
             />
           </div>
 

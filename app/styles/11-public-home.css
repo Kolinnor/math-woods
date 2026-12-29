@@ -471,6 +471,31 @@ a.home-public-stat:focus-visible span {
   top: 64px;
 }
 
+.home-support-card {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 7rem;
+  padding: 18px 20px;
+  background: var(--mw-green-shadow);
+  border-color: var(--mw-green-shadow);
+  color: var(--mw-surface);
+  font-family: var(--font-serif), Georgia, serif;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.home-support-card:hover,
+.home-support-card:focus-visible {
+  background: var(--mw-green-hover);
+  color: var(--mw-surface);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
 .home-dashboard-rail h2 {
   font-family: var(--font-serif), Georgia, serif;
   font-size: 19px;

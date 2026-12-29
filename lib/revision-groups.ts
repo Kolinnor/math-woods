@@ -1,3 +1,16 @@
+// Keep bulk system repairs in each page's history without displacing all 75
+// recent human edits from the site-wide feed.
+export const referenceRepairSummary = {
+  fr: "Références bibliographiques",
+  en: "Bibliographic references"
+} as const;
+
+export const referenceRepairRevision = {
+  pageType: "PROBLEM" as const,
+  editedById: null,
+  editSummary: { not: null, in: Object.values(referenceRepairSummary) }
+};
+
 type Revision = {
   pageType: string;
   pageId: number;

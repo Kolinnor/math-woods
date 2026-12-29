@@ -1,6 +1,6 @@
 import { LibraryStatus } from "@prisma/client";
 import Link from "next/link";
-import { quoteHref } from "@/lib/quote-links";
+import { QuoteAuthor } from "@/components/quotes/QuoteFace";
 import { quoteSearch } from "@/lib/quote-search";
 import { ArrowRight, BookOpen, Clock3, Quote, Search, Settings2, UsersRound } from "lucide-react";
 import { ContentLanguageFallback } from "@/components/ContentLanguageFallback";
@@ -131,7 +131,10 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
         {searchResults.some(group => group.items.length) ? <div className="library-search-groups">{searchResults.map(group => <section key={group.path} data-room={group.room}>
           <h3>{group.room === "history" ? <Clock3 size={17} aria-hidden="true" /> : group.room === "people" ? <UsersRound size={17} aria-hidden="true" /> : group.room === "quotes" ? <Quote size={17} aria-hidden="true" /> : <BookOpen size={17} aria-hidden="true" />}{group.label}<span className="library-entry-section-count">{group.items.length > 6 ? "6+" : group.items.length}</span></h3>
           {group.items.length ? <>
-            <ul>{group.items.slice(0, 6).map(result => <li key={result.href}><Link href={result.href as never}>{result.title}</Link>{result.language && <ContentLanguageFallback language={result.language} expectedLanguage={locale} />}</li>)}</ul>
+            <ul>{group.items.slice(0, 6).map(result => <li key={"quote" in result ? result.quote.slug : result.href}>
+              {"quote" in result ? <>{result.title} · <QuoteAuthor quote={result.quote} locale={locale}
+                authorSlug={result.quote.mathematician?.status === PUBLISHED ? result.quote.mathematician.slug : undefined} /></>
+                : <Link href={result.href as never}>{result.title}</Link>}{result.language && <ContentLanguageFallback language={result.language} expectedLanguage={locale} />}</li>)}</ul>
             <Link className="library-more-link" href={libraryCatalogueHref(group.path, { q, ...(group.path.endsWith("mathematicians") ? { languagesSet: "1", language: ["fr", "en"] } : {}) }) as never}>{fr ? "Voir tous les résultats" : "View all results"}<ArrowRight size={15} aria-hidden="true" /></Link>
           </> : <p className="muted">{fr ? "Aucun résultat dans cette rubrique." : "No results in this section."}</p>}
         </section>)}</div> : <LibraryEmptyState><span>{fr ? "Aucune fiche ne correspond à cette recherche." : "No entries match this search."} <Link href="/library">{fr ? "Effacer la recherche" : "Clear search"}</Link></span></LibraryEmptyState>}
@@ -239,7 +242,8 @@ async function searchLibrary(q: string, locale: "en" | "fr") {
   const [quotes, milestones, mathematicians, references] = await Promise.all([
     prisma.quote.findMany({
       where: { archivedAt: null, ...quoteSearch(q) }, orderBy: { createdAt: "desc" }, take: 7,
-      select: { slug: true, text: true, language: true }
+      select: { slug: true, text: true, language: true, attribution: true, attributedTo: true,
+        mathematician: { select: { status: true, slug: true } } }
     }),
     prisma.historyMilestone.findMany({
       where: { status: PUBLISHED, translations: { some: { OR: [{ title: { contains: q, mode: "insensitive" } }, { summaryMarkdown: { contains: q, mode: "insensitive" } }, { yearLabel: { contains: q, mode: "insensitive" } }] } } },
@@ -259,7 +263,7 @@ async function searchLibrary(q: string, locale: "en" | "fr") {
     { path: "/library/history", room: "history", label: locale === "fr" ? "Histoire" : "History", items: milestones.map((entry) => { const translation = localizedTranslation(entry.translations, locale); return { href: `/library/history/${entry.slug}`, title: translation?.title ?? entry.slug, language: translation?.language ?? null }; }) },
     { path: "/library/mathematicians", room: "people", label: locale === "fr" ? "Mathématiciens" : "Mathematicians", items: mathematicians.map((entry) => { const translation = localizedTranslation(entry.translations, locale); return { href: `/library/mathematicians/${entry.slug}`, title: translation?.displayName ?? entry.name, language: translation?.language ?? null }; }) },
     { path: "/library/quotes", room: "quotes", label: locale === "fr" ? "Citations" : "Quotes", items: quotes.map(entry => ({
-      href: quoteHref(entry.slug, true), title: entry.text.length > 95 ? entry.text.slice(0, 94) + "…" : entry.text, language: entry.language
+      quote: entry, title: entry.text.length > 95 ? entry.text.slice(0, 94) + "…" : entry.text, language: entry.language
     })) },
     { path: "/library/references", room: "references", label: locale === "fr" ? "Références" : "References", items: references.map((entry) => { const translation = localizedTranslation(entry.translations, locale); return { href: `/library/references/${entry.slug}`, title: translation?.displayTitle ?? entry.canonicalTitle, language: translation?.language ?? null }; }) }
   ];

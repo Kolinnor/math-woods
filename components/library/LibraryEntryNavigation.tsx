@@ -24,8 +24,8 @@ export function LibraryEntryRail({ locale, editHref, editLabel, translateHref, h
       {translateHref && <Link href={translateHref as never}><span className="problem-rail-action-label"><Languages size={16} aria-hidden="true" /><span>{locale === "fr" ? "Traduire" : "Translate"}</span></span></Link>}
       {historyHref && <Link href={historyHref as never}><span className="problem-rail-action-label"><History size={16} aria-hidden="true" /><span>{locale === "fr" ? "Historique de la présentation" : "Presentation history"}</span></span></Link>}
     </nav>}
+    {attribution}
     {children}
-    {attribution && <div className="concept-rail-section library-detail-attribution">{attribution}</div>}
   </aside>;
 }
 

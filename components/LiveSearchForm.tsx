@@ -13,6 +13,13 @@ type LiveSearchFormProps = {
   updatingLabel?: string;
 };
 
+export function saveSearchFilters(persistKey: string | undefined, query: string) {
+  if (!persistKey) return;
+  const storageKey = `math-woods:filters:${persistKey}`;
+  if (query) sessionStorage.setItem(storageKey, query);
+  else sessionStorage.removeItem(storageKey);
+}
+
 export function LiveSearchForm({
   action,
   children,
@@ -81,11 +88,7 @@ export function LiveSearchForm({
 
     const query = nextParams.toString();
     const nextUrl = query ? `${targetPath}?${query}` : targetPath;
-    if (persistKey) {
-      const storageKey = `math-woods:filters:${persistKey}`;
-      if (query) sessionStorage.setItem(storageKey, query);
-      else sessionStorage.removeItem(storageKey);
-    }
+    saveSearchFilters(persistKey, query);
     startTransition(() => router.replace(nextUrl as never, { scroll: false }));
   };
 
@@ -102,7 +105,7 @@ export function LiveSearchForm({
 
   const resetFilters = () => {
     if (timerRef.current) clearTimeout(timerRef.current);
-    if (persistKey) sessionStorage.removeItem(`math-woods:filters:${persistKey}`);
+    saveSearchFilters(persistKey, "");
     const targetPath = action || pathname;
     resetPendingRef.current = true;
     if (!searchParams.toString()) {

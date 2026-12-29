@@ -220,9 +220,11 @@ try {
   await expect(englishEditor.getByText('It’s fine to leave references blank.')).toBeVisible();
   await expect(englishEditor.getByRole('checkbox', { name: 'Original', exact: true })).toBeChecked();
   await expect(englishEditor.getByText('Reference', { exact: true })).toHaveCount(0);
+  await expect(englishEditor.locator('fieldset select:visible, fieldset input[type="url"]:visible')).toHaveCount(0);
   await englishEditor.getByText('Additional details', { exact: true }).click();
   await expect(englishEditor.getByRole('textbox', { name: 'Additional details' })).toBeVisible();
-  await expect(englishEditor.locator('fieldset select, fieldset input[type="url"]')).toHaveCount(0);
+  await expect(englishEditor.getByLabel('Direct link')).toBeVisible();
+  await expect(englishEditor.getByLabel('Reference role')).toHaveValue("SOURCE");
   const help = englishEditor.locator('.field-help');
   await help.focus();
   await expect(help).toHaveAttribute('data-tooltip', 'Check this box if you created this problem and it is not available elsewhere.');

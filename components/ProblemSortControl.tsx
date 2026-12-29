@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { saveSearchFilters } from "@/components/LiveSearchForm";
 
 type SortOption = {
   value: string;
@@ -13,9 +14,17 @@ type ProblemSortControlProps = {
   label?: string;
   ariaLabel?: string;
   defaultValue?: string;
+  persistKey?: string;
 };
 
-export function ProblemSortControl({ value, options, label = "Sort:", ariaLabel = "Sort problems", defaultValue = "newest" }: ProblemSortControlProps) {
+export function ProblemSortControl({
+  value,
+  options,
+  label = "Sort:",
+  ariaLabel = "Sort problems",
+  defaultValue = "newest",
+  persistKey
+}: ProblemSortControlProps) {
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -31,6 +40,8 @@ export function ProblemSortControl({ value, options, label = "Sort:", ariaLabel 
     }
 
     const query = nextParams.toString();
+    // An empty URL would otherwise restore the previous sort on the next visit.
+    saveSearchFilters(persistKey, query);
     router.replace((query ? `${pathname}?${query}` : pathname) as never, { scroll: false });
   }
 

@@ -122,10 +122,10 @@ export default async function LibraryReferencePage({ params, searchParams }: { p
       // Editions and contributions may cite pages of their parent book.
       conceptLinks: { where: { reference: { OR: [{ workId: entry.id }, { containerId: entry.id }], status: "PUBLISHED", searchable: true, mergedIntoId: null },
           concept: { canAppearInConceptBrowser: true } },
-        select: { id: true, locator: true, role: true, pageId: true, concept: { select: { slug: true, title: true, language: true } } } },
+        select: { id: true, resourceTitle: true, locator: true, role: true, pageId: true, concept: { select: { slug: true, title: true, language: true } } } },
       problemLinks: { where: { reference: { OR: [{ workId: entry.id }, { containerId: entry.id }], status: "PUBLISHED", searchable: true, mergedIntoId: null },
           problem: { listed: true, status: "PUBLISHED" } },
-        select: { id: true, locator: true, role: true, pageId: true, problem: { select: { slug: true, title: true, language: true } } } }
+        select: { id: true, resourceTitle: true, locator: true, role: true, pageId: true, problem: { select: { slug: true, title: true, language: true } } } }
     }
   }) : null;
   const collection = !part && entry.collectionTitle ? await prisma.libraryReference.findMany({
@@ -288,11 +288,11 @@ export default async function LibraryReferencePage({ params, searchParams }: { p
             <ol className="library-link-list">
               {conceptLinks.map(link => <li key={`c-${link.id}`} className="library-link-item">
                 <span className="library-type-icon" data-kind="concept"><Sigma size={17} aria-hidden="true" /></span>
-                <div><span><Link className="library-link-title" href={`/concepts/${link.concept.slug}` as never}><AsyncMarkdownInline markdown={link.concept.title} /></Link><ContentLanguageFallback language={link.concept.language} expectedLanguage={locale} /></span><small className="library-link-meta">{fr ? "Concept" : "Concept"} · {referenceRoleLabel(link.role, locale)}{link.locator ? `, ${link.locator}` : ""}</small></div>
+                <div><span><Link className="library-link-title" href={`/concepts/${link.concept.slug}` as never}><AsyncMarkdownInline markdown={link.concept.title} /></Link><ContentLanguageFallback language={link.concept.language} expectedLanguage={locale} /></span><small className="library-link-meta">{fr ? "Concept" : "Concept"} · {referenceRoleLabel(link.role, locale)}{link.resourceTitle && <> · <cite>{link.resourceTitle}</cite></>}{link.locator ? `, ${link.locator}` : ""}</small></div>
               </li>)}
               {problemLinks.map(link => <li key={`p-${link.id}`} className="library-link-item">
                 <span className="library-type-icon" data-kind="problem"><Puzzle size={17} aria-hidden="true" /></span>
-                <div><span><Link className="library-link-title" href={`/problems/${link.problem.slug}` as never}><AsyncMarkdownInline markdown={link.problem.title} /></Link><ContentLanguageFallback language={link.problem.language} expectedLanguage={locale} /></span><small className="library-link-meta">{fr ? "Problème" : "Problem"} · {referenceRoleLabel(link.role, locale)}{link.locator ? `, ${link.locator}` : ""}</small></div>
+                <div><span><Link className="library-link-title" href={`/problems/${link.problem.slug}` as never}><AsyncMarkdownInline markdown={link.problem.title} /></Link><ContentLanguageFallback language={link.problem.language} expectedLanguage={locale} /></span><small className="library-link-meta">{fr ? "Problème" : "Problem"} · {referenceRoleLabel(link.role, locale)}{link.resourceTitle && <> · <cite>{link.resourceTitle}</cite></>}{link.locator ? `, ${link.locator}` : ""}</small></div>
               </li>)}
             </ol>
           </details>}

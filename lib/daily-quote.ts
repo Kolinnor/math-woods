@@ -3,9 +3,9 @@ import { acquireTransactionLock } from "@/lib/transaction-lock";
 import { dailyProblemDateKey } from "@/lib/daily-problem-schedule";
 
 const displayFields = {
-  slug: true, text: true, language: true, attribution: true, attributedTo: true,
+  text: true, language: true, attribution: true, attributedTo: true,
   provenance: true, passage: true, dateLabel: true,
-  mathematician: { select: { status: true, portraitUrl: true, portraitCrop: true } }
+  mathematician: { select: { slug: true, status: true, portraitUrl: true, portraitCrop: true } }
 } as const;
 
 // Pick on the first visit of the Paris day. A withdrawal takes effect immediately,

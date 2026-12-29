@@ -19,17 +19,19 @@ test('concept source search combines accented metadata and locators without expo
   await db.exec(`
    CREATE TABLE "LibraryReference" (id INT PRIMARY KEY, "canonicalTitle" TEXT, authors TEXT, aliases TEXT[], status TEXT, searchable BOOLEAN, "mergedIntoId" INT);
    CREATE TABLE "LibraryReferenceTranslation" ("referenceId" INT,"displayTitle" TEXT);
-   CREATE TABLE "ConceptLibraryReference" ("conceptId" INT,"referenceId" INT,text TEXT,locator TEXT,note TEXT);
+   CREATE TABLE "ConceptLibraryReference" ("conceptId" INT,"referenceId" INT,text TEXT,locator TEXT,note TEXT,"resourceTitle" TEXT);
    CREATE TABLE "ConceptReference" ("conceptId" INT,title TEXT,note TEXT);
    INSERT INTO "LibraryReference" VALUES (1,'Éléments','Euclide',ARRAY['Géométrie'],'PUBLISHED',true,null),(2,'Secret draft','Secret author','{}','DRAFT',true,null),(3,'Hidden book','Hidden author','{}','PUBLISHED',false,null),(4,'Merged book','Merged author','{}','PUBLISHED',true,1);
    INSERT INTO "LibraryReferenceTranslation" VALUES (1,'Elements of Geometry');
    INSERT INTO "ConceptLibraryReference" VALUES (1,1,'A citation','Livre 1','Proposition 24'),(2,2,'Secret citation',null,null),(3,3,'Hidden citation',null,null),(4,4,'Merged citation',null,null),(5,null,'Free citation','Chapter 2','A note');
+   UPDATE "ConceptLibraryReference" SET "resourceTitle"='Quelques vidéos' WHERE "conceptId"=1;
    INSERT INTO "ConceptReference" VALUES (2,'Secret draft','Legacy duplicate'),(3,'Hidden book','Legacy duplicate'),(4,'Merged book','Legacy duplicate'),(6,'Legacy source','A note');
   `);
   let calls=0;
   const client={$queryRaw:async sql=>{calls++;return(await db.query(sql.text,sql.values)).rows;}};
   const ids=async query=>(await matchingConceptReferences(client,query)).map(row=>row.id);
   assert.deepEqual(await ids('euclide elements livre 1 proposition 24'),[1]);
+  assert.deepEqual(await ids('quelques videos'),[1]);
   assert.deepEqual(await ids('Geometry'),[1]);assert.deepEqual(await ids('geometrie'),[1]);
   assert.deepEqual(await ids('Free Chapter 2'),[5]);assert.deepEqual(await ids('Legacy source note'),[6]);
   for(const query of ['secret','hidden','merged','Legacy duplicate','Free Euclide',"x' OR 1=1 --"]) assert.deepEqual(await ids(query),[]);
@@ -45,7 +47,7 @@ test('PostgreSQL problem reference search covers bibliographic fields, compound 
    CREATE TABLE "ProblemAttempt" ("userId" INT, "problemId" INT, status TEXT);
    CREATE TABLE "LibraryReference" (id INT PRIMARY KEY, "canonicalTitle" TEXT, authors TEXT, aliases TEXT[] DEFAULT '{}', status TEXT DEFAULT 'PUBLISHED', searchable BOOLEAN DEFAULT true, "mergedIntoId" INT);
    CREATE TABLE "LibraryReferenceTranslation" ("referenceId" INT, "displayTitle" TEXT);
-   CREATE TABLE "ProblemLibraryReference" (id INT PRIMARY KEY, "problemId" INT, "referenceId" INT, text TEXT, locator TEXT, note TEXT, spoiler BOOLEAN DEFAULT false, position INT DEFAULT 0);
+   CREATE TABLE "ProblemLibraryReference" (id INT PRIMARY KEY, "problemId" INT, "referenceId" INT, text TEXT, locator TEXT, note TEXT, spoiler BOOLEAN DEFAULT false, position INT DEFAULT 0, "resourceTitle" TEXT);
    INSERT INTO "Problem" (id,"translationGroupId") SELECT n,'group-'||n FROM generate_series(1,112) n;
    UPDATE "Problem" SET status='ARCHIVED' WHERE id=7;
    UPDATE "Problem" SET listed=false WHERE id=8;
@@ -68,6 +70,7 @@ test('PostgreSQL problem reference search covers bibliographic fields, compound 
     (10,10,2,'Texte public','Section A',NULL,false),
     (11,11,3,'Autre texte public',NULL,NULL,false),
     (200,6,NULL,'Autre source','Livre 2','Autre information',false);
+   UPDATE "ProblemLibraryReference" SET "resourceTitle"='Une vidéo' WHERE id IN (5,3);
    INSERT INTO "ProblemLibraryReference" (id,"problemId","referenceId",text,locator,note) SELECT n,n,1,'Euclide — Éléments','Livre 1','Proposition 24' FROM generate_series(13,112) n;
   `);
   let calls=0;
@@ -84,6 +87,7 @@ test('PostgreSQL problem reference search covers bibliographic fields, compound 
   assert.deepEqual(await ids('construction auxiliaire'),[6]);
   assert.deepEqual(await ids('p 99'),[9]);
   assert.deepEqual(await ids('Proposition secrète'),[]);
+  assert.deepEqual(await ids('une video'),[5]);
   assert.deepEqual(await ids('Proposition secrète',{id:20,role:'USER'}),[]);
   assert.deepEqual(await ids('Proposition secrète',{id:10,role:'USER'}),[3]);
   for (const role of ['MODERATOR','ADMIN','OWNER']) assert.deepEqual(await ids('Proposition secrète',{id:20,role}),[3]);

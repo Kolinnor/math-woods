@@ -11,13 +11,10 @@
   overflow-wrap: anywhere;
 }
 :is([data-theme=dark], [data-theme=dim]) .mw-quote { --quote-paper: var(--panel); }
-.mw-quote .mw-quote-link, .mw-quote .mw-quote-link:hover {
-  display: block;
-  color: inherit;
-  text-decoration: none;
-}
-.mw-quote-link::after { content: ""; position: absolute; inset: 0; border-radius: 10px; }
-.mw-quote-link:is(:hover, :focus-visible)::after { box-shadow: inset 0 0 0 1px var(--accent); }
+.mw-quote-author { color: inherit; text-decoration: none; }
+.mw-quote-author:hover { text-decoration: underline; text-underline-offset: .15em; }
+.mw-quote-portrait { display: block; flex: none; border-radius: 50%; }
+.mw-quote-portrait:is(:hover, :focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .mw-quote blockquote {
   color: var(--ink);
   font-family: var(--font-serif);

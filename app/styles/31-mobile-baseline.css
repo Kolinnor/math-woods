@@ -70,7 +70,7 @@
   }
 
   .nav-menu-popover {
-    max-height: min(72dvh, 34rem);
+    max-height: calc(100dvh - 5.25rem);
     min-width: min(19rem, calc(100vw - 1.5rem));
     overflow-y: auto;
     overscroll-behavior: contain;

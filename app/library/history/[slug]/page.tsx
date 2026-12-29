@@ -6,6 +6,7 @@ import { ContentLanguageFallback } from "@/components/ContentLanguageFallback";
 import { LibraryPageLayout } from "@/components/library/LibraryPageLayout";
 import { ImageCredit } from "@/components/library/ImageCredit";
 import { LibraryAttribution } from "@/components/library/LibraryAttribution";
+import { referenceContributorUserSelect } from "@/lib/reference-contributors";
 import { LibraryReviewNote } from "@/components/library/LibraryReviewNote";
 import { LibraryBreadcrumb, LibraryEntryRail, LibraryEntryToolbar } from "@/components/library/LibraryEntryNavigation";
 import { LibraryMilestoneTypeIcon, LibraryReferenceTypeIcon } from "@/components/library/LibraryIcons";
@@ -40,7 +41,14 @@ export default async function HistoryMilestonePage({ params, searchParams }: { p
   const { slug } = await params;
   const [locale, user, eras, entry] = await Promise.all([
     getInterfaceLocale(), requireModerator(), getLibraryEras(),
-    prisma.historyMilestone.findUnique({ where: { slug }, include: { translations: true, createdBy: true, reviewedBy: true, mathematicians: { where: { mathematician: { status: "PUBLISHED" } }, include: { mathematician: { include: { translations: true } } }, orderBy: { position: "asc" } }, referenceLinks: { where: { reference: { status: "PUBLISHED" } }, include: { reference: { include: { translations: true } } }, orderBy: { position: "asc" } }, conceptLinks: { where: { concept: { canAppearInConceptBrowser: true } }, include: { concept: true }, orderBy: { position: "asc" } } } })
+    prisma.historyMilestone.findUnique({ where: { slug }, include: {
+      translations: true,
+      createdBy: { select: referenceContributorUserSelect },
+      reviewedBy: { select: referenceContributorUserSelect },
+      mathematicians: { where: { mathematician: { status: "PUBLISHED" } }, include: { mathematician: { include: { translations: true } } }, orderBy: { position: "asc" } },
+      referenceLinks: { where: { reference: { status: "PUBLISHED" } }, include: { reference: { include: { translations: true } } }, orderBy: { position: "asc" } },
+      conceptLinks: { where: { concept: { canAppearInConceptBrowser: true } }, include: { concept: true }, orderBy: { position: "asc" } }
+    } })
   ]);
   const query = await searchParams;
   if (!entry) return <LibraryMissingEntry type="history" slug={slug} title={query?.missingTitle} locale={locale} />;
@@ -132,7 +140,7 @@ export default async function HistoryMilestonePage({ params, searchParams }: { p
         <LibraryEntryRail locale={locale} className="history-rail"
           editHref={canEdit ? `/library/history/${entry.slug}/edit?lang=${editLanguage}` : undefined}
           translateHref={canEdit ? `/library/history/${entry.slug}/edit?lang=${editLanguage === "fr" ? "en" : "fr"}` : undefined}
-          attribution={(entry.createdBy || entry.reviewedBy) && <LibraryAttribution creator={entry.createdBy} reviewer={entry.reviewedBy} locale={locale} />}
+          attribution={<LibraryAttribution creator={entry.createdBy} reviewer={entry.reviewedBy} locale={locale} />}
         >
           {window.length > 1 && <section className="concept-rail-section library-rail-chronology">
             <h2><Clock3 size={16} aria-hidden="true" />{fr ? "Sur la frise" : "On the timeline"}</h2>

@@ -5,6 +5,8 @@ import { PrismaClient } from "@prisma/client";
 import { citationAdditionalDetails, parseProblemCitations, citationUrl, mergeProblemCitations, translatedProblemCitations, preserveHiddenCitations, visibleProblemCitations } from "../lib/problem-citations.ts";
 import { parseProblemRevisionSnapshot, mergeProblemRevisionSnapshots, changedProblemSnapshotFields } from "../lib/problem-revisions.ts";
 import { syncProblemCitations } from "../lib/problem-citations-db.ts";
+import { catalogueCitationTitle, citationLinks, videoSeconds, youtubeVideoId } from "../lib/citation-resources.ts";
+import { pageBibliographyResponse } from "../lib/page-bibliography.ts";
 import { reconcileProblemReferences, EUCLID_PASSAGES } from "../scripts/reconcile-problem-references.mjs";
 
 const citation = (overrides = {}) => ({ citationKey: "test-key", referenceId: null, text: "Olympiades 2018, exercice 3", url: null, locator: null, note: null, role: "SOURCE", isPrimary: false, spoiler: false, ...overrides });
@@ -47,6 +49,62 @@ test('one details field preserves all existing passages, notes and URLs without 
   assert.equal(citationAdditionalDetails(saved), details);
   assert.equal(parseProblemCitations([citation({ note: 'a'.repeat(8000) })])[0].note.length, 8000);
   assert.throws(() => parseProblemCitations([citation({ note: 'a'.repeat(8001) })]));
+});
+
+test("channels, documents and passages have independent links, without guessing a video from a channel URL", () => {
+  const channel = { referenceType: "CHANNEL", title: "Phil Caldero", authors: " PHIL  Caldero ", url: "https://www.youtube.com/@phil" };
+  assert.equal(catalogueCitationTitle(channel, true), "Phil Caldero");
+  assert.equal(catalogueCitationTitle({title:"Éléments", authors:"Euclide", volume:"I"}, true), "Euclide — Éléments (vol. I)");
+  for (const url of [null,channel.url,"javascript:alert(1)","https://secret:pwd@example.org"]) {
+    const links = citationLinks(citation({url}),channel);
+    assert.equal(links.direct,null);
+    assert.equal(links.about,channel.url);
+  }
+  for (const host of ["https://youtu.be/", "https://m.youtube.com/watch?v=", "https://youtube.com/shorts/", "https://www.youtube-nocookie.com/embed/"]) {
+    assert.equal(youtubeVideoId(host+"aB-C1de_fgH"),"aB-C1de_fgH");
+  }
+  for (const url of ["https://notyoutube.com/watch?v=aB-C1de_fgH","https://youtube.com.evil.example/watch?v=aB-C1de_fgH","https://youtu.be/short"]) assert.equal(youtubeVideoId(url),null);
+  assert.equal(videoSeconds("12 min 35 s"),755);
+  assert.equal(videoSeconds("1:02:03"),3723);
+  assert.equal(videoSeconds("12:60"),null);
+  const raw = "https://youtu.be/aB-C1de_fgH?t=35";
+  assert.equal(citationLinks(citation({url:raw,locator:"12:35"}),channel).direct,"https://www.youtube.com/watch?v=aB-C1de_fgH&t=755s");
+  assert.equal(citationLinks(citation({url:raw,locator:"Début de la preuve"}),channel).direct,raw);
+  assert.equal(citationLinks(citation({url:"https://site.test/play",locator:"12:35"}),channel).direct,"https://site.test/play");
+});
+
+test("resource titles survive translations, corrections, deletion and legacy snapshots", () => {
+  const first = citation({referenceId:1, resourceTitle:"Une preuve"});
+  const second = {...first,citationKey:"second",resourceTitle:"Une autre preuve"};
+  assert.deepEqual(parseProblemCitations([first,second]), [first,second]);
+  assert.throws(()=>parseProblemCitations([{...first,resourceTitle:"x".repeat(501)}]));
+  assert.throws(()=>parseProblemCitations([first,{...second,resourceTitle:" Une preuve "}]));
+  const local = {...first,resourceTitle:"A proof"};
+  assert.deepEqual(translatedProblemCitations([first],[{...second,citationKey:first.citationKey}],[local]),[local]);
+  const legacy = citation({referenceId:1});
+  assert.deepEqual(translatedProblemCitations([first],[legacy],[first]), [legacy]);
+  assert.deepEqual(translatedProblemCitations([legacy],[first],[legacy]), [first]);
+  assert.deepEqual(parseProblemCitations([{...first,resourceTitle:null}]), [legacy]);
+});
+
+test("two videos on one channel export separately, two passages of a video stay together and hidden titles stay hidden", async () => {
+  const channel = {id: 12, slug:"channel", referenceType:"CHANNEL", canonicalTitle:"Chaîne", url:"https://example.org/channel"};
+  const db = {libraryReference:{findMany:async()=>[channel]}};
+  const page = {type:"problem",slug:"example",title:"A problem",language:"fr"};
+  const first = citation({referenceId:12,text:"Chaîne",url:"https://youtu.be/aB-C1de_fgH",resourceTitle:"Première vidéo",locator:"12:35"});
+  const rows = visibleProblemCitations(parseProblemCitations([
+    first, {...first,citationKey:"time",url:"https://www.youtube.com/watch?v=aB-C1de_fgH",locator:"14:20"},
+    {...first,citationKey:"different",resourceTitle:"Seconde vidéo",url:"https://youtu.be/bB-C1de_fgH"},
+    {...first,citationKey:"secret",resourceTitle:"SOLUTION",url:"https://example.org/secret",spoiler:true}
+  ]),false);
+  const json = await (await pageBibliographyResponse(db,page,rows,"json")).json();
+  assert.equal(json.references.length,3);
+  assert.equal(json.references[0].resourceTitle,"Première vidéo");
+  assert.doesNotMatch(JSON.stringify(json),/SOLUTION|secret/);
+  const bib = await (await pageBibliographyResponse(db,page,rows,"bibtex")).text();
+  assert.equal(bib.match(/@misc\{/g)?.length,2,bib);
+  for (const text of ["Première vidéo","Seconde vidéo","12:35","14:20","aB-C1de_fgH","bB-C1de_fgH"]) assert.ok(bib.includes(text),bib);
+  assert.doesNotMatch(bib,/SOLUTION|secret/);
 });
 
 test("hidden citations are not sent to unsolved readers and survive their edits", () => {

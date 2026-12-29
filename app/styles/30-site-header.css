@@ -14,14 +14,48 @@ body:has(.forest-page-shell) .site-header {
 }
 
 .site-brand,
-.primary-nav a {
+.primary-nav > a,
+.community-menu > summary {
   color: rgb(255 255 255 / 0.9);
   text-shadow: 0 1px 10px rgb(0 0 0 / 0.5);
 }
 
-.primary-nav a:hover {
+.primary-nav > a:hover,
+.community-menu > summary:hover,
+.community-menu[open] > summary {
   background: rgb(255 255 255 / 0.14);
   color: #fff;
+}
+
+.community-menu { position: relative; }
+.community-menu > summary {
+  display: flex;
+  align-items: center;
+  gap: .3rem;
+  list-style: none;
+  cursor: pointer;
+  font-size: .875rem;
+  font-weight: 600;
+  border-radius: 5px;
+  padding: .45rem .65rem;
+}
+.community-menu > summary::-webkit-details-marker { display: none; }
+.community-menu[open] > summary svg { transform: rotate(180deg); }
+.community-menu .nav-menu-popover {
+  left: 0;
+  right: auto;
+  width: max-content;
+  max-height: 75dvh;
+  overflow-y: auto;
+}
+.community-menu-label {
+  color: var(--muted);
+  font-size: .8rem;
+  padding: .4rem .75rem .2rem;
+}
+.site-nav .nav-menu-popover a[aria-current] {
+  background: var(--accent-soft);
+  color: var(--mw-green);
 }
 
 .site-header .language-selector,

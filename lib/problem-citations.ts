@@ -5,6 +5,7 @@ export type ProblemCitation = {
   referenceId: number | null;
   pageId?: number | null;
   text: string;
+  resourceTitle?: string | null;
   url: string | null;
   locator: string | null;
   note: string | null;
@@ -14,6 +15,7 @@ export type ProblemCitation = {
 };
 
 export const MAX_PROBLEM_CITATIONS = 20;
+export const MAX_RESOURCE_TITLE = 500;
 
 export function citationUrl(value: unknown): string | null {
   if (value === null || value === undefined || value === "") return null;
@@ -34,6 +36,7 @@ function textField(value: unknown, max: number, required = false): string | null
 // A passage and a bibliographic identity have different lifetimes.
 export function samePassage(a: ProblemCitation, b: ProblemCitation) {
   return a.referenceId !== null && a.referenceId === b.referenceId &&
+    (a.resourceTitle?.trim() || null) === (b.resourceTitle?.trim() || null) &&
     (a.locator?.trim() || null) === (b.locator?.trim() || null) &&
     (a.note?.trim() || null) === (b.note?.trim() || null) && a.url === b.url;
 }
@@ -56,9 +59,11 @@ export function parseProblemCitations(value: unknown, draft = false): ProblemCit
       throw new Error("Invalid presentation page.");
     }
     if (!Object.values(LibraryReferenceRole).includes(raw.role)) throw new Error("Invalid reference role.");
+    const resourceTitle = textField(raw.resourceTitle, MAX_RESOURCE_TITLE);
     const citation = {
       citationKey: key, referenceId, ...(pageId != null ? { pageId } : {}),
       text: textField(raw.text, 2000, true)!,
+      ...(resourceTitle ? { resourceTitle } : {}),
       url: citationUrl(raw.url),
       locator: textField(raw.locator, 1000),
       note: textField(raw.note, 8000),
@@ -77,8 +82,8 @@ export function submittedProblemCitations(form: FormData): ProblemCitation[] | u
   return parseProblemCitations(JSON.parse(raw));
 }
 
-export function citationText(citation: Pick<ProblemCitation, "text" | "locator">) {
-  return [citation.text, citation.locator].filter(Boolean).join(" — ");
+export function citationText(citation: Pick<ProblemCitation, "text" | "resourceTitle" | "locator">) {
+  return [citation.text, citation.resourceTitle, citation.locator].filter(Boolean).join(" — ");
 }
 
 export function citationAdditionalDetails(citation: Pick<ProblemCitation, "locator" | "note" | "url">) {
@@ -112,7 +117,7 @@ export function mergeProblemCitations(
 
 export function translatedProblemCitations(base: ProblemCitation[], next: ProblemCitation[], translated: ProblemCitation[]) {
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-  const shared = ["referenceId", "pageId", "locator", "url", "role", "spoiler", "isPrimary"] as const;
+  const shared = ["referenceId", "pageId", "resourceTitle", "locator", "url", "role", "spoiler", "isPrimary"] as const;
   const baseKeys = new Set(base.map(item => item.citationKey));
   const translatedKeys = new Set(translated.map(item => item.citationKey));
   const result = translated.flatMap((citation) => {
@@ -131,6 +136,7 @@ export function translatedProblemCitations(base: ProblemCitation[], next: Proble
       if (same(citation[field], original[field])) (copy as Record<string, unknown>)[field] = updated[field];
     }
     if (!copy.pageId || copy.referenceId !== updated.referenceId) delete copy.pageId;
+    if (!copy.resourceTitle) delete copy.resourceTitle;
     if (citation.text === original.text) copy.text = updated.text;
     if (citation.note === original.note) copy.note = updated.note;
     return [copy];

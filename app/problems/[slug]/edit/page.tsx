@@ -99,7 +99,7 @@ export default async function EditProblemPage({
   const canDeleteCurrentProblem = canDeleteProblem(user, problem);
   const canTransferAttribution = canTransferProblemAttribution(user);
   const publishesImmediately = await canPublishProblemEditForProblem(user, problem);
-  const canManageProblemHints = publishesImmediately;
+  const canManageProblemHints = publishesImmediately && !problem.hasGuidedExercise;
   const pendingProposal = publishesImmediately
     ? null
     : await prisma.problemEditProposal.findFirst({
@@ -229,7 +229,7 @@ export default async function EditProblemPage({
             <div className="problem-compose-actions">
               <button type="submit">{publishesImmediately ? t.contentEditor.saveChanges : t.contentEditor.submitForReview}</button>
               <ContentPreviewButton contentType="problem" locale={interfaceLocale} />
-              <ProblemDetailsDisclosure label={t.contentEditor.addDetails}>
+              <ProblemDetailsDisclosure locale={interfaceLocale}>
                   <AdditionalConceptLinksEditor locale={interfaceLocale} initial={await resolveAdditionalConceptLinks(problem.additionalConceptSlugs, problem.language, undefined, problem.additionalConceptNotations)} />
         <ContentHistoryEditor locale={interfaceLocale} initial={contentHistory(problem)} allowSpoiler={true}
           draftKey={`problem:${problem.id}:history`} resetSignal={draftResetSignal} sourceUpdatedAt={problem.updatedAt.getTime()} />
@@ -321,7 +321,7 @@ export default async function EditProblemPage({
             </div>
           </ProblemConcurrentEditForm>
 
-          {canManageProblemHints && publishesImmediately && (
+          {canManageProblemHints && (
             <section className="problem-hint-admin panel mt-6 grid gap-5 p-5">
               <div>
                 <h2 className="text-lg font-semibold">{t.contentEditor.hintsBeforeSolutions}</h2>

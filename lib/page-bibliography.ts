@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { parse } from "@retorquere/bibtex-parser";
 import type { ProblemCitation } from "./problem-citations.ts";
+import { citationLinks, isCollection } from "./citation-resources.ts";
 import { exportReferenceBibtex, generatedBibtex, upgradeLegacyBibliography, type BibliographicReference } from "./reference-bibtex.ts";
 
 type Page = { type: "problem" | "concept"; slug: string; title: string; language: string };
@@ -26,24 +27,36 @@ export async function pageBibliographyResponse(db: Prisma.TransactionClient, pag
   const filename = `${page.type}-${page.slug.replace(/[^a-zA-Z0-9_-]/g, "-")}-references`;
   try {
     if (format === "json") {
-      const payload = { schemaVersion: 1, page, references: entries.map(({ citation: c, record }) => ({ key: c.citationKey, text: c.text, url: c.url, locator: c.locator, note: c.note, role: c.role, bibliography: record ? publicBibliographyRecord(record) : null })) };
+      const payload = { schemaVersion: 1, page, references: entries.map(({ citation: c, record }) => ({ key: c.citationKey, text: c.text, resourceTitle: c.resourceTitle, url: c.url, locator: c.locator, note: c.note, role: c.role, bibliography: record ? publicBibliographyRecord(record) : null })) };
       return new Response(JSON.stringify(payload, null, 2), { headers: { ...headers, "Content-Type": "application/json; charset=utf-8", "Content-Disposition": `attachment; filename="${filename}.json"` } });
     }
-    // BibTeX needs a unique key per record. Keep all visible passages in citation order.
+    // Keep passages together, but don't collapse distinct videos into their shared channel.
     const bibliography: BibliographicReference[] = [];
-    const linked = new Map<number, BibliographicReference>();
+    const linked = new Map<string, BibliographicReference>();
     for (const { citation: c, record } of entries) {
-      const note = [c.locator, c.note, record && c.url !== record.url ? c.url : null].filter(Boolean).join("; ");
+      const note = [c.resourceTitle, c.locator, c.note, record && c.url !== record.url ? c.url : null].filter(Boolean).join("; ");
       if (!record) {
         bibliography.push({ slug: c.citationKey, citationKey: `mw-free-${c.citationKey}`, canonicalTitle: "",
           referenceType: "OTHER", freeText: c.text, url: c.url, citationNote: note });
         continue;
       }
-      const existing = linked.get(record.id);
-      if (existing) existing.citationNote = [existing.citationNote, note].filter(Boolean).join(" / ");
-      else {
-        const item = { ...record, citationNote: note };
-        linked.set(record.id, item);
+      const { direct, videoId } = citationLinks(c, record);
+      const specific = isCollection(record) && (direct || c.resourceTitle);
+      const identity = specific
+        ? JSON.stringify([record.id, videoId ? "youtube" : direct ? "url" : "title", videoId || direct || c.resourceTitle])
+        : String(record.id);
+      const existing = linked.get(identity);
+      if (existing) {
+        const detail = specific ? [c.locator, c.note, direct !== existing.url ? direct : null].filter(Boolean).join("; ") : note;
+        if (specific && !existing.canonicalTitle && c.resourceTitle) existing.canonicalTitle = c.resourceTitle;
+        existing.citationNote = [existing.citationNote, detail].filter(Boolean).join(" / ");
+      } else {
+        const item: BibliographicReference = specific ? {
+          slug: c.citationKey, citationKey: "mw-resource-" + c.citationKey, referenceType: "OTHER",
+          canonicalTitle: c.resourceTitle || "", url: direct,
+          citationNote: [c.text, c.locator, c.note].filter(Boolean).join("; ")
+        } : { ...record, citationNote: note };
+        linked.set(identity, item);
         bibliography.push(item);
       }
     }
