@@ -8,6 +8,14 @@ The goal is not ceremony. The goal is to stop a new fix from quietly undoing an 
 
 Entries are ordered newest first; add new dated entries above the older ones.
 
+## 2026-12-30 - Keep line numbers against the editor frame
+
+Centering a constrained CodeMirror text column inside a wide exploration editor
+left a large gap before the line numbers. Size the outer form to fit the reading
+column and use the same prose editor styles as problem statements. Keep the
+gutter flush with the frame. `tests/markdown-figures.browser.mjs` compares both
+editors and checks the saved image, caption and text width against the preview.
+
 ## 2026-12-30 - Match exploration editing and reading widths
 
 A saved photo could change size and wrap different lines. CodeMirror used

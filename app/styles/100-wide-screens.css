@@ -6,6 +6,7 @@
     --wide-extra: clamp(0px, 80vw - 1536px, 1360px);
     --wide-space: calc(var(--wide-base) + var(--wide-extra));
     --wide-type: min(5px, var(--wide-space) / 300);
+    --prose-size: calc(1.05rem + var(--wide-type));
     --wide-sidebar: min(240px, var(--wide-space) / 6);
     --wide-catalogue: calc(1240px + var(--wide-space));
     --wide-reading: calc(1240px + var(--wide-space) / 2);
@@ -143,7 +144,6 @@
 
   .forest-page-shell.essay-shell {
     --essay-page-limit: 100%;
-    --essay-type: calc(1.05rem + var(--wide-type));
   }
 
   .essay-shell.essay-reader:has(.hike) :is(.forest-page-workspace, .forest-page-title-strip, .forest-page-title-strip .forest-page-hero-content) {

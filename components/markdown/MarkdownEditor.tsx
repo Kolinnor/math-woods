@@ -286,7 +286,7 @@ type MarkdownEditorProps = {
   onValueChange?: (value: string) => void;
   minHeight?: string;
   lineNumbers?: boolean;
-  mode?: "document" | "title";
+  mode?: "document" | "prose" | "title";
   placeholder?: string;
   required?: boolean;
   maxLength?: number;
@@ -2261,7 +2261,7 @@ export function MarkdownEditor({
   const linkTypeIcons = { concept: <Shapes size={16} />, problem: <FileText size={16} />, mathematician: <UserRound size={16} />, history: <Clock size={16} />, reference: <BookOpen size={16} /> };
 
   return (
-    <div className={titleMode ? "markdown-editor markdown-editor-title" : "markdown-editor"}>
+    <div className={titleMode ? "markdown-editor markdown-editor-title" : "markdown-editor"} data-mode={mode}>
       {imageEdit && <ImageSettings edit={imageEdit} fr={document.documentElement.lang === "fr"}
         openLink={target => {
           const rect = target.input.getBoundingClientRect();

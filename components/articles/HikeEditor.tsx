@@ -175,7 +175,7 @@ export function HikeEditor({ initial, draftKey, fr }: Props) {
           {/* Collapsed editors stay mounted: their text belongs to the form. */}
           {!mounted.includes(step.id) ? <textarea hidden readOnly name="stepBody" value={source.find(other => other.id === step.id)?.bodyMarkdown ?? ""} />
           : <div className="essay-composer" hidden={!expanded}>
-            <MarkdownEditor name="stepBody" initialValue={source.find(other => other.id === step.id)?.bodyMarkdown ?? ""}
+            <MarkdownEditor mode="prose" name="stepBody" initialValue={source.find(other => other.id === step.id)?.bodyMarkdown ?? ""}
               draftKey={`${draftKey}:step:${step.id}`} required={false} maxLength={CONTENT_LIMITS.markdown} minHeight="16rem"
               ariaLabel={fr ? `Texte de l’étape ${i + 1}` : `Text of step ${i + 1}`} />
           </div>}

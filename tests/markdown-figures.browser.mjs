@@ -96,16 +96,24 @@ async function checkSavedLayout(context, placement, withHeadings = true) {
   // where there is no table of contents to fill the public actions column.
   const widths = [1360, 1920, 2560, 910, 820, 375];
   async function measure(root, width) {
-    await page.setViewportSize({ width, height: 900 });
+    await root.page().setViewportSize({ width, height: 900 });
     await root.locator('img[alt="Forêt"]').evaluate(img => img.decode());
-    await page.evaluate(() => document.fonts.ready);
+    await root.page().evaluate(() => document.fonts.ready);
     return root.evaluate(el => {
       const line = el.querySelector(".cm-line") ?? el;
       const style = getComputedStyle(line);
       const img = el.querySelector('img[alt="Forêt"]').getBoundingClientRect();
       const caption = el.querySelector("figcaption, .mw-figure-caption").getBoundingClientRect();
       const paragraph = [...el.querySelectorAll(".cm-line, p")].find(p => p.textContent.startsWith("Un arbre à"));
+      const frame = el.closest(".cm-editor");
+      const gutter = frame?.querySelector(".cm-gutters").getBoundingClientRect();
       return {
+        editor: frame && {
+          inset: gutter.left - frame.getBoundingClientRect().left,
+          gutter: gutter.width,
+          background: getComputedStyle(frame).backgroundColor,
+          numbers: getComputedStyle(frame.querySelector(".cm-lineNumbers .cm-gutterElement")).fontSize
+        },
         column: line.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
         type: [style.fontFamily, style.fontSize, getComputedStyle(el).lineHeight],
         photo: [img.width, img.height, caption.bottom - img.top],
@@ -114,7 +122,27 @@ async function checkSavedLayout(context, placement, withHeadings = true) {
     });
   }
   const editing = new Map();
-  for (const width of widths) editing.set(width, await measure(editor, width));
+  for (const width of widths) {
+    const before = await measure(editor, width);
+    assert.ok(Math.abs(before.editor.inset) <= 1, "Line numbers at the left edge at " + width);
+    assert.ok(before.editor.gutter > 0 && before.editor.gutter <= 40, "Compact gutter at " + width);
+    editing.set(width, before);
+  }
+  if (withHeadings) {
+    // The form widths can differ. The editor and the type should look the same.
+    const problem = await context.newPage();
+    await problem.goto("/problems/new");
+    const statement = problem.locator(".markdown-editor:has(textarea[name=bodyMarkdown]) .cm-content:visible").first();
+    await statement.click();
+    await problem.keyboard.insertText(source);
+    await statement.blur();
+    for (const width of widths) {
+      const other = await measure(statement, width);
+      assert.deepEqual(other.type, editing.get(width).type, "Problem and exploration typography at " + width);
+      assert.deepEqual(other.editor, editing.get(width).editor, "Problem and exploration frame at " + width);
+    }
+    await problem.close();
+  }
   await page.setViewportSize({ width: 1360, height: 900 });
   await form.locator("button[value=preview]").click();
   const paper = page.locator(".essay-paper");

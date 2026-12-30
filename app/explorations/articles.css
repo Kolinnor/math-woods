@@ -6,8 +6,7 @@
   --essay-page-limit: 56.75rem;
   --essay-rail-gap: 1.35rem;
   --essay-rail-space: 0px;
-  --essay-type: 1.05em;
-  --essay-leading: 1.75;
+  --essay-page-width: min(var(--essay-page-limit), 100% - var(--essay-rail-space));
   --essay-green: var(--accent, #226849);
 }
 [data-theme="dark"] .essay-shell, [data-theme="dim"] .essay-shell { --essay-paper: var(--panel); }
@@ -91,83 +90,16 @@
 .essay-form { gap: 1.2rem; }
 .essay-fields { display: grid; grid-template-columns: minmax(0, 1fr) 9rem; gap: .75rem; }
 .essay-composer { min-width: 0; }
-/* Use the published column for each page, with or without a draft table of contents.
-   The form and the editor frame each contribute a 1px border. CodeMirror's
-   line numbers sit outside the text column and can grow as pages get longer. */
-[data-article-page] .markdown-editor-host {
-  --editor-inset: calc(var(--essay-form-padding) + 2px);
-  --editor-padding: 14px;
-}
-[data-article-page] .markdown-editor .cm-editor {
-  font-size: var(--essay-type);
-  background: var(--essay-paper);
-}
-[data-article-page] .markdown-editor .cm-scroller { justify-content: center; line-height: var(--essay-leading); }
-[data-article-page] .markdown-editor .cm-content {
-  --paper-width: min(var(--essay-page-limit), 100% + 2 * var(--editor-inset) - var(--essay-rail-space));
-  max-width: calc(var(--paper-width) - 2 * (var(--essay-padding) + 1px - var(--editor-padding)));
-  min-width: 0;
-  padding-inline: var(--editor-padding);
-  font-family: var(--font-serif);
-}
-/* Preserve typed spaces without counting a trailing space against the line width. */
-[data-article-page] .markdown-editor .cm-content.cm-lineWrapping { white-space: pre-wrap; }
-[data-article-page] .markdown-editor .cm-line { padding-inline: 0; }
-[data-article-page] .cm-gutters { font-size: 13px; line-height: 1rem; }
-[data-article-page] .cm-line:has(> .cm-md-heading) { line-height: 1.2; }
-[data-article-page] .cm-line .cm-md-heading { font-family: var(--font-sans); font-weight: 750; line-height: 1.2; }
-[data-article-page] .markdown-editor .cm-latex-preview .katex { font-size: 1em; }
-[data-article-page] .markdown-editor :is(.cm-latex-inline, .cm-latex-display) { padding: 0; }
-/* Keep blank Markdown lines editable, at the height of a paragraph gap. */
-[data-article-page] .cm-line:has(> br:only-child) { line-height: 1rem; }
-[data-article-page] .cm-line:has(> br:only-child):has(+ .cm-line > .cm-md-heading) { line-height: 1.6rem; }
-[data-article-page] .cm-line:has(> .cm-md-heading) + .cm-line:has(> br:only-child) { line-height: .65rem; }
-[data-article-page] .markdown-editor .cm-md-image-body { gap: .25rem; }
-[data-article-page] .markdown-editor .cm-md-image img { max-height: 42rem; }
-[data-article-page] .markdown-editor .cm-md-image figcaption { font-size: .89rem; line-height: 1.45; }
-[data-article-page] .cm-md-image figcaption strong { font-weight: 650; color: var(--ink); }
-@container (min-width: 30rem) {
-  /* CodeMirror keeps the image's source line and the optional blank line.
-     Align the float with the prose that follows. A heading has its own gap. */
-  [data-article-page] .cm-line:has(> .cm-md-image[data-alone]:is([data-placement="left"], [data-placement="right"])) {
-    line-height: 1rem;
-    --image-source-gap: 1rem;
-  }
-  [data-article-page] .cm-line:has(> .cm-md-image[data-alone]:is([data-placement="left"], [data-placement="right"])) > .cm-widgetBuffer {
-    height: 1rem;
-    vertical-align: top;
-  }
-  /* A standalone image paragraph already contributes .45rem in the reader. */
-  [data-article-page] .cm-line:has(> .cm-md-image[data-alone]):has(+ .cm-line > br:only-child):not(:has(+ .cm-line + .cm-line > .cm-md-heading)) {
-    --image-source-gap: calc(2rem - .45rem);
-  }
-  [data-article-page] .cm-line:has(+ .cm-line) > .cm-md-image[data-alone]:is([data-placement="left"], [data-placement="right"]) {
-    /* Keep the extra space inside the float. WebKit drops outer margins
-       from the exclusion area when the next line is a separate block. */
-    padding-top: calc(var(--mw-above, 0px) + var(--image-source-gap));
-  }
-  /* shape-outside starts at the margin edge. Include the .15rem top
-     margin so a lowered photo never shortens the preceding line. */
-  .essay-paper .prose-math .mw-figure:is(.mw-figure-left, .mw-figure-right),
-  [data-article-page] .cm-line:has(+ .cm-line) > .cm-md-image[data-alone][data-loaded]:is([data-placement="left"], [data-placement="right"]) {
-    shape-outside: inset(calc(.15rem + var(--mw-above) + var(--image-source-gap, 0px)) 0 0);
-  }
-  /* A vertical image offset uses the text line height (1lh), not the caption's. */
-  [data-article-page] .cm-line .cm-md-image:is([data-placement="left"], [data-placement="right"]),
-  .essay-paper .prose-math .mw-figure:is(.mw-figure-left, .mw-figure-right) {
-    font-size: inherit;
-    line-height: var(--essay-leading);
-  }
-  .essay-paper .mw-figure-caption { font-size: .89rem; }
+/* Size the whole writing form around the reading column. The outer borders of
+   the form and the paper match. CodeMirror adds its own frame inside the form. */
+.essay-form:has(.essay-form-text[data-format="pages"]) {
+  --form-extra: calc(var(--editor-frame) + 2 * (var(--essay-form-padding) - var(--essay-padding)));
+  width: min(100%, var(--essay-page-width) + var(--form-extra));
+  justify-self: center;
 }
 @media (max-width: 899px) {
-  [data-article-page] .markdown-editor-host {
-    margin-inline: calc(-1 * var(--essay-form-padding));
-    --editor-inset: 2px;
-    --editor-padding: 4px;
-  }
-  [data-article-page] .cm-gutter.cm-jsxgraph-fold-gutter:empty { width: 0; }
-  [data-article-page] .cm-lineNumbers .cm-gutterElement { min-width: 1.2rem; padding-inline: 1px; font-size: 11px; }
+  /* Use the form padding for the gutter and keep the toolbar aligned. */
+  [data-article-page] .markdown-editor { margin-inline: calc(var(--form-extra) / -2); }
 }
 .essay-form-text { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.2rem; }
 .essay-form-text[hidden] { display: none; }
@@ -214,12 +146,12 @@
 }
 .essay-reading { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: var(--essay-rail-gap); }
 .essay-paper { padding: var(--essay-padding); }
-.essay-paper .prose-math { font-size: var(--essay-type); line-height: var(--essay-leading); }
+.essay-paper .prose-math { font-size: var(--prose-size); line-height: var(--prose-leading); }
 /* The figure owns its spacing. A flow-root quote already has its own bottom gap. */
 .essay-paper .prose-math .mw-figure > img { margin-block: 0; }
 .essay-paper .prose-math:has(.mw-figure-left, .mw-figure-right) blockquote > p:last-child { margin-bottom: 0; }
 .essay-reader .essay-reading:not(.has-rail) > .essay-paper:not(.hike *) {
-  max-width: min(var(--essay-page-limit), 100% - var(--essay-rail-space));
+  max-width: var(--essay-page-width);
 }
 .essay-toc { display: none; }
 .essay-toc-mobile { margin-bottom: 1rem; }
@@ -336,7 +268,7 @@
 .essay-format small { display: block; color: var(--muted); }
 .essay-format p { flex: 1 0 100%; margin: 0; font-size: .9rem; }
 .hike-map { margin: 0; border: var(--essay-rule); border-radius: .75rem; overflow: hidden; background: var(--essay-paper); min-width: 0; }
-.hike-scroll { overflow: auto; max-height: 44rem; background: #8b9468; scrollbar-width: thin; }
+.hike-scroll { overflow: auto; max-height: 44rem; background: #e9e4d5; scrollbar-width: thin; }
 .hike-scroll:focus-visible { outline: 2px solid var(--essay-green); outline-offset: -2px; }
 .hike-canvas, .hike-sheet { position: relative; }
 .hike-graph { position: relative; background: color-mix(in srgb, var(--essay-green) 7%, var(--essay-paper)); }
@@ -364,9 +296,7 @@
 .hike-tools li { display: inline-flex; align-items: center; gap: .4rem; padding: .15rem .6rem; border: var(--essay-rule); border-radius: 1rem; }
 .hike-tools li button { padding: .15rem; border-radius: 50%; }
 .hike-canvas > svg { position: absolute; inset: 0; max-width: none; }
-.hike-ground canvas { position: absolute; top: 0; display: block; max-width: none; animation: hike-land .35s; }
-@keyframes hike-land { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .hike-ground canvas { animation: none; } }
+.hike-prototype { position: absolute; z-index: 2; top: .6rem; left: .6rem; padding: .15rem .6rem; border: 1px solid #14251d; border-radius: .3rem; background: #f4efe2; color: #14251d; font-size: .8rem; font-weight: 600; pointer-events: none; }
 .hike-window { position: relative; }
 .hike-window > .hike-scroll { cursor: grab; }
 .hike-scroll[data-pulled] { cursor: grabbing; user-select: none; }
@@ -394,6 +324,8 @@
 .hike-label > svg { flex: none; }
 .hike-label > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
 .hike-canvas .hike-label > span { -webkit-line-clamp: var(--hike-lines); }
+.hike-canvas .hike-point { border: 1.5px solid #14251d; box-shadow: 0 0 0 2.5px #f4efe2; }
+.hike-canvas .hike-label { box-shadow: inset 0 0 0 1px #14251d; background: #f4efe2; }
 .hike-canvas li:is(:hover, :focus-within) { z-index: 3; }
 .hike-canvas li:is(:hover, :focus-within) .hike-label > span { -webkit-line-clamp: none; }
 .hike-canvas.is-tight li > button { display: flex; align-items: center; justify-content: flex-start; }
@@ -453,4 +385,6 @@
   .hike-step-head { flex-wrap: wrap; }
   .hike-step-head input { flex-basis: calc(100% - 3rem); }
   .hike-nav button { flex: 1 1 auto; }
+  /* Leave the step labels clear on narrow screens. */
+  .hike-map .hike-turn { top: auto; bottom: .6rem; translate: none; }
 }

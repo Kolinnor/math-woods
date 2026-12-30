@@ -145,7 +145,7 @@ export function ArticlePagesEditor({ initial, initialNames, start, draftKey, fr 
     {/* Keep editor instances and their undo stacks attached to the page, not its position. */}
     {order.map((id, i) => <div key={id} data-article-page hidden={i !== active}>
       <input type="hidden" name="pageName" value={pageNames[i]} />
-      <MarkdownEditor name="bodyMarkdown" initialValue={typeof id === "number" ? initial[id] : ""}
+      <MarkdownEditor mode="prose" name="bodyMarkdown" initialValue={typeof id === "number" ? initial[id] : ""}
         draftKey={id === 0 ? draftKey : draftKey + ":" + id} required={false}
         articlePages={order.length > 1 ? { current: i + 1, names: pageNames } : undefined}
         ariaLabel={fr ? `Texte de l’exploration, page ${i + 1}` : `Exploration text, page ${i + 1}`}

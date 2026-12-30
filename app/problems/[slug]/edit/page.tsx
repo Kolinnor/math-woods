@@ -195,6 +195,7 @@ export default async function EditProblemPage({
               <div className="grid gap-2">
                 <span className="text-sm font-medium">{t.contentEditor.statement}</span>
                 <MarkdownEditor
+                  mode="prose"
                   name="bodyMarkdown"
                   initialValue={problem.bodyMarkdown}
                   draftKey={`problem:${problem.id}:statement`}

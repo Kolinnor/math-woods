@@ -50,7 +50,7 @@ export function ArticleTextEditor({ canChooseFormat, pages, pageNames, steps, st
     ["pages", fr ? "Article" : "Article", fr ? "Une ou plusieurs pages, lues dans l’ordre." : "One or several pages, read in order."],
     ["hike", fr ? "Randonnée" : "Hike", fr ? "Des étapes reliées par des chemins, avec une progression." : "Steps linked by paths, with saved progress."]
   ];
-  return <div ref={root} className="essay-form-text">
+  return <div ref={root} className="essay-form-text" data-format={format}>
     {canChooseFormat && <fieldset className="essay-format">
       <legend>{fr ? "Forme de l’exploration" : "Form of the exploration"}</legend>
       {options.map(([value, label, help]) => <label key={value}>

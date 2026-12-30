@@ -2729,6 +2729,53 @@ button.danger,
   }
 }
 
+/* Problem statements, exploration pages and hike steps use the same text
+   metrics. Keep the line numbers against the frame, outside the text width. */
+:root {
+  --prose-size: 1.05em;
+  --prose-leading: 1.75;
+  --editor-gutter: clamp(20px, 4vw, 36px);
+  --editor-padding: clamp(4px, 1vw, 14px);
+  --editor-frame: calc(2px + var(--editor-gutter) + 2 * var(--editor-padding));
+}
+
+.markdown-editor[data-mode="prose"] .cm-editor { font-size: var(--prose-size); }
+.markdown-editor[data-mode="prose"] .cm-scroller { line-height: var(--prose-leading); }
+.markdown-editor[data-mode="prose"] .cm-content {
+  font-family: var(--font-serif);
+  min-width: 0;
+  padding-inline: var(--editor-padding);
+  /* A trailing space must not push the last word onto another line. */
+  white-space: pre-wrap;
+}
+.markdown-editor[data-mode="prose"] .cm-line { padding-inline: 0; }
+.markdown-editor[data-mode="prose"] .cm-gutters {
+  align-self: stretch;
+  height: auto;
+  min-width: var(--editor-gutter);
+}
+.markdown-editor[data-mode="prose"] .cm-jsxgraph-fold-gutter:empty { width: 0; }
+.markdown-editor[data-mode="prose"] .cm-lineNumbers { flex-grow: 1; }
+.markdown-editor[data-mode="prose"] .cm-lineNumbers .cm-gutterElement {
+  min-width: 0;
+  padding-inline: 1px;
+  font-size: clamp(11px, 1.25vw, 13px);
+  line-height: 1;
+  /* Centre the number on the first visual line, even for wrapped paragraphs. */
+  display: grid;
+  place-items: center;
+  align-content: start;
+  grid-template-rows: minmax(0, 1.75rem);
+}
+.markdown-editor[data-mode="prose"] .cm-line:has(> .cm-md-heading) { line-height: 1.2; }
+.markdown-editor[data-mode="prose"] .cm-md-heading { font-family: var(--font-sans); font-weight: 750; line-height: 1.2; }
+.markdown-editor[data-mode="prose"] .cm-latex-preview .katex { font-size: 1em; }
+.markdown-editor[data-mode="prose"] :is(.cm-latex-inline, .cm-latex-display) { padding: 0; }
+/* Keep blank Markdown lines editable, at the height of a paragraph gap. */
+.markdown-editor[data-mode="prose"] .cm-line:has(> br:only-child) { line-height: 1rem; }
+.markdown-editor[data-mode="prose"] .cm-line:has(> br:only-child):has(+ .cm-line > .cm-md-heading) { line-height: 1.6rem; }
+.markdown-editor[data-mode="prose"] .cm-line:has(> .cm-md-heading) + .cm-line:has(> br:only-child) { line-height: .65rem; }
+
 .markdown-editor-host {
   border: 1px solid var(--line);
   border-radius: 6px;

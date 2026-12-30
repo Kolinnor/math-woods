@@ -104,6 +104,45 @@ div.prose-math:has(.mw-figure) { display: flow-root; container-type: inline-size
   .prose-math br:has(+ .mw-figure-left, + .mw-figure-right) { display: none; }
 }
 
+.markdown-editor[data-mode="prose"] .cm-md-image-body { gap: .25rem; }
+.markdown-editor[data-mode="prose"] .cm-md-image img { max-height: 42rem; }
+.markdown-editor[data-mode="prose"] .cm-md-image figcaption { font-size: .89rem; line-height: 1.45; }
+.markdown-editor[data-mode="prose"] .cm-md-image figcaption strong { font-weight: 650; color: var(--ink); }
+@container (min-width: 30rem) {
+  /* CodeMirror keeps the image's source line and the optional blank line.
+     Align the float with the prose that follows. A heading has its own gap. */
+  .markdown-editor[data-mode="prose"] .cm-line:has(> .cm-md-image[data-alone]:is([data-placement="left"], [data-placement="right"])) {
+    line-height: 1rem;
+    --image-source-gap: 1rem;
+  }
+  .markdown-editor[data-mode="prose"] .cm-line:has(> .cm-md-image[data-alone]:is([data-placement="left"], [data-placement="right"])) > .cm-widgetBuffer {
+    height: 1rem;
+    vertical-align: top;
+  }
+  /* A standalone image paragraph already contributes .45rem in the reader. */
+  .markdown-editor[data-mode="prose"] .cm-line:has(> .cm-md-image[data-alone]):has(+ .cm-line > br:only-child):not(:has(+ .cm-line + .cm-line > .cm-md-heading)) {
+    --image-source-gap: calc(2rem - .45rem);
+  }
+  .markdown-editor[data-mode="prose"] .cm-line:has(+ .cm-line) > .cm-md-image[data-alone]:is([data-placement="left"], [data-placement="right"]) {
+    /* Keep the extra space inside the float. WebKit drops outer margins
+       from the exclusion area when the next line is a separate block. */
+    padding-top: calc(var(--mw-above, 0px) + var(--image-source-gap));
+  }
+  /* shape-outside starts at the margin edge. Include the .15rem top
+     margin so a lowered photo never shortens the preceding line. */
+  .essay-paper .prose-math .mw-figure:is(.mw-figure-left, .mw-figure-right),
+  .markdown-editor[data-mode="prose"] .cm-line:has(+ .cm-line) > .cm-md-image[data-alone][data-loaded]:is([data-placement="left"], [data-placement="right"]) {
+    shape-outside: inset(calc(.15rem + var(--mw-above) + var(--image-source-gap, 0px)) 0 0);
+  }
+  /* A vertical image offset uses the text line height (1lh), not the caption's. */
+  .markdown-editor[data-mode="prose"] .cm-line .cm-md-image:is([data-placement="left"], [data-placement="right"]),
+  .essay-paper .prose-math .mw-figure:is(.mw-figure-left, .mw-figure-right) {
+    font-size: inherit;
+    line-height: var(--prose-leading);
+  }
+  .essay-paper .mw-figure-caption { font-size: .89rem; }
+}
+
 html:has(:is(.mw-image-settings, .mw-image-viewer)[open]) { overflow: hidden; }
 :is(.mw-image-settings, .mw-image-viewer) {
   max-width: 95vw; max-height: 94dvh; padding: 0; border: 0; overflow: auto; overscroll-behavior: contain;

@@ -318,6 +318,7 @@ export default async function NewProblemPage({
                 </p>
               )}
               <MarkdownEditor
+                mode="prose"
                 name="bodyMarkdown"
                 initialValue={defaultStatement}
                 draftKey={`problem:new:${draftSession}:statement`}
