@@ -8,6 +8,18 @@ The goal is not ceremony. The goal is to stop a new fix from quietly undoing an 
 
 Entries are ordered newest first; add new dated entries above the older ones.
 
+## 2026-12-30 - Match exploration editing and reading widths
+
+A saved photo could change size and wrap different lines. CodeMirror used
+the whole form, its own type and a shorter image limit. Drafts without a
+contents menu also gained the space occupied by actions on the public page.
+Share the reading column, text and caption metrics, including the line
+height used for a vertical drag. Include the figure number when measuring
+captions and keep the source line's height inside the float's padding to
+prevent overlap in WebKit. Keep Markdown markers and source lines editable.
+Compare both views with and without headings in
+`tests/markdown-figures.browser.mjs`.
+
 ## 2026-12-30 - Keep text beside moved figures after saving
 
 An image could sit next to a heading, quotation or formula in CodeMirror

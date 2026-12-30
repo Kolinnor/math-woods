@@ -20,7 +20,7 @@ const image = baseURL + "/art/birch-grove.jpg";
 const path = "/explorations/" + prefix;
 
 // Measuring just the float doesn't catch WebKit drawing text underneath it.
-async function assertWrapping(figure, side) {
+async function assertWrapping(figure, side, expectedRows) {
   // Moving a widget creates a new lazy image, even for an already cached URL.
   await figure.locator("img").evaluate(img => img.decode());
   const layout = await figure.evaluate((el, side) => {
@@ -36,17 +36,22 @@ async function assertWrapping(figure, side) {
       lines.push(...range.getClientRects());
     }
     const beside = lines.filter(r => r.bottom > photo.top + 2 && r.top < caption.bottom - 2);
+    // CodeMirror can split a line into several text nodes. Count the rows
+    // reaching across the column above the right-hand image, not the nodes.
+    const edge = text.getBoundingClientRect().left + text.clientWidth * .75;
+    const fullRows = new Set(lines.filter(r => r.bottom <= photo.top && r.right > edge).map(r => Math.round(r.top)));
     return {
-      above: lines.some(r => r.bottom <= photo.top && r.width > text.clientWidth * .75),
+      above: fullRows.size,
       beside: beside.length > 1,
       overlap: beside.some(r => side === "left" ? r.left < photo.right : r.right > photo.left)
     };
   }, side);
-  assert.deepEqual(layout, { above: true, beside: true, overlap: false });
+  if (expectedRows !== undefined) assert.equal(layout.above, expectedRows, "Full lines above the photo");
+  assert.ok(layout.above > 0 && layout.beside && !layout.overlap, JSON.stringify(layout));
 }
 
 // Check the actual draft and reader, not just the editor's float class.
-async function checkSavedLayout(context, placement) {
+async function checkSavedLayout(context, placement, withHeadings = true) {
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
   await page.setViewportSize({ width: 1360, height: 900 });
@@ -59,7 +64,7 @@ async function checkSavedLayout(context, placement) {
   const url = markdownImageSrcWithWidth(image, 40, false, { placement: "center", caption: "Une forêt" });
   await page.keyboard.insertText([
     "![Forêt](" + url + ")",
-    "## Un arbre",
+    ...(withHeadings ? ["## Un arbre"] : []),
     "Un arbre à $n$ sommets possède $n-1$ arêtes.",
     "$$|E|=n-1$$",
     "> On peut le démontrer par récurrence.",
@@ -67,7 +72,7 @@ async function checkSavedLayout(context, placement) {
       "prenons un chemin de longueur maximale. Chacune de ses extrémités est une feuille, " +
       "sinon on pourrait prolonger le chemin ou former un cycle. Retirons l’une de ces feuilles " +
       "et son unique arête. Il reste un arbre avec un sommet et une arête de moins.",
-    "## Cas général",
+    ...(withHeadings ? ["## Cas général"] : []),
     "Une forêt à $n$ sommets et $k$ composantes connexes possède donc $n-k$ arêtes."
   ].join("\n\n"));
   const photo = editor.locator('img[alt="Forêt"]');
@@ -87,6 +92,30 @@ async function checkSavedLayout(context, placement) {
   assert.equal(side.figure.placement, placement);
   await form.locator("button[value=draft]").click();
   await expect(form.locator(".essay-actions [role=status]")).toHaveText(/Brouillon enregistré|Draft saved/);
+  // Compare what the author saw with the saved page, including the case
+  // where there is no table of contents to fill the public actions column.
+  const widths = [1360, 1920, 2560, 910, 820, 375];
+  async function measure(root, width) {
+    await page.setViewportSize({ width, height: 900 });
+    await root.locator('img[alt="Forêt"]').evaluate(img => img.decode());
+    await page.evaluate(() => document.fonts.ready);
+    return root.evaluate(el => {
+      const line = el.querySelector(".cm-line") ?? el;
+      const style = getComputedStyle(line);
+      const img = el.querySelector('img[alt="Forêt"]').getBoundingClientRect();
+      const caption = el.querySelector("figcaption, .mw-figure-caption").getBoundingClientRect();
+      const paragraph = [...el.querySelectorAll(".cm-line, p")].find(p => p.textContent.startsWith("Un arbre à"));
+      return {
+        column: line.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+        type: [style.fontFamily, style.fontSize, getComputedStyle(el).lineHeight],
+        photo: [img.width, img.height, caption.bottom - img.top],
+        firstLine: paragraph.getBoundingClientRect().top - img.top
+      };
+    });
+  }
+  const editing = new Map();
+  for (const width of widths) editing.set(width, await measure(editor, width));
+  await page.setViewportSize({ width: 1360, height: 900 });
   await form.locator("button[value=preview]").click();
   const paper = page.locator(".essay-paper");
   const saved = paper.locator(".mw-figure-" + placement);
@@ -98,8 +127,15 @@ async function checkSavedLayout(context, placement) {
   await saved.locator("img").evaluate(img => img.decode());
   await page.evaluate(() => document.fonts.ready);
 
-  for (const width of [1360, 1920, 910, 375]) {
-    await page.setViewportSize({ width, height: 900 });
+  for (const width of widths) {
+    const before = editing.get(width);
+    const after = await measure(paper.locator(".prose-math").first(), width);
+    assert.ok(Math.abs(before.column - after.column) <= 1, "Text column at " + width);
+    assert.deepEqual(before.type, after.type, "Paragraph typography at " + width);
+    assert.ok(before.photo.every((size, i) => Math.abs(size - after.photo[i]) <= 1), "Photo and caption at " + width);
+    // Stacked mobile images keep their editing controls under the caption.
+    if (width > 375) assert.ok(Math.abs(before.firstLine - after.firstLine) <= 1, "Text beside image at " + width);
+    if (!withHeadings) continue;
     const geometry = await paper.evaluate((el, placement) => {
       const img = el.querySelector(".mw-figure img").getBoundingClientRect();
       const bounds = selector => {
@@ -184,6 +220,7 @@ try {
       const context = await browser.newContext({ baseURL, viewport: { width, height: 850 } });
       await context.addCookies([{ name: "math_woods_session", value: token, url: baseURL }, { name: "math-woods-language", value: locale, url: baseURL }]);
       await checkSavedLayout(context, fr ? "left" : "right");
+      await checkSavedLayout(context, fr ? "right" : "left", false);
       console.log(name, "drag, save and preview beside headings, math and quotations OK");
       const page = await context.newPage(), errors = [];
       page.setDefaultTimeout(13000);
@@ -260,7 +297,7 @@ try {
       console.log(name, "published layout, restricted sources, numbered links, viewer, zoom and swipe OK");
 
       if (!fr) await page.setViewportSize({ width: 1360, height: 850 });
-      await assertWrapping(first, "right");
+      await assertWrapping(first, "right", options.rows);
       await page.setViewportSize({ width, height: 850 });
       await caption.getByRole("link", { name: "Suite" }).click();
       await expect(page.locator(".essay-paper")).toContainText("La seconde page.");
@@ -361,6 +398,7 @@ try {
       assert.equal(info.figure.placement, "left");
       assert.equal(info.figure.caption, rich);
       await expect(last.locator("figcaption a")).toHaveCount(3);
+      await expect(last.locator("figcaption")).toContainText("Figure 2 ·");
       assert.ok(info.figure.key);
       assert.equal(info.width, 32);
       assert.equal(info.bordered, true);
@@ -386,11 +424,15 @@ try {
 
       // Move the image itself within a single paragraph, without changing its text.
       await page.setViewportSize({ width: 1360, height: 850 });
+      // At phone width the first figure can be outside CodeMirror's rendered
+      // lines after editing the last one. Scroll the page back before locating it.
+      await page.locator(".essay-composer .cm-content:visible").evaluate(el => el.scrollIntoView({ block: "start" }));
       const original = page.locator('.cm-md-image:has(img[alt="Arbres"])');
       const photo = original.locator("img");
       await photo.evaluate(el => el.scrollIntoView({ block: "center" }));
       await expect.poll(() => photo.evaluate(el => el.naturalWidth)).toBeGreaterThan(0);
-      await assertWrapping(original, "right");
+      await expect(original.locator("figcaption")).toContainText("Figure 1 ·");
+      await assertWrapping(original, "right", options.rows);
       const a = await photo.boundingBox();
       const x = a.x + a.width / 2, y = a.y + a.height / 2;
       await page.mouse.move(x, y);

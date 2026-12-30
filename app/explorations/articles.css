@@ -1,6 +1,13 @@
 .essay-shell {
   --essay-rule: 1px solid var(--line, #d8d0bd);
   --essay-paper: #fbf8f0;
+  --essay-form-padding: clamp(1rem, 3vw, 2rem);
+  --essay-padding: clamp(1rem, 3.2vw, 2.6rem);
+  --essay-page-limit: 56.75rem;
+  --essay-rail-gap: 1.35rem;
+  --essay-rail-space: 0px;
+  --essay-type: 1.05em;
+  --essay-leading: 1.75;
   --essay-green: var(--accent, #226849);
 }
 [data-theme="dark"] .essay-shell, [data-theme="dim"] .essay-shell { --essay-paper: var(--panel); }
@@ -28,7 +35,7 @@
 .essay-list, .essay-paper, .essay-form, .essay-discussion {
   background: var(--essay-paper); border: var(--essay-rule); border-radius: .75rem; min-width: 0;
 }
-.essay-row, .essay-empty, .essay-form, .essay-discussion { padding: clamp(1rem, 3vw, 2rem); }
+.essay-row, .essay-empty, .essay-form, .essay-discussion { padding: var(--essay-form-padding); }
 .essay-row, .essay-discussion, .essay-paper { overflow-wrap: anywhere; }
 .essay-row { display: flow-root; }
 .essay-thumbnail { display: block; width: auto; height: auto; max-width: 11rem; max-height: 8.25rem; border-radius: .5rem; }
@@ -84,6 +91,84 @@
 .essay-form { gap: 1.2rem; }
 .essay-fields { display: grid; grid-template-columns: minmax(0, 1fr) 9rem; gap: .75rem; }
 .essay-composer { min-width: 0; }
+/* Use the published column for each page, with or without a draft table of contents.
+   The form and the editor frame each contribute a 1px border. CodeMirror's
+   line numbers sit outside the text column and can grow as pages get longer. */
+[data-article-page] .markdown-editor-host {
+  --editor-inset: calc(var(--essay-form-padding) + 2px);
+  --editor-padding: 14px;
+}
+[data-article-page] .markdown-editor .cm-editor {
+  font-size: var(--essay-type);
+  background: var(--essay-paper);
+}
+[data-article-page] .markdown-editor .cm-scroller { justify-content: center; line-height: var(--essay-leading); }
+[data-article-page] .markdown-editor .cm-content {
+  --paper-width: min(var(--essay-page-limit), 100% + 2 * var(--editor-inset) - var(--essay-rail-space));
+  max-width: calc(var(--paper-width) - 2 * (var(--essay-padding) + 1px - var(--editor-padding)));
+  min-width: 0;
+  padding-inline: var(--editor-padding);
+  font-family: var(--font-serif);
+}
+/* Preserve typed spaces without counting a trailing space against the line width. */
+[data-article-page] .markdown-editor .cm-content.cm-lineWrapping { white-space: pre-wrap; }
+[data-article-page] .markdown-editor .cm-line { padding-inline: 0; }
+[data-article-page] .cm-gutters { font-size: 13px; line-height: 1rem; }
+[data-article-page] .cm-line:has(> .cm-md-heading) { line-height: 1.2; }
+[data-article-page] .cm-line .cm-md-heading { font-family: var(--font-sans); font-weight: 750; line-height: 1.2; }
+[data-article-page] .markdown-editor .cm-latex-preview .katex { font-size: 1em; }
+[data-article-page] .markdown-editor :is(.cm-latex-inline, .cm-latex-display) { padding: 0; }
+/* Keep blank Markdown lines editable, at the height of a paragraph gap. */
+[data-article-page] .cm-line:has(> br:only-child) { line-height: 1rem; }
+[data-article-page] .cm-line:has(> br:only-child):has(+ .cm-line > .cm-md-heading) { line-height: 1.6rem; }
+[data-article-page] .cm-line:has(> .cm-md-heading) + .cm-line:has(> br:only-child) { line-height: .65rem; }
+[data-article-page] .markdown-editor .cm-md-image-body { gap: .25rem; }
+[data-article-page] .markdown-editor .cm-md-image img { max-height: 42rem; }
+[data-article-page] .markdown-editor .cm-md-image figcaption { font-size: .89rem; line-height: 1.45; }
+[data-article-page] .cm-md-image figcaption strong { font-weight: 650; color: var(--ink); }
+@container (min-width: 30rem) {
+  /* CodeMirror keeps the image's source line and the optional blank line.
+     Align the float with the prose that follows. A heading has its own gap. */
+  [data-article-page] .cm-line:has(> .cm-md-image[data-alone]:is([data-placement="left"], [data-placement="right"])) {
+    line-height: 1rem;
+    --image-source-gap: 1rem;
+  }
+  [data-article-page] .cm-line:has(> .cm-md-image[data-alone]:is([data-placement="left"], [data-placement="right"])) > .cm-widgetBuffer {
+    height: 1rem;
+    vertical-align: top;
+  }
+  /* A standalone image paragraph already contributes .45rem in the reader. */
+  [data-article-page] .cm-line:has(> .cm-md-image[data-alone]):has(+ .cm-line > br:only-child):not(:has(+ .cm-line + .cm-line > .cm-md-heading)) {
+    --image-source-gap: calc(2rem - .45rem);
+  }
+  [data-article-page] .cm-line:has(+ .cm-line) > .cm-md-image[data-alone]:is([data-placement="left"], [data-placement="right"]) {
+    /* Keep the extra space inside the float. WebKit drops outer margins
+       from the exclusion area when the next line is a separate block. */
+    padding-top: calc(var(--mw-above, 0px) + var(--image-source-gap));
+  }
+  /* shape-outside starts at the margin edge. Include the .15rem top
+     margin so a lowered photo never shortens the preceding line. */
+  .essay-paper .prose-math .mw-figure:is(.mw-figure-left, .mw-figure-right),
+  [data-article-page] .cm-line:has(+ .cm-line) > .cm-md-image[data-alone][data-loaded]:is([data-placement="left"], [data-placement="right"]) {
+    shape-outside: inset(calc(.15rem + var(--mw-above) + var(--image-source-gap, 0px)) 0 0);
+  }
+  /* A vertical image offset uses the text line height (1lh), not the caption's. */
+  [data-article-page] .cm-line .cm-md-image:is([data-placement="left"], [data-placement="right"]),
+  .essay-paper .prose-math .mw-figure:is(.mw-figure-left, .mw-figure-right) {
+    font-size: inherit;
+    line-height: var(--essay-leading);
+  }
+  .essay-paper .mw-figure-caption { font-size: .89rem; }
+}
+@media (max-width: 899px) {
+  [data-article-page] .markdown-editor-host {
+    margin-inline: calc(-1 * var(--essay-form-padding));
+    --editor-inset: 2px;
+    --editor-padding: 4px;
+  }
+  [data-article-page] .cm-gutter.cm-jsxgraph-fold-gutter:empty { width: 0; }
+  [data-article-page] .cm-lineNumbers .cm-gutterElement { min-width: 1.2rem; padding-inline: 1px; font-size: 11px; }
+}
 .essay-form-text { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.2rem; }
 .essay-form-text[hidden] { display: none; }
 .essay-page-tools, .essay-page-buttons, .essay-page-choice { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
@@ -127,8 +212,15 @@
 .essay-paper > .pagination :is(a, span[aria-disabled]) {
   display: inline-flex; align-items: center; justify-content: center; min-width: 2.75rem; min-height: 2.75rem;
 }
-.essay-reading { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1.35rem; }
-.essay-paper { padding: clamp(1rem, 3.2vw, 2.6rem); }
+.essay-reading { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: var(--essay-rail-gap); }
+.essay-paper { padding: var(--essay-padding); }
+.essay-paper .prose-math { font-size: var(--essay-type); line-height: var(--essay-leading); }
+/* The figure owns its spacing. A flow-root quote already has its own bottom gap. */
+.essay-paper .prose-math .mw-figure > img { margin-block: 0; }
+.essay-paper .prose-math:has(.mw-figure-left, .mw-figure-right) blockquote > p:last-child { margin-bottom: 0; }
+.essay-reader .essay-reading:not(.has-rail) > .essay-paper:not(.hike *) {
+  max-width: min(var(--essay-page-limit), 100% - var(--essay-rail-space));
+}
 .essay-toc { display: none; }
 .essay-toc-mobile { margin-bottom: 1rem; }
 .essay-toc nav, .essay-toc-mobile nav { display: grid; gap: .6rem; padding: .65rem 0; font-size: .95rem; line-height: 1.35; overflow-wrap: anywhere; }
@@ -146,7 +238,7 @@
 .essay-problem > span:nth-child(2) { font-size: 1.2rem; }
 .essay-problem > svg { grid-area: 1 / 2 / 3; align-self: center; }
 .essay-topics { margin-top: 1.5rem; padding-top: 1rem; }
-.essay-paper, .essay-discussion, .essay-history { max-width: 56.75rem; width: 100%; justify-self: center; }
+.essay-paper, .essay-discussion, .essay-history { max-width: var(--essay-page-limit); width: 100%; justify-self: center; }
 .essay-rail { min-width: 0; }
 .essay-rail button.essay-menu-toggle { display: none; }
 .essay-rail .problem-rail-actions > button { box-shadow: none; white-space: normal; line-height: 1.45; }
@@ -170,12 +262,15 @@
 .essay-discussion .essay-meta input { width: auto; }
 .essay-discussion .essay-meta form { margin-left: auto; }
 @media (min-width: 900px) {
-  .essay-reader { --rail-width: 15rem; }
+  .essay-shell {
+    --rail-width: calc(15rem + var(--wide-sidebar, 0px));
+    --essay-rail-space: calc(var(--rail-width) + var(--essay-rail-gap));
+  }
   .essay-reading.has-rail { grid-template-columns: minmax(0, 1fr) var(--rail-width); }
   .essay-rail { grid-column: 2; grid-row: 1; position: sticky; top: 5rem; max-height: calc(100dvh - 7rem); overflow: auto; }
   .essay-toc { display: block; padding-top: 1.2rem; }
   .essay-toc-mobile { display: none; }
-  .essay-reading.has-rail ~ .essay-discussion { justify-self: start; width: calc(100% - var(--rail-width) - 1.35rem); }
+  .essay-reading.has-rail ~ .essay-discussion { justify-self: start; width: calc(100% - var(--essay-rail-space)); }
 }
 @media (max-width: 899px) {
   .essay-reading { gap: .75rem; }

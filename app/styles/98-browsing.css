@@ -34,6 +34,7 @@
 .problem-filter-search span, .problem-filter-section p, .problem-filter-inline-field span,
 .concept-filter-section-title, .concept-filter-search { color: #615e51; }
 .concept-filter-search input[name=q] { font-weight: 400; letter-spacing: normal; }
+.concept-filter-form .live-search-reset { width: auto; min-height: 1.5rem; font-size: .8rem; box-shadow: none; }
 .concept-filter-search input::placeholder, .problem-filter-search input::placeholder,
 .concept-map-search input::placeholder { color: #6d6a5e; opacity: 1; }
 .problem-ledger-main h3 { white-space: normal; }
@@ -204,10 +205,11 @@
   }
   .concept-filter-form { grid-template-columns: minmax(0,1fr) auto; align-items: center; }
   .concept-filter-panel { padding: 0 0 .8rem; }
+  .concept-filter-form .live-search-reset { min-height: 2.5rem; }
   .browse-filter-fields[data-expanded=true] { display: grid; grid-column: 1/-1; gap: 1rem; padding: .5rem 0 1rem; }
   .browse-active { display: block; grid-column: 1 / -1; color: #514d42; font-size: .85rem; margin: 0; overflow-wrap: anywhere; }
-  .problem-filter-form .live-search-reset-row { order: 2; }
-  .problem-filter-form:not(:has(.browse-filter-fields[data-expanded=true], .browse-active, input[name=q]:not(:placeholder-shown))) .live-search-reset-row { display: none; }
+  :is(.problem-filter-form, .concept-filter-form) .live-search-reset-row { order: 2; }
+  :is(.problem-filter-form, .concept-filter-form):not(:has(.browse-filter-fields[data-expanded=true], .browse-active, input[name=q]:not(:placeholder-shown))) .live-search-reset-row { display: none; }
   .problem-filter-search, .concept-filter-search { position: relative; }
   .problem-filter-search span, .concept-filter-search span { position: absolute; clip-path: inset(50%); }
   .problem-filter-search > svg, .concept-filter-search > svg { display: block; position: absolute; top: 50%; left: 13px; transform: translateY(-50%); pointer-events: none; }

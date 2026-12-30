@@ -403,7 +403,13 @@ export default async function ConceptsPage({
       {viewSwitch}
       <div className="concept-browser-layout">
         <aside className="concept-filter-panel">
-          <LiveSearchForm className="concept-filter-form" persistKey="concepts">
+          <LiveSearchForm
+            className="concept-filter-form"
+            persistKey="concepts"
+            resetHref={conceptBrowserViewHref("list")}
+            resetLabel={t.problems.resetFilters}
+            updatingLabel={t.nav.updatingResults}
+          >
             <label className="concept-filter-search">
               <span>{t.common.search}</span>
               <Search size={17} aria-hidden="true" />

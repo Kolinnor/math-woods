@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { FormEvent, ReactNode, useEffect, useRef, useTransition } from "react";
+import { FormEvent, Fragment, ReactNode, useEffect, useRef, useState, useTransition } from "react";
 
 type LiveSearchFormProps = {
   action?: string;
@@ -9,6 +9,7 @@ type LiveSearchFormProps = {
   className?: string;
   debounceMs?: number;
   persistKey?: string;
+  resetHref?: string;
   resetLabel?: string;
   updatingLabel?: string;
 };
@@ -26,53 +27,52 @@ export function LiveSearchForm({
   className,
   debounceMs = 250,
   persistKey,
+  resetHref,
   resetLabel,
   updatingLabel = "Updating results"
 }: LiveSearchFormProps) {
   const formRef = useRef<HTMLFormElement>(null);
   const restoredRef = useRef(false);
   const resetPendingRef = useRef(false);
+  const [resetVersion, setResetVersion] = useState(0);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [isPending, startTransition] = useTransition();
+  const resetTarget = resetHref || action || pathname;
+  const currentQuery = searchParams.toString();
+  const atResetTarget = (currentQuery ? `${pathname}?${currentQuery}` : pathname) === resetTarget;
 
   useEffect(() => {
     if (!persistKey || restoredRef.current) return;
     restoredRef.current = true;
 
-    const storageKey = `math-woods:filters:${persistKey}`;
-    const currentQuery = searchParams.toString();
-    if (currentQuery) {
-      sessionStorage.setItem(storageKey, currentQuery);
-      return;
-    }
-
-    const savedQuery = sessionStorage.getItem(storageKey);
+    if (currentQuery) return;
+    const savedQuery = sessionStorage.getItem(`math-woods:filters:${persistKey}`);
     if (!savedQuery) return;
     const targetPath = action || pathname;
     startTransition(() => router.replace(`${targetPath}?${savedQuery}` as never, { scroll: false }));
-  }, [action, pathname, persistKey, router, searchParams]);
+  }, [action, currentQuery, pathname, persistKey, router]);
 
   useEffect(() => {
-    if (!persistKey) return;
-    const currentQuery = searchParams.toString();
-    if (currentQuery) sessionStorage.setItem(`math-woods:filters:${persistKey}`, currentQuery);
-  }, [persistKey, searchParams]);
+    if (currentQuery) saveSearchFilters(persistKey, currentQuery);
+  }, [currentQuery, persistKey]);
 
   useEffect(() => {
-    if (!resetPendingRef.current || searchParams.toString()) return;
+    if (!resetPendingRef.current || !atResetTarget) return;
     resetPendingRef.current = false;
-    formRef.current?.reset();
-  }, [searchParams]);
+    // A native reset can restore the select values from a filtered link.
+    // Recreate the fields with the new server defaults after navigation.
+    setResetVersion(version => version + 1);
+  }, [atResetTarget]);
 
   const updateUrl = () => {
     const form = formRef.current;
     if (!form) return;
 
     const targetPath = action || pathname;
-    const nextParams = targetPath === pathname ? new URLSearchParams(searchParams.toString()) : new URLSearchParams();
+    const nextParams = targetPath === pathname ? new URLSearchParams(currentQuery) : new URLSearchParams();
     const namedControls = Array.from(form.elements).filter((element): element is HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement => {
       return "name" in element && Boolean(element.name) && element instanceof HTMLElement;
     });
@@ -106,13 +106,9 @@ export function LiveSearchForm({
   const resetFilters = () => {
     if (timerRef.current) clearTimeout(timerRef.current);
     saveSearchFilters(persistKey, "");
-    const targetPath = action || pathname;
-    resetPendingRef.current = true;
-    if (!searchParams.toString()) {
-      resetPendingRef.current = false;
-      formRef.current?.reset();
-    }
-    startTransition(() => router.replace(targetPath as never, { scroll: false }));
+    resetPendingRef.current = !atResetTarget;
+    if (atResetTarget) formRef.current?.reset();
+    startTransition(() => router.replace(resetTarget as never, { scroll: false }));
   };
 
   return (
@@ -132,7 +128,7 @@ export function LiveSearchForm({
           </button>
         </div>
       ) : null}
-      {children}
+      <Fragment key={resetVersion}>{children}</Fragment>
       <span className="sr-only" role="status" aria-live="polite">
         {isPending ? updatingLabel : ""}
       </span>

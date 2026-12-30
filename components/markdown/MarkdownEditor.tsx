@@ -569,6 +569,7 @@ class MarkdownImageWidget extends WidgetType {
     readonly bordered: boolean,
     readonly markdown: string,
     readonly options: FigureOptions,
+    readonly figureNumber: number | null,
     readonly from: number,
     readonly to: number
   ) {
@@ -576,7 +577,8 @@ class MarkdownImageWidget extends WidgetType {
   }
 
   eq(other: MarkdownImageWidget) {
-    return other.markdown === this.markdown && other.from === this.from && other.to === this.to;
+    return other.markdown === this.markdown && other.from === this.from && other.to === this.to
+      && other.figureNumber === this.figureNumber;
   }
 
   private imageMarkup(width: number, options: FigureOptions, bordered = this.bordered,
@@ -742,9 +744,15 @@ class MarkdownImageWidget extends WidgetType {
     });
     body.appendChild(image);
 
-    if (this.options.caption && !this.options.hideCaption) {
+    const visibleCaption = this.options.hideCaption ? "" : this.options.caption;
+    if (visibleCaption || this.figureNumber) {
       const caption = document.createElement("figcaption");
-      caption.innerHTML = figureCaptionHtml(this.options.caption);
+      if (visibleCaption) caption.innerHTML = figureCaptionHtml(visibleCaption);
+      if (this.figureNumber) {
+        const label = document.createElement("strong");
+        label.textContent = "Figure " + this.figureNumber;
+        caption.prepend(label, visibleCaption ? " · " : "");
+      }
       // A caption preview must not navigate away from an unsaved draft.
       caption.addEventListener("click", event => event.preventDefault());
       body.appendChild(caption);
@@ -1443,19 +1451,22 @@ function buildLivePreviewDecorations(state: EditorState, revealActiveLine = true
       )
   );
 
+  // Match layoutFigures, including numbered images outside the viewport
+  // and the one whose Markdown source is currently being edited.
+  let figureCount = 0;
   syntaxTree(state).iterate({
     enter(node) {
       if (overlapsRanges(node.from, node.to, previewRanges)) return;
       const parent = node.node.parent;
       const parentName = parent?.name ?? "";
       if (node.name === "Image") {
-        const active = selectionOverlapsRange(state, node.from, node.to);
-        if (!active) {
-          const image = parseMarkdownImage(state.doc.sliceString(node.from, node.to));
-          if (!image) return;
+        const image = parseMarkdownImage(state.doc.sliceString(node.from, node.to));
+        if (!image) return;
+        const figureNumber = image.options.key ? ++figureCount : null;
+        if (!selectionOverlapsRange(state, node.from, node.to)) {
           decorations.push(
             Decoration.replace({
-              widget: new MarkdownImageWidget(image.alt, image.src, image.width, image.bordered, image.markdown, image.options, node.from, node.to),
+              widget: new MarkdownImageWidget(image.alt, image.src, image.width, image.bordered, image.markdown, image.options, figureNumber, node.from, node.to),
               inclusive: false
             }).range(node.from, node.to)
           );

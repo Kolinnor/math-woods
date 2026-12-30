@@ -141,8 +141,9 @@
     font-size: calc(1rem + var(--wide-type));
   }
 
-  .essay-shell.essay-reader {
-    --rail-width: calc(15rem + var(--wide-sidebar));
+  .forest-page-shell.essay-shell {
+    --essay-page-limit: 100%;
+    --essay-type: calc(1.05rem + var(--wide-type));
   }
 
   .essay-shell.essay-reader:has(.hike) :is(.forest-page-workspace, .forest-page-title-strip, .forest-page-title-strip .forest-page-hero-content) {
@@ -160,10 +161,6 @@
   .essay-reader .essay-reading.has-rail > .essay-paper,
   .essay-reader .essay-reading.has-rail ~ .essay-discussion {
     max-width: none;
-  }
-
-  .essay-reader .essay-paper .prose-math {
-    font-size: calc(1.05rem + var(--wide-type));
   }
 
   /* Dashboard and its single-column guest variant. */
