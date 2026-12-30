@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { extractWikiLinks } from "../lib/wikilinks.ts";
+import { articlePageLinkChanges } from "../lib/article-page-links.ts";
+import { resolveArticlePageLinks } from "../lib/article-structure.ts";
 import { renderMarkdown } from "../lib/markdown.ts";
 import { decodeFigure, pastedFigures, imageSourceUrl, markdownImageSizingFromSrc, markdownImageSrcWithWidth,
   figureInset, horizontalPosition, wrapFigure } from "../lib/markdown-images.ts";
@@ -100,4 +103,43 @@ test("Metadata is bounded, caption HTML is inert, and links cannot run code", as
   assert.match(rendered, /mw-figure-center/);
   assert.deepEqual(decodeFigure(rendered.match(/data-mw-figure="([^"]+)"/)[1]), { caption: hostile.caption });
   assert.ok(!figureCaptionHtml("$\\href{javascript:alert(1)}{link}$").includes("<a "));
+});
+
+test("Inline formatting, links, TeX and translated aliases coexist in captions", async () => {
+  const caption = "**Angle** *ou* _arc_ [[angle|le $x_1$]] [preuve](/problems/angle) [Web](https://ex.org/a?x=3&y=4)";
+  const document = picture({ ...options, caption });
+  const html = await renderMarkdown(document, new Set(), true, () => ({
+    href: "/concepts/translated-angle", language: "fr", expectedLanguage: "en"
+  }));
+  assert.match(html, /<strong>Angle<\/strong> <em>ou<\/em> <u>arc<\/u>/);
+  assert.match(html, /href="\/concepts\/translated-angle">le <span class="katex"/);
+  assert.match(html, /content-language-fallback/);
+  assert.match(html, /href="\/problems\/angle" class="markdown-problem-link"/);
+  assert.match(html, /href="https:\/\/ex.org\/a\?x=3&amp;y=4" target="_blank" rel="noopener noreferrer nofollow ugc"/);
+  assert.match(await renderMarkdown(document, new Set(["angle"])), /wiki-link missing/);
+  assert.deepEqual(extractWikiLinks(document).map(link => link.targetSlug), ["angle"]);
+  assert.deepEqual(extractWikiLinks("~~~\n" + document + "\n~~~"), []);
+});
+
+test("Reordering and deleting pages updates viewer-only captions without altering credits or examples", async () => {
+  const original = picture({ ...options, hideCaption: true, caption: "[suite](#page-2) et [fin](#page-3)" });
+  const example = "`" + original + "`";
+  const source = original + " [fin](#page-3)\n\n" + example;
+  const next = articlePageLinkChanges(source, [1, 0, 2]).reverse().reduce(
+    (text, { from, to, insert }) => text.slice(0, from) + insert + text.slice(to), source);
+  assert.deepEqual(decodeFigure(next.match(/mw-fig-([\w-]+)/)[1]),
+    { ...options, hideCaption: true, caption: "suite et [fin](#page-2)" });
+  assert.ok(next.endsWith(" [fin](#page-2)\n\n" + example));
+  const html = resolveArticlePageLinks(await renderMarkdown(next), 2, { version: "3" });
+  assert.match(html, /class="mw-viewer-caption" hidden>suite et <a href="\?version=3&amp;page=2#exploration-text">fin<\/a>/);
+});
+
+test("Captions never inject HTML, embed images or nest links", async () => {
+  for (const href of ["javascript:alert(1)", "data:text/html,test", "java&#x73;cript:alert", "//example.org", "/\\example.org", "https://u:p@ex.org/"]) {
+    assert.doesNotMatch(figureCaptionHtml("[click](" + href + ")"), /<a\b/);
+  }
+  assert.doesNotMatch(figureCaptionHtml('[[x|<img onerror=x>]] ![image](https://x.org/) <svg> <a href="x">'), /<img|<svg|href="x"/);
+  const html = await renderMarkdown("[" + picture({ caption: "[B](/problems/b)" }) + "](https://example.org)");
+  assert.match(html, /<a [^>]+><img [^>]+><\/a><span class="mw-figure-caption"><a href="\/problems\/b"/);
+  assert.match(figureCaptionHtml("[[<img onerror=x>|]]"), /&lt;img/);
 });

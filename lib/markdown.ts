@@ -347,7 +347,8 @@ export async function renderMarkdown(
   blockDisplayMath = true,
   resolveWikiHref: (link: { targetSlug: string }) => string | ResolvedWikiLink = (link) => `/concepts/${link.targetSlug}`
 ) {
-  return layoutFigures(await renderMarkdownContent(markdown, missingSlugs, blockDisplayMath, resolveWikiHref));
+  return layoutFigures(await renderMarkdownContent(markdown, missingSlugs, blockDisplayMath, resolveWikiHref),
+    missingSlugs, resolveWikiHref);
 }
 
 export async function renderInlineMarkdown(markdown: string, missingSlugs = new Set<string>()) {

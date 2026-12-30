@@ -24,11 +24,16 @@ function pictureFor(img: HTMLImageElement) {
   const info = box?.querySelector<HTMLElement>("[data-image-info]")?.dataset;
   const legacy = legacyImageInfo(img.title);
   const options = decodeFigure(img.dataset.mwFigure);
+  // Use the rendered nodes so language, revision and exploration page URLs
+  // match the article, even for captions visible only in this dialog.
+  const figure = img.closest(".mw-figure");
+  const caption = figure?.querySelector<HTMLElement>(".mw-viewer-caption") ?? figure?.querySelector<HTMLElement>(".mw-figure-caption");
   return {
     src: img.currentSrc || img.src,
     alt: img.alt || info?.imageAlt || "",
-    caption: options?.caption ?? (box ? img.alt : undefined),
-    number: img.closest(".mw-figure")?.querySelector(".mw-figure-caption > strong")?.textContent,
+    renderedCaption: caption,
+    caption: caption ? undefined : options?.caption ?? (box ? img.alt : undefined),
+    number: caption?.hidden ? figure?.querySelector(".mw-figure-caption > strong")?.textContent : undefined,
     details: info?.details ?? legacy.details,
     credit: options?.credit || info?.credit || legacy.credit,
     license: options?.license || info?.license || legacy.license,
@@ -123,9 +128,12 @@ export function ImageViewer({ fr }: { fr: boolean }) {
         <button type="button" className="secondary" aria-label={fr ? "Image suivante" : "Next image"}
           onClick={() => move(1)}><ChevronRight size={18} /></button>
       </div>}
-      {(image.caption || image.number || image.details || image.credit || image.license || image.source || image.location || book) &&
+      {(image.renderedCaption || image.caption || image.number || image.details || image.credit || image.license || image.source || image.location || book) &&
         <figcaption>
-          {image.number && <strong>{image.number}{image.caption && " · "}</strong>}
+          {image.number && <strong>{image.number} · </strong>}
+          {image.renderedCaption && <span ref={node => {
+            if (node) node.replaceChildren(...Array.from(image.renderedCaption!.childNodes, child => child.cloneNode(true)));
+          }} />}
           {image.caption && (/[$\\]/.test(image.caption)
             ? <Suspense fallback={image.caption}><MathCaption text={image.caption} /></Suspense>
             : <span>{image.caption}</span>)}

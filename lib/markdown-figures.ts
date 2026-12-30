@@ -1,10 +1,12 @@
 import { DomUtils, parseDocument } from "htmlparser2";
 import { decodeFigure, figureInset, normalizeMarkdownImageWidth } from "./markdown-images.ts";
 import { figureCaptionHtml } from "./figure-caption.ts";
+import type { ResolvedWikiLink } from "./wikilinks.ts";
 
 // A single pass over the sanitized document, including nested folds. Preserve
 // the original HTML of unrelated nodes (in particular KaTeX and code blocks).
-export function layoutFigures(html: string) {
+export function layoutFigures(html: string, missingSlugs?: Set<string>,
+  resolveWikiHref?: (link: { targetSlug: string }) => string | ResolvedWikiLink) {
   if (!html.includes("data-mw-figure=")) return html;
   const document = parseDocument(html, { withStartIndices: true, withEndIndices: true });
   const targets = DomUtils.findAll(el => el.name === "img" || el.name === "a", document.children);
@@ -22,15 +24,28 @@ export function layoutFigures(html: string) {
     if (first) numbers.set(figure.key!, count);
     const id = first ? ' id="mw-figure-' + figure.key + '"' : "";
     const label = number ? '<strong>Figure ' + number + '</strong>' : "";
-    const caption = figure.caption && !figure.hideCaption ? figureCaptionHtml(figure.caption) : "";
-    const legend = [label, caption].filter(Boolean).join(" · ");
-    const picture = html.slice(img.startIndex, img.endIndex + 1);
-    // A span remains valid inside a Markdown paragraph, list item or link.
+    let caption = figure.caption ? figureCaptionHtml(figure.caption, missingSlugs, resolveWikiHref) : "";
+    let from = img.startIndex, to = img.endIndex + 1;
+    // Keep an authored link around the image alone, never around a second link.
+    let parentLink = img.parent;
+    while (parentLink && !("name" in parentLink && parentLink.name === "a")) parentLink = parentLink.parent;
+    if (parentLink && caption.includes("<a ")) {
+      if (parentLink.children.length === 1 && img.parent === parentLink &&
+        parentLink.startIndex != null && parentLink.endIndex != null) {
+        from = parentLink.startIndex;
+        to = parentLink.endIndex + 1;
+      } else {
+        caption = caption.replace(/<\/?a\b[^>]*>/g, "");
+      }
+    }
+    const legend = [label, figure.hideCaption ? "" : caption].filter(Boolean).join(" · ");
+    const hidden = figure.hideCaption && caption ? '<span class="mw-viewer-caption" hidden>' + caption + '</span>' : "";
+    const picture = html.slice(from, to);
     const inset = figure.inset ? ";--mw-inset:" + figureInset(figure, width) + "%" : "";
     const rows = figure.rows ? ";--mw-rows:" + figure.rows : "";
     const value = '<span class="mw-figure mw-figure-' + side + '"' + id + ' style="width:' + width + '%' + inset + rows + '">' +
-      picture + (legend ? '<span class="mw-figure-caption">' + legend + '</span>' : "") + '</span>';
-    edits.push({ from: img.startIndex, to: img.endIndex + 1, value });
+      picture + (legend ? '<span class="mw-figure-caption">' + legend + '</span>' : "") + hidden + '</span>';
+    edits.push({ from, to, value });
   }
   for (const link of targets) {
     if (link.name !== "a" || link.startIndex == null || link.endIndex == null) continue;

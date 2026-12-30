@@ -9,6 +9,7 @@ import * as slug from '../lib/slug.ts';
 import * as languages from '../lib/languages.ts';
 import * as translations from '../lib/translation-routing.ts';
 import * as wiki from '../lib/wikilinks.ts';
+import * as images from '../lib/markdown-images.ts';
 import { renderInlineMarkdown, renderMarkdown, withoutLinks } from '../lib/markdown.ts';
 
 function load(file, modules) {
@@ -29,7 +30,7 @@ function currentProblemTitles(db) {
 function translatedMarkdown(db) {
   return load('lib/translated-markdown.ts', {
     '@/lib/db': { prisma: db }, '@/lib/languages': languages, '@/lib/markdown': { renderMarkdown },
-    '@/lib/translation-routing': translations, '@/lib/wikilinks': wiki,
+    '@/lib/translation-routing': translations, '@/lib/wikilinks': wiki, '@/lib/markdown-images': images,
     '@/lib/current-problem-link-titles': currentProblemTitles(db)
   });
 }
@@ -197,6 +198,18 @@ test('missing, deleted, draft and unlisted problems do not expose new titles', a
   };
   const source = '[Ancien](/problems/ancien)';
   assert.equal(await translatedMarkdown(db).renderMarkdownForContentLanguage(source, 'fr'), await renderMarkdown(source));
+});
+
+test('links inside a translated caption use the translated concept and keep attribution', async () => {
+  const concept = { slug: 'arbre', title: 'Arbre', language: 'fr', aliases: [], translationGroupId: 'trees', translatedFromConceptId: null };
+  const en = { ...concept, slug: 'tree', title: 'Tree', language: 'en', translatedFromConceptId: 7 };
+  const db = { concept: { findMany: async ({ where }) => where.translationGroupId ? [concept, en] : [concept] } };
+  const options = { caption: '[[arbre|Arbre]]', credit: 'Artiste', hideCaption: true };
+  const source = '![A](' + images.markdownImageSrcWithWidth('https://example.org/a.png', 40, true, options) + ')';
+  const api = translatedMarkdown(db);
+  const prepared = await api.prepareMarkdownForTranslation(source, 'en');
+  assert.deepEqual(images.figureCaptions(prepared)[0].figure, { ...options, caption: '[[arbre|Tree]]' });
+  assert.match(await api.renderMarkdownForContentLanguage(prepared, 'en'), /href="\/concepts\/tree">Tree<\/a>/);
 });
 
 test('renamed links inside folds and beside wiki links retain sanitized math and HTML', async () => {

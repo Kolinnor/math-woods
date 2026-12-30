@@ -4,7 +4,7 @@ import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { browserUUID } from "@/lib/browser-uuid";
-import { figureCaptionHtml } from "@/lib/figure-caption";
+import { CaptionEditor, type CaptionLinkTarget } from "./CaptionEditor";
 import { horizontalPosition, imageSourceUrl, isWrapped, MAX_WRAP_WIDTH, wrapFigure, type FigureOptions, type Placement } from "@/lib/markdown-images";
 import { useImageSources } from "./useImageSources";
 
@@ -25,7 +25,9 @@ export type ImageEdit = {
   apply: (options: FigureOptions, width: number, alt: string) => boolean;
 };
 
-export function ImageSettings({ edit, fr, close }: { edit: ImageEdit; fr: boolean; close: () => void }) {
+export function ImageSettings({ edit, fr, close, openLink }: {
+  edit: ImageEdit; fr: boolean; close: () => void; openLink: (target: CaptionLinkTarget) => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [values, set] = useState(edit.options);
   const [alt, setAlt] = useState(edit.alt);
@@ -55,9 +57,9 @@ export function ImageSettings({ edit, fr, close }: { edit: ImageEdit; fr: boolea
     set({ ...values, placement: next, inset: undefined, rows: undefined });
   }
   const link = "[figure](#mw-figure-" + values.key + ")";
-  function field(key: "caption" | "credit" | "license" | "source" | "location", label: string, placeholder?: string) {
+  function field(key: "credit" | "license" | "source" | "location", label: string, placeholder?: string) {
     return <label>{label}<input type={key === "source" ? "url" : "text"} placeholder={placeholder}
-      value={values[key] ?? ""} maxLength={key === "caption" ? 600 : key === "source" ? 2048 : 240}
+      value={values[key] ?? ""} maxLength={key === "source" ? 2048 : 240}
       onChange={event => set({ ...values, [key]: event.target.value })} /></label>;
   }
   return createPortal(<dialog className="mw-image-settings" ref={dialog} aria-label={fr ? "Réglages de l’image" : "Image settings"}
@@ -99,13 +101,12 @@ export function ImageSettings({ edit, fr, close }: { edit: ImageEdit; fr: boolea
         <input type="range" min="5" max={isWrapped(values) ? MAX_WRAP_WIDTH : 100} step="1" value={width} onChange={e => setWidth(Number(e.target.value))} />
         <span>{width} %</span>
       </label>
-      {field("caption", fr ? "Légende" : "Caption", fr ? "Ex. Le triangle $ABC$" : "E.g. Triangle $ABC$")}
-      {values.caption && <>
-        <div className="mw-figure-sample" dangerouslySetInnerHTML={{ __html: figureCaptionHtml(values.caption) }} />
+      <CaptionEditor value={values.caption ?? ""} fr={fr} openLink={openLink}
+        onChange={caption => set({ ...values, caption })} />
+      {values.caption &&
         <label className="mw-figure-check"><input type="checkbox" checked={!values.hideCaption}
           onChange={e => set({ ...values, hideCaption: !e.target.checked })} />
-          {fr ? "Afficher la légende sous l’image" : "Show caption below the image"}</label>
-      </>}
+          {fr ? "Afficher la légende sous l’image" : "Show caption below the image"}</label>}
       <label className="mw-figure-check"><input type="checkbox" checked={Boolean(values.key)}
         onChange={e => { copied(undefined); set({ ...values, key: e.target.checked ? edit.options.key || browserUUID() : undefined }); }} />
         {fr ? "Numéroter cette figure" : "Number this figure"}</label>

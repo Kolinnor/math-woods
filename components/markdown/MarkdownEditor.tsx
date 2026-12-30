@@ -19,6 +19,8 @@ import {
 import katex from "katex";
 import { BookOpen, ChevronDown, Clock, FileText, ImageIcon, Link2, Loader2, Orbit, Shapes, UserRound } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type WheelEvent } from "react";
+import { createPortal } from "react-dom";
+import type { CaptionLinkTarget } from "./CaptionEditor";
 import { FieldHelp } from "@/components/FieldHelp";
 import { MarkdownInline } from "@/components/MarkdownInline";
 import { useMarkdownEditorLabels } from "@/components/markdown/MarkdownEditorLabelsContext";
@@ -73,6 +75,7 @@ import {
 } from "@/lib/markdown-shortcuts";
 import {
   figureInset,
+  imageSourceUrl,
   isWrapped,
   MAX_WRAP_WIDTH,
   legacyImageInfo,
@@ -196,8 +199,15 @@ type LinkMenuState = {
   y: number;
   from: number;
   to: number;
-  selectedText: string;
+  caption?: CaptionLinkTarget;
 };
+
+// A modal dialog makes elements outside it inert. Mount the same picker in
+// the image dialog, outside its form, when editing a caption.
+function LinkMenuLayer({ caption, children }: { caption?: CaptionLinkTarget; children: React.ReactNode }) {
+  const dialog = caption?.input.closest("dialog");
+  return dialog ? createPortal(children, dialog) : children;
+}
 
 type LinkMenuPosition = {
   left: number;
@@ -257,7 +267,7 @@ function appendToolbarIcon(button: HTMLButtonElement, icon: MarkdownImageToolbar
   button.appendChild(svg);
 }
 
-type LinkTargetType = "all" | "page" | EditorLinkType;
+type LinkTargetType = "all" | "page" | "external" | EditorLinkType;
 type LinkSuggestion = EditorLinkSuggestion;
 
 type ImageUploadResponse = {
@@ -735,6 +745,8 @@ class MarkdownImageWidget extends WidgetType {
     if (this.options.caption && !this.options.hideCaption) {
       const caption = document.createElement("figcaption");
       caption.innerHTML = figureCaptionHtml(this.options.caption);
+      // A caption preview must not navigate away from an unsaved draft.
+      caption.addEventListener("click", event => event.preventDefault());
       body.appendChild(caption);
     }
 
@@ -1793,6 +1805,9 @@ export function MarkdownEditor({
       const target = event.target as Node | null;
       const targetElement = target instanceof Element ? target : null;
       if (targetElement?.closest(".markdown-link-menu")) return;
+      // WebKit can focus the parent dialog between mousedown and click on
+      // a suggestion button. Do not unmount the picker before its click.
+      if (event.type === "focusin" && targetElement?.matches("dialog.mw-image-settings")) return;
 
       if (!host.contains(target)) {
         schedulePreviewFocus(view, false);
@@ -1942,7 +1957,7 @@ export function MarkdownEditor({
   }, [confirmDraftSave, initialValue, resetSignal]);
 
   useEffect(() => {
-    if (!linkMenu || linkTargetType === "page") {
+    if (!linkMenu || linkTargetType === "page" || linkTargetType === "external") {
       setLinkSuggestions([]);
       setLinkSuggestionsLoading(false);
       return;
@@ -2024,25 +2039,30 @@ export function MarkdownEditor({
     });
   }
 
-  const openLinkMenuAt = (x: number, y: number) => {
+  const openLinkMenuAt = (x: number, y: number, caption?: CaptionLinkTarget) => {
     const view = viewRef.current;
     if (!view) return;
 
-    const selection = view.state.selection.main;
-    const selectedText = view.state.doc.sliceString(selection.from, selection.to).trim();
+    const { from, to } = caption ?? view.state.selection.main;
+    const selectedText = (caption ? caption.input.value.slice(from, to) : view.state.doc.sliceString(from, to)).trim();
+    const external = caption && selectedText.match(/^\[([^\]\n]+)\]\((https?:\/\/\S+)\)$/i);
+    const externalUrl = external?.[2] ?? (caption && imageSourceUrl(selectedText));
+    const useUrl = caption?.external || Boolean(externalUrl);
     const pageLink = articlePages && selectedText.match(/^\[(.+)\]\(#page-([1-9]\d*)\)$/);
-    const existingLink = pageLink ? null : parseEditorLink(selectedText);
+    const existingLink = pageLink || useUrl ? null : parseEditorLink(selectedText);
 
-    view.focus();
-    schedulePreviewFocus(view, true);
-    setLinkTargetType(pageLink ? "page" : "all");
+    if (!caption) {
+      view.focus();
+      schedulePreviewFocus(view, true);
+    }
+    setLinkTargetType(useUrl ? "external" : pageLink ? "page" : "all");
     setLinkPage(Number(pageLink?.[2]) || 0);
     setSelectedLink(existingLink ? { targetType: existingLink.targetType, slug: ensureSlug(existingLink.target, ""), title: existingLink.missingTitle ?? existingLink.target, missingTitle: existingLink.missingTitle, titleHtml: "", aliases: [] } : null);
-    setLinkTarget(existingLink?.missingTitle ?? existingLink?.target ?? (selectedText ? cleanWikiLinkTarget(selectedText) : ""));
-    setLinkText(pageLink?.[1] ?? existingLink?.label ?? selectedText);
+    setLinkTarget(useUrl ? externalUrl ?? "" : existingLink?.missingTitle ?? existingLink?.target ?? cleanWikiLinkTarget(selectedText));
+    setLinkText(external?.[1] ?? pageLink?.[1] ?? existingLink?.label ?? selectedText);
     setLinkSearchError(false);
     setLinkSuggestions([]);
-    setLinkMenu({ x, y, from: selection.from, to: selection.to, selectedText });
+    setLinkMenu({ x, y, from, to, caption });
   };
   openLinkMenuRef.current = openLinkMenuAt;
 
@@ -2050,11 +2070,12 @@ export function MarkdownEditor({
     setLinkMenu(null);
     setLinkSuggestions([]);
     setSelectedLink(null);
-    viewRef.current?.focus();
+    (linkMenu?.caption?.input ?? viewRef.current)?.focus();
   }
 
   function changeLinkTargetType(targetType: LinkTargetType) {
     if (targetType === linkTargetType) return;
+    if (targetType === "external" || linkTargetType === "external") setLinkTarget("");
     setLinkTargetType(targetType);
     setLinkSuggestions([]);
     setLinkSuggestionsLoading(false);
@@ -2079,16 +2100,25 @@ export function MarkdownEditor({
     let insert: string;
     if (linkTargetType === "page") {
       // A word selected by double-click can include the following space.
-      const source = view.state.doc.sliceString(from, to);
+      const source = linkMenu.caption?.input.value.slice(from, to) ?? view.state.doc.sliceString(from, to);
       if (source.trim()) {
         from += source.length - source.trimStart().length;
         to -= source.length - source.trimEnd().length;
       }
       insert = `[${linkText.trim() || "Page " + linkPage}](#page-${linkPage})`;
+    } else if (linkTargetType === "external" && externalHref) {
+      const url = externalHref.replaceAll("(", "%28").replaceAll(")", "%29");
+      const label = (linkText.trim() || externalHref).replace(/[\[\]]/g, "\\$&");
+      insert = "[" + label + "](" + url + ")";
     } else {
       insert = selectedLink ? editorLinkMarkup(selectedLink, linkText) : missingLink?.markup ?? "";
     }
     if (!insert) return;
+    if (linkMenu.caption) {
+      linkMenu.caption.replace(insert);
+      closeLinkMenu();
+      return;
+    }
     view.dispatch({
       changes: { from, to, insert },
       selection: { anchor: from + insert.length },
@@ -2209,7 +2239,8 @@ export function MarkdownEditor({
   const canLinkMissingPage = Boolean(missingLink) && availableLinkTypes.includes(linkTargetType) &&
     completedLinkSearch === `${linkTargetType}:${linkTarget.trim()}` &&
     !selectedLink && !linkSuggestionsLoading && !linkSearchError && !hasExactSuggestion;
-  const canApplyLink = linkTargetType === "page"
+  const externalHref = linkTargetType === "external" && imageSourceUrl(linkTarget.trim());
+  const canApplyLink = linkTargetType === "external" ? Boolean(externalHref) : linkTargetType === "page"
     ? Boolean(articlePages && linkPage > 0 && linkPage <= articlePages.names.length && linkPage !== articlePages.current)
     : Boolean(selectedLink || canLinkMissingPage);
   const linkTypeLabels = {
@@ -2220,10 +2251,16 @@ export function MarkdownEditor({
 
   return (
     <div className={titleMode ? "markdown-editor markdown-editor-title" : "markdown-editor"}>
-      {imageEdit && <ImageSettings edit={imageEdit} fr={document.documentElement.lang === "fr"} close={() => {
-        setImageEdit(null);
-        requestAnimationFrame(() => viewRef.current?.focus());
-      }} />}
+      {imageEdit && <ImageSettings edit={imageEdit} fr={document.documentElement.lang === "fr"}
+        openLink={target => {
+          const rect = target.input.getBoundingClientRect();
+          openLinkMenuAt(rect.left, rect.bottom + 4, target);
+        }}
+        close={() => {
+          setLinkMenu(null);
+          setImageEdit(null);
+          requestAnimationFrame(() => viewRef.current?.focus());
+        }} />}
       {!titleMode && conflictingDraft && (
         <div className="markdown-draft-notice" role="status">
           <span>{labels.localDraftConflict}</span>
@@ -2323,7 +2360,7 @@ export function MarkdownEditor({
           <code>\emph&#123;texte&#125;</code> → <code>*texte*</code>
         </p>
       )}
-      {linkMenu && (
+      {linkMenu && <LinkMenuLayer caption={linkMenu.caption}>
         <div
           ref={linkMenuRef}
           className="markdown-link-menu"
@@ -2343,12 +2380,23 @@ export function MarkdownEditor({
             <span>{labels.linkTypeAriaLabel}</span>
             <select value={linkTargetType} onChange={event => changeLinkTargetType(event.target.value as LinkTargetType)}>
               <option value="all">{labels.linkTypeAll}</option>
+              {linkMenu.caption && <option value="external">{document.documentElement.lang === "fr" ? "Lien externe" : "External link"}</option>}
               {articlePages && <option value="page">{labels.linkTypeArticlePage}</option>}
               {EDITOR_LINK_TYPES.filter(type => availableLinkTypes.includes(type)).map(type =>
                 <option key={type} value={type}>{linkTypeLabels[type]}</option>)}
             </select>
           </label>
-          {linkTargetType === "page" && articlePages ? (
+          {linkTargetType === "external" ? (
+            <label>
+              <span>URL</span>
+              <input ref={linkTargetInputRef} type="url" value={linkTarget} autoComplete="off" placeholder="https://…"
+                onChange={event => setLinkTarget(event.target.value)} onKeyDown={event => {
+                  if (event.key === "Enter") { event.preventDefault(); if (canApplyLink) applyLinkMenu(); }
+                }} />
+              {linkTarget && !externalHref && <small role="alert">{document.documentElement.lang === "fr"
+                ? "Utilisez une adresse http ou https." : "Use an http or https address."}</small>}
+            </label>
+          ) : linkTargetType === "page" && articlePages ? (
             <label>
               <span>{labels.linkPageDestination}</span>
               <select ref={pageTargetRef} value={linkPage} onChange={event => setLinkPage(Number(event.target.value))}>
@@ -2426,7 +2474,7 @@ export function MarkdownEditor({
             </div>}
           </>}
           </>}
-          <details className="markdown-link-menu-text">
+          <details className="markdown-link-menu-text" open={linkTargetType === "external" || undefined}>
             <summary>{labels.linkEditText}</summary>
             <label>
               <span className="field-label-with-help">{labels.textShown}<FieldHelp text={labels.textShownHelp} /></span>
@@ -2444,7 +2492,7 @@ export function MarkdownEditor({
             <button type="button" onClick={applyLinkMenu} disabled={!canApplyLink}>{labels.addLink}</button>
           </div>
         </div>
-      )}
+      </LinkMenuLayer>}
       {titleMode ? (
         <textarea
           name={name}

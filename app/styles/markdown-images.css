@@ -130,7 +130,24 @@ html:has(:is(.mw-image-settings, .mw-image-viewer)[open]) { overflow: hidden; }
   background: color-mix(in srgb, var(--accent) 12%, var(--panel)); color: var(--accent); border-color: var(--accent);
 }
 .mw-image-settings small, .mw-figure-sample { color: var(--muted); line-height: 1.45; }
+.mw-caption-editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: .4rem; }
+.mw-caption-bar, .mw-caption-bar > div { display: flex; align-items: center; flex-wrap: wrap; }
+.mw-caption-bar { justify-content: space-between; gap: .3rem; }
+.mw-caption-bar > div { gap: .15rem; }
+.mw-caption-bar button.secondary {
+  padding: .42rem; min-width: 2rem; min-height: 2rem; color: var(--ink); background: transparent; border-color: transparent;
+}
+.mw-caption-bar button.secondary:is(:hover, :focus-visible) { color: var(--accent); background: var(--panel-muted); }
+.mw-caption-editor textarea {
+  width: 100%; min-height: 4.5rem; max-height: 11rem; field-sizing: content; font-size: 1rem; line-height: 1.4; resize: vertical;
+}
 .mw-figure-sample { text-align: center; overflow-x: auto; overflow-wrap: anywhere; }
+:is(.mw-figure-sample, .cm-md-image figcaption, .mw-figure-caption) a {
+  color: var(--accent); text-decoration: underline; text-underline-offset: .15em;
+}
+:is(.mw-figure-sample, .cm-md-image figcaption) a { cursor: default; }
+.mw-figure > a > img { display: block; width: 100%; margin: 0 auto; }
+.mw-image-settings > .markdown-link-menu { box-shadow: 0 0 0 100vmax #0003, 0 8px 40px #0002; }
 .mw-image-settings summary { cursor: pointer; color: var(--accent); font-weight: 650; }
 .mw-figure-fields { margin-top: .8rem; }
 .mw-figure-reference { flex-wrap: wrap; }

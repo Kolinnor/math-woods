@@ -1,3 +1,4 @@
+import { CAPTION_LIMIT, encodeFigure, figureCaptions } from "@/lib/markdown-images";
 import { prisma } from "@/lib/db";
 import { refreshProblemLinkTitles } from "@/lib/current-problem-link-titles";
 import type { Prisma } from "@prisma/client";
@@ -348,9 +349,16 @@ export async function prepareMarkdownCollectionForTranslation(
     if (translatedTitle) labelsByTargetSlug.set(link.targetSlug, translatedTitle);
   }
 
-  return markdowns.map((markdown) =>
-    makeWikiLinkLabelsExplicit(replaceWikiLinkLabels(markdown, labelsByTargetSlug))
-  );
+  const translate = (text: string) => makeWikiLinkLabelsExplicit(replaceWikiLinkLabels(text, labelsByTargetSlug));
+  return markdowns.map(markdown => {
+    for (const { from, to, figure, caption } of figureCaptions(markdown).reverse()) {
+      const next = translate(caption);
+      if (next !== caption && next.length <= CAPTION_LIMIT) {
+        markdown = markdown.slice(0, from) + encodeFigure({ ...figure, caption: next }) + markdown.slice(to);
+      }
+    }
+    return translate(markdown);
+  });
 }
 
 export async function prepareMarkdownForTranslation(markdown: string, language: string) {

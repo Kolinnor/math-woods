@@ -8,6 +8,13 @@ The goal is not ceremony. The goal is to stop a new fix from quietly undoing an 
 
 Entries are ordered newest first; add new dated entries above the older ones.
 
+## 2026-12-30 - Keep the caption link picker open in WebKit
+
+Clicking a search result inside the modal image settings can send focus to
+the dialog itself before the button click. Let that focus event pass through
+the editor's outside-interaction handler. Keep mouse dismissal elsewhere and
+test selection and insertion on mobile WebKit in tests/markdown-figures.browser.mjs.
+
 ## 2026-12-30 - Wrap editor text around moved images and their captions
 
 The editor reserved an entire block for a side image, its fallback alt text

@@ -51,12 +51,14 @@ try {
     sessions: { create: { expiresAt: new Date(Date.now() + 3600000),
       tokenHash: createHmac("sha256", process.env.AUTH_SECRET).update(token).digest("hex") } }
   } });
+  await db.concept.create({ data: { slug: prefix, title: "Euclide", language: "fr", createdById: author.id,
+    bodyMarkdown: "Définition.", bodyHtml: "<p>Définition.</p>" } });
   const book = { slug: prefix, searchable: true, dedupeKey: prefix, canonicalTitle: "Éléments", authors: "Euclide", referenceType: "BOOK" };
   const ref = await db.libraryReference.create({ data: { ...book, status: "PUBLISHED" } });
   const part = await db.libraryReferencePage.create({ data: { referenceId: ref.id, key: "livre-1",
     translations: { create: { language: "fr", title: "Livre I", markdown: "Définitions", html: "Définitions" } } } });
   const draft = await db.libraryReference.create({ data: { ...book, status: "DRAFT", dedupeKey: prefix + "-draft", slug: prefix + "-draft" } });
-  const options = { placement: "right", inset: 12, rows: 4, caption: "Une forêt de $n$ arbres", key: "forest01",
+  const options = { placement: "right", inset: 12, rows: 4, caption: "Une **forêt** de $n$ arbres · [Suite](#page-2) · [Web](https://example.org/a)", key: "forest01",
     credit: "Illustration de test", license: "CC BY", source: "https://example.org/a", reference: ref.id, page: part.id };
   const picture = "![Arbres](" + markdownImageSrcWithWidth(image, 38, true, options) + ")";
   const bodyMarkdown = [
@@ -82,10 +84,13 @@ try {
     "Avant\n![Exemple](" + image + '#mw-width-32 "Auteur | CC0 | https://example.org")\nAprès',
     "Dernier paragraphe."
   ].join("\n\n");
+  const second = "La seconde page.\n\n![Aperçu](" + markdownImageSrcWithWidth(image, 38, false, {
+    caption: "[Retour](#page-1)", hideCaption: true
+  }) + ")";
   const fields = { title: "Arbres et forêts", domainCodes: ["algebra"], bodyMarkdown, summary: "Une promenade." };
   await db.explorationArticle.create({ data: {
     ...fields, slug: prefix, language: "fr", authorId: author.id, creationKey: prefix, revision: 1, publishedAt: new Date(),
-    revisions: { create: { version: 1, snapshot: { ...emptyArticle, ...fields } } }
+    revisions: { create: { version: 1, snapshot: { ...emptyArticle, ...fields, additionalPages: [second] } } }
   } });
   for (const [engine, locale, width] of [[chromium, "fr", 1360], [webkit, "en", 375]]) {
     const browser = await engine.launch({ headless: true });
@@ -107,6 +112,10 @@ try {
       await page.goto(path);
       const first = page.locator(".essay-paper .mw-figure-right");
       await expect(first.locator(".mw-figure-caption .katex")).toBeVisible();
+      const caption = first.locator(".mw-figure-caption");
+      await expect(caption.getByText("forêt", { exact: true })).toBeVisible();
+      await expect(caption.getByRole("link", { name: "Suite" })).toHaveAttribute("href", /page=2#exploration-text/);
+      await expect(caption.getByRole("link", { name: "Web" })).toHaveAttribute("target", "_blank");
       await expect(first.locator("img")).toHaveAttribute("data-view-image", "");
       await expect.poll(() => first.locator("img").evaluate(el => el.naturalWidth)).toBeGreaterThan(0);
       assert.equal(await first.evaluate(el => getComputedStyle(el).float), fr ? "right" : "none");
@@ -122,6 +131,8 @@ try {
       await expect(dialog.getByText("Éléments · Livre I")).toHaveAttribute("href", /part=livre-1/);
       await expect(dialog.getByRole("link", { name: "Source" })).toHaveAttribute("href", "https://example.org/a");
       await expect(dialog.locator(".katex")).toBeVisible();
+      await expect(dialog.getByRole("link", { name: "Suite" })).toHaveAttribute("href", /page=2#exploration-text/);
+      await expect(dialog.getByRole("link", { name: "Web" })).toHaveAttribute("target", "_blank");
       await expect(dialog).toContainText("Illustration de test");
       await page.screenshot({path: dir + "/" + name + "-viewer.png"});
       await dialog.getByRole("button", { name: fr ? "Agrandir" : "Zoom in" }).click();
@@ -168,6 +179,21 @@ try {
       if (!fr) await page.setViewportSize({ width: 1360, height: 850 });
       await assertWrapping(first, "right");
       await page.setViewportSize({ width, height: 850 });
+      await caption.getByRole("link", { name: "Suite" }).click();
+      await expect(page.locator(".essay-paper")).toContainText("La seconde page.");
+      // Page links preserve the article's language. Let the language selector
+      // complete its route refresh before opening the viewer.
+      await page.waitForLoadState("networkidle");
+      await expect(dialog).toHaveCount(0);
+      await expect(page.locator(".essay-paper").getByRole("link", { name: "Retour", exact: true })).toHaveCount(0);
+      const onlyOnZoom = page.locator('.essay-paper img[alt="Aperçu"]');
+      await expect(onlyOnZoom).toHaveAttribute("data-view-image", "");
+      await onlyOnZoom.click();
+      await dialog.getByRole("link", { name: "Retour" }).click();
+      await expect(first).toBeVisible();
+      await expect(dialog).toHaveCount(0);
+      await page.waitForLoadState("networkidle");
+      await context.addCookies([{ name: "math-woods-language", value: locale, url: baseURL }]);
       await page.goto(path + "/edit");
       // CodeMirror only mounts widgets near the viewport on long pages.
       const editor = page.locator(".cm-content").filter({ has: page.locator('img[alt="Arbres"]') }).first();
@@ -183,8 +209,58 @@ try {
       await expect(form).toBeVisible();
       await form.getByRole("button", { name: fr ? "Gauche" : "Left" }).click();
       await page.screenshot({path: dir + "/" + name + "-placement.png"});
-      await form.getByLabel(fr ? "Légende" : "Caption", {exact:true}).fill("Angle $ABC$");
-      await expect(form.locator(".katex")).toBeVisible();
+      const input = form.getByLabel(fr ? "Légende" : "Caption", { exact: true });
+      const sample = form.locator(".mw-figure-sample");
+      const menu = form.locator(".markdown-link-menu");
+      const add = menu.getByRole("button", { name: fr ? "Ajouter un lien" : "Add link", exact: true });
+      const select = (a, b) => input.evaluate((field, [a, b]) => { field.focus(); field.setSelectionRange(a, b); }, [a, b]);
+      await input.fill("Angle ABC et Euclide");
+      await select(0, 5);
+      await input.press("Control+i");
+      await expect(sample.locator("em")).toHaveText("Angle");
+      await input.press("Control+i");
+      await input.press("Control+u");
+      await expect(sample.locator("u")).toHaveText("Angle");
+      await input.press("Control+u");
+      await expect(input).toHaveValue("Angle ABC et Euclide");
+      await select(6, 9);
+      await form.getByRole("button", { name: "LaTeX" }).click();
+      await expect(sample.locator(".katex")).toBeVisible();
+      assert.equal(await input.evaluate(field => field.selectionStart), 7);
+      await select(0, 5);
+      await form.getByRole("button", { name: fr ? "Gras" : "Bold" }).click();
+      await expect(sample.locator("strong")).toHaveText("Angle");
+      assert.equal(await input.evaluate(field => field.selectionStart), 2);
+      await select(19, 26);
+      await form.getByRole("button", { name: fr ? "Lien interne" : "Internal link" }).click();
+      await expect(menu.locator('[role="combobox"]')).toHaveValue("Euclide");
+      await expect(menu.locator("option[value=reference]")).toHaveCount(0);
+      await menu.locator('[role="option"][data-link-type="concept"]').first().click();
+      await add.click();
+      await expect(sample.getByRole("link", { name: "Euclide" })).toHaveAttribute("href", "/concepts/" + prefix);
+      assert.ok(await input.evaluate(field => field.selectionStart === field.value.length));
+      await select(2, 7);
+      await input.press("Control+k");
+      await menu.locator("select").first().selectOption("page");
+      await menu.locator("select").last().selectOption("2");
+      await add.click();
+      await expect(sample.getByRole("link", { name: "Angle" })).toHaveAttribute("href", "#page-2");
+      assert.equal(await input.evaluate(field => field.selectionStart), 18);
+      const end = (await input.inputValue()).length;
+      await select(end, end);
+      await page.keyboard.insertText(" · Web");
+      const n = (await input.inputValue()).length;
+      await select(n - 3, n);
+      await form.getByRole("button", { name: fr ? "Lien externe" : "External link" }).click();
+      await menu.locator('input[type="url"]').fill("javascript:bad");
+      await expect(add).toBeDisabled();
+      await menu.locator('input[type="url"]').fill("https://example.org/(ABC)");
+      await page.screenshot({path: dir + "/" + name + "-caption-link.png"});
+      await add.click();
+      await expect(sample.getByRole("link", { name: "Web" })).toHaveAttribute("href", "https://example.org/%28ABC%29");
+      const rich = await input.inputValue();
+      await fits();
+      await page.screenshot({path: dir + "/" + name + "-caption.png"});
       await form.getByRole("checkbox", { name: fr ? "Numéroter cette figure" : "Number this figure" }).check();
       await form.getByRole("searchbox").fill("Euclide");
       await form.locator(".mw-figure-results button").first().click();
@@ -200,7 +276,8 @@ try {
       assert.equal(info.figure.credit, "Auteur");
       assert.equal(info.figure.page, part.id);
       assert.equal(info.figure.placement, "left");
-      assert.equal(info.figure.caption, "Angle $ABC$");
+      assert.equal(info.figure.caption, rich);
+      await expect(last.locator("figcaption a")).toHaveCount(3);
       assert.ok(info.figure.key);
       assert.equal(info.width, 32);
       assert.equal(info.bordered, true);
@@ -264,6 +341,7 @@ try {
 } finally {
   await db.explorationArticle.deleteMany({ where: { slug: prefix } });
   await db.libraryReference.deleteMany({ where: { slug: { in: [prefix, prefix + "-draft"] } } });
+  await db.concept.deleteMany({ where: { slug: prefix } });
   await db.user.deleteMany({ where: { username: prefix } });
   await db.$disconnect();
 }

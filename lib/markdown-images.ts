@@ -1,3 +1,6 @@
+import { findMarkdownCodeRanges, isEscaped, overlapsRanges } from "./markdown-ranges.ts";
+
+export const CAPTION_LIMIT = 600;
 export type MarkdownImageWidth = number;
 
 export type Placement = "center" | "left" | "right" | "inline";
@@ -77,7 +80,7 @@ export function decodeFigure(value?: string): FigureOptions | undefined {
       if (Number.isInteger(data.rows) && data.rows > 0 && data.rows <= MAX_WRAP_ROWS) figure.rows = data.rows;
     }
     for (const key of ["caption", "credit", "license", "location"] as const) {
-      if (typeof data[key] === "string" && data[key].trim()) figure[key] = data[key].trim().slice(0, key === "caption" ? 600 : 240);
+      if (typeof data[key] === "string" && data[key].trim()) figure[key] = data[key].trim().slice(0, key === "caption" ? CAPTION_LIMIT : 240);
     }
     if (data.hideCaption === true) figure.hideCaption = true;
     if (typeof data.key === "string" && /^[a-z0-9-]{8,48}$/.test(data.key)) figure.key = data.key;
@@ -90,6 +93,22 @@ export function decodeFigure(value?: string): FigureOptions | undefined {
 }
 
 const FIGURE_PREFIX = "mw-fig-";
+
+// Expose the caption to link discovery and page reordering without treating the
+// source URL, credit or alt text as Markdown. Never rewrite a code example.
+export function figureCaptions(markdown: string) {
+  const captions: { from: number; to: number; figure: FigureOptions; caption: string }[] = [];
+  if (!markdown.includes(FIGURE_PREFIX)) return captions;
+  const code = findMarkdownCodeRanges(markdown);
+  for (const match of markdown.matchAll(/!\[[^\]\n]*\]\(https?:\/\/[^\s]*?[#&]mw-fig-([\w-]+)/g)) {
+    const start = match.index!;
+    const to = start + match[0].length;
+    if (isEscaped(markdown, start) || overlapsRanges(start, to, code)) continue;
+    const figure = decodeFigure(match[1]);
+    if (figure?.caption) captions.push({ from: to - match[1].length, to, figure, caption: figure.caption });
+  }
+  return captions;
+}
 
 // Duplicating a numbered figure in the same editor must not redirect existing
 // links to the copy. Moving it (cut/paste) and copying to a new text keep its key.

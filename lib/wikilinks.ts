@@ -1,3 +1,4 @@
+import { figureCaptions } from "./markdown-images.ts";
 import { ensureSlug } from "./slug.ts";
 import { findMarkdownCodeRanges, overlapsRanges } from "./markdown-ranges.ts";
 import { contentLanguageFallback } from "./content-language-fallback.ts";
@@ -61,6 +62,7 @@ function parseWikiLink(raw: string, inner: string): WikiLink | null {
 export function extractWikiLinks(markdown: string): WikiLink[] {
   const seen = new Set<string>();
   const links: WikiLink[] = [];
+  for (const { caption } of figureCaptions(markdown)) markdown += "\n" + caption;
   const excluded = findMarkdownCodeRanges(markdown);
 
   for (const match of markdown.matchAll(wikiLinkPattern)) {
@@ -115,7 +117,8 @@ export function makeWikiLinkLabelsExplicit(markdown: string) {
 export function replaceWikiLinks(
   markdown: string,
   resolveHref: (link: WikiLink) => string | ResolvedWikiLink,
-  missingSlugs: Set<string> = new Set()
+  missingSlugs: Set<string> = new Set(),
+  renderLabel: (value: string) => string = escapeHtml
 ): string {
   const excluded = findMarkdownCodeRanges(markdown);
 
@@ -136,7 +139,7 @@ export function replaceWikiLinks(
       ? `<sup aria-label="${escapeHtml(fallback.label)}" class="content-language-fallback" lang="${escapeHtml(fallback.language)}" title="${escapeHtml(fallback.label)}">${escapeHtml(fallback.code)}</sup>`
       : "";
 
-    return `<a class="${klass}" href="${escapeHtml(href)}">${escapeHtml(link.label)}${languageMarker}</a>`;
+    return `<a class="${klass}" href="${escapeHtml(href)}">${renderLabel(link.label)}${languageMarker}</a>`;
   });
 }
 
