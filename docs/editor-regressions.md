@@ -8,6 +8,16 @@ The goal is not ceremony. The goal is to stop a new fix from quietly undoing an 
 
 Entries are ordered newest first; add new dated entries above the older ones.
 
+## 2026-12-30 - Keep text beside moved figures after saving
+
+An image could sit next to a heading, quotation or formula in CodeMirror
+but push the entire section below it on preview. The reader cleared those
+blocks and also stopped floating at 32rem, just above the width left by the
+exploration sidebar on some tablets. Keep ordinary text blocks in the flow,
+give quotes room for their border and use native floats unless the author
+set a row offset. Exercise drag, save, preview and resizing in both engines
+in tests/markdown-figures.browser.mjs.
+
 ## 2026-12-30 - Keep the caption link picker open in WebKit
 
 Clicking a search result inside the modal image settings can send focus to

@@ -16,7 +16,6 @@ import {
 const LABELS = {
   fr: {
     title: "Sous forme d'exercice guidé",
-    subtitle: "Le problème découpé en questions intermédiaires qui mènent pas à pas à la démonstration.",
     count: (n: number) => (n > 1 ? `${n} exercices` : `${n} exercice`),
     tab: (i: number) => `Exercice ${i}`,
     by: "par",
@@ -44,7 +43,6 @@ const LABELS = {
   },
   en: {
     title: "As a guided exercise",
-    subtitle: "The problem split into intermediate questions leading step by step to the proof.",
     count: (n: number) => (n > 1 ? `${n} exercises` : `${n} exercise`),
     tab: (i: number) => `Exercise ${i}`,
     by: "by",
@@ -117,10 +115,7 @@ export function GuidedExercises({ problemId, exercises, locale, canAdd, canChang
         <span className="guided-exercises-icon" aria-hidden="true">
           <ListOrdered size={22} />
         </span>
-        <span className="guided-exercises-heading">
-          <strong>{t.title}</strong>
-          <small>{t.subtitle}</small>
-        </span>
+        <strong className="guided-exercises-heading">{t.title}</strong>
         <span className="guided-exercises-count">{t.count(exercises.length)}</span>
         <ChevronDown className="guided-exercises-chevron" size={20} aria-hidden="true" />
       </summary>

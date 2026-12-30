@@ -19,7 +19,10 @@ div.prose-math:has(.mw-figure) { display: flow-root; container-type: inline-size
   text-decoration-color: color-mix(in srgb, currentColor 55%, transparent); cursor: zoom-in;
 }
 .prose-math .mw-figure:target { outline: 2px solid var(--accent); outline-offset: 3px; }
-.prose-math:has(.mw-figure) :is(h1,h2,h3,h4,h5,h6,table,pre,blockquote,details,.katex-display,.mw-figure-center,.jsxgraph-embed,.tikz-output) { clear: both; }
+/* Headings and display math should flow beside a moved photo like they do
+   in the editor. Only blocks requiring the full column start below it. */
+.prose-math:has(.mw-figure) :is(table,pre,details,.mw-figure-center,.jsxgraph-embed,.tikz-output) { clear: both; }
+.prose-math:has(.mw-figure-left, .mw-figure-right) blockquote { display: flow-root; }
 /* Contain the float, including a final picture with very little following text. */
 .markdown-editor .cm-content:has(.cm-md-image) { container-type: inline-size; }
 .markdown-editor .cm-content:has(.cm-md-image)::after { content: ""; display: block; clear: both; }
@@ -54,14 +57,16 @@ div.prose-math:has(.mw-figure) { display: flow-root; container-type: inline-size
 
 /* Use the same exclusion area for the photo and caption in both views.
    The top of a long paragraph remains full-width above a lowered figure. */
-@container (min-width: 32rem) {
+@container (min-width: 30rem) {
   .prose-math .mw-figure:is(.mw-figure-left,.mw-figure-right),
   .markdown-editor .cm-md-image:is([data-placement="left"],[data-placement="right"]) {
     /* WebKit loses offsets made with margins when the shape continues into
        the next block. Include them in the box but leave the prose clickable. */
     clear: both; max-width: 55%; line-height: inherit; box-sizing: content-box;
-    --mw-above: calc(var(--mw-rows, 0) * 1lh);
-    margin-block: .15rem .45rem; padding-top: var(--mw-above);
+    /* Without a vertical offset use native wrapping. WebKit can otherwise
+       keep the old exclusion width after the reading column is resized. */
+    --mw-above: calc(var(--mw-rows) * 1lh);
+    margin-block: .15rem .45rem; padding-top: var(--mw-above, 0);
     pointer-events: none;
   }
   .prose-math .mw-figure:is(.mw-figure-left,.mw-figure-right),
@@ -91,7 +96,7 @@ div.prose-math:has(.mw-figure) { display: flow-root; container-type: inline-size
     }
   }
 }
-@container (max-width: 31.99rem) {
+@container (width < 30rem) {
   .prose-math .mw-figure:is(.mw-figure-left,.mw-figure-right),
   .markdown-editor .cm-md-image:is([data-placement="left"],[data-placement="right"]) { min-width: min(76%, 19rem); }
   .markdown-editor .cm-md-image { min-width: min(100%, 10rem); }

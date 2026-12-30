@@ -45,6 +45,87 @@ async function assertWrapping(figure, side) {
   assert.deepEqual(layout, { above: true, beside: true, overlap: false });
 }
 
+// Check the actual draft and reader, not just the editor's float class.
+async function checkSavedLayout(context, placement) {
+  const page = await context.newPage();
+  page.setDefaultTimeout(15000);
+  await page.setViewportSize({ width: 1360, height: 900 });
+  await page.goto("/explorations/new");
+  const form = page.locator(".essay-form");
+  const editor = form.locator(".essay-composer .cm-content:visible");
+  const title = "Les arbres";
+  await form.locator("input[name=title]").fill(title);
+  await editor.click();
+  const url = markdownImageSrcWithWidth(image, 40, false, { placement: "center", caption: "Une forêt" });
+  await page.keyboard.insertText([
+    "![Forêt](" + url + ")",
+    "## Un arbre",
+    "Un arbre à $n$ sommets possède $n-1$ arêtes.",
+    "$$|E|=n-1$$",
+    "> On peut le démontrer par récurrence.",
+    "Un arbre réduit à un sommet n’a aucune arête. Si l’arbre a au moins deux sommets, " +
+      "prenons un chemin de longueur maximale. Chacune de ses extrémités est une feuille, " +
+      "sinon on pourrait prolonger le chemin ou former un cycle. Retirons l’une de ces feuilles " +
+      "et son unique arête. Il reste un arbre avec un sommet et une arête de moins.",
+    "## Cas général",
+    "Une forêt à $n$ sommets et $k$ composantes connexes possède donc $n-k$ arêtes."
+  ].join("\n\n"));
+  const photo = editor.locator('img[alt="Forêt"]');
+  await photo.evaluate(img => img.decode());
+  await photo.evaluate(img => img.scrollIntoView({ block: "center" }));
+  const origin = await photo.boundingBox(), column = await editor.boundingBox();
+  const y = origin.y + origin.height * .65;
+  await page.mouse.move(origin.x + origin.width / 2, y);
+  await page.mouse.down();
+  const x = placement === "left" ? column.x + origin.width / 2 : column.x + column.width - origin.width / 2;
+  await page.mouse.move(x, y, { steps: 8 });
+  await expect(page.locator(".mw-figure-drop")).toBeVisible();
+  await page.mouse.up();
+  await expect(editor.locator(".cm-md-image")).toHaveAttribute("data-placement", placement);
+  const source = await form.locator('textarea[name="bodyMarkdown"]').first().inputValue();
+  const side = markdownImageSizingFromSrc(source.match(/!\[Forêt\]\((\S+?)\)/)[1]);
+  assert.equal(side.figure.placement, placement);
+  await form.locator("button[value=draft]").click();
+  await expect(form.locator(".essay-actions [role=status]")).toHaveText(/Brouillon enregistré|Draft saved/);
+  await form.locator("button[value=preview]").click();
+  const paper = page.locator(".essay-paper");
+  const saved = paper.locator(".mw-figure-" + placement);
+  await expect(saved).toBeVisible();
+  const slug = new URL(page.url()).pathname.split("/")[2];
+  const draft = await db.explorationArticle.findUniqueOrThrow({ where: { slug } });
+  assert.equal(draft.publishedAt, null);
+  assert.equal(draft.draft.bodyMarkdown.replaceAll("\r\n", "\n"), source.trim());
+  await saved.locator("img").evaluate(img => img.decode());
+  await page.evaluate(() => document.fonts.ready);
+
+  for (const width of [1360, 1920, 910, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    const geometry = await paper.evaluate((el, placement) => {
+      const img = el.querySelector(".mw-figure img").getBoundingClientRect();
+      const bounds = selector => {
+        const range = document.createRange();
+        range.selectNodeContents(el.querySelector(selector));
+        return range.getClientRects()[0];
+      };
+      const title = bounds("h2");
+      const lines = [title, bounds("h2 + p"), bounds(".katex-display .katex-html"), bounds("blockquote p")];
+      const beside = r => r.top < img.bottom && (placement === "left" ? r.left >= img.right : r.right <= img.left);
+      return {
+        beside: beside(title),
+        overlap: lines.some(r => r.top < img.bottom && r.bottom > img.top && r.left < img.right && r.right > img.left),
+        overflow: document.documentElement.scrollWidth > innerWidth + 1,
+        allBeside: lines.every(beside)
+      };
+    }, placement);
+    assert.equal(geometry.beside, width !== 375, "Heading at " + width);
+    assert.equal(geometry.overlap, false, "Overlap at " + width);
+    assert.equal(geometry.overflow, false, "Overflow at " + width);
+    if (width >= 1360) assert.ok(geometry.allBeside, "Title, paragraph, formula and quote beside the photo");
+    if (width === 1360) await paper.screenshot({path: dir + "/" + page.context().browser().browserType().name() + "-saved.png"});
+  }
+  await page.close();
+}
+
 try {
   const author = await db.user.create({ data: {
     role: "MODERATOR", username: prefix, profileSlug: prefix, displayName: "Auteur de test", emailVerifiedAt: new Date(),
@@ -102,6 +183,8 @@ try {
       await guest.close();
       const context = await browser.newContext({ baseURL, viewport: { width, height: 850 } });
       await context.addCookies([{ name: "math_woods_session", value: token, url: baseURL }, { name: "math-woods-language", value: locale, url: baseURL }]);
+      await checkSavedLayout(context, fr ? "left" : "right");
+      console.log(name, "drag, save and preview beside headings, math and quotations OK");
       const page = await context.newPage(), errors = [];
       page.setDefaultTimeout(13000);
       page.on("pageerror", e => errors.push(e.message));
@@ -339,7 +422,7 @@ try {
     } finally { await browser.close(); }
   }
 } finally {
-  await db.explorationArticle.deleteMany({ where: { slug: prefix } });
+  await db.explorationArticle.deleteMany({ where: { author: { username: prefix } } });
   await db.libraryReference.deleteMany({ where: { slug: { in: [prefix, prefix + "-draft"] } } });
   await db.concept.deleteMany({ where: { slug: prefix } });
   await db.user.deleteMany({ where: { username: prefix } });
