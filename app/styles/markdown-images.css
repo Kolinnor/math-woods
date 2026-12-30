@@ -9,7 +9,7 @@ div.prose-math:has(.mw-figure) { display: flow-root; container-type: inline-size
   font: normal .89rem/1.45 var(--font-sans); color: var(--muted);
 }
 .prose-math .mw-figure > img { display: block; width: 100%; margin: 0 auto; }
-.mw-figure-caption { display: block; margin-top: .35rem; overflow-wrap: anywhere; }
+.mw-figure-caption { display: block; line-height: 1.45; margin-top: .25rem; overflow-wrap: anywhere; }
 .mw-figure-caption strong { font-weight: 650; color: var(--ink); }
 .prose-math .mw-figure-inline {
   display: inline-block; vertical-align: middle; margin: .08em .25em;
@@ -20,37 +20,84 @@ div.prose-math:has(.mw-figure) { display: flow-root; container-type: inline-size
 }
 .prose-math .mw-figure:target { outline: 2px solid var(--accent); outline-offset: 3px; }
 .prose-math:has(.mw-figure) :is(h1,h2,h3,h4,h5,h6,table,pre,blockquote,details,.katex-display,.mw-figure-center,.jsxgraph-embed,.tikz-output) { clear: both; }
-@container (min-width: 32rem) {
-  .prose-math .mw-figure-left, .prose-math .mw-figure-right {
-    clear: both; margin-block: .2rem .55rem; max-width: 55%;
-  }
-  .prose-math .mw-figure-left { float: left; margin-right: 1.1rem; }
-  .prose-math .mw-figure-right { float: right; margin-left: 1.1rem; }
-}
-@container (max-width: 31.99rem) {
-  .prose-math .mw-figure:is(.mw-figure-left,.mw-figure-right) { min-width: min(76%, 19rem); }
-  .prose-math br:has(+ .mw-figure-left, + .mw-figure-right) { display: none; }
-}
-
-/* CodeMirror owns the height of each line. Keep the widget in that line. */
+/* Contain the float, including a final picture with very little following text. */
+.markdown-editor .cm-content:has(.cm-md-image) { container-type: inline-size; }
+.markdown-editor .cm-content:has(.cm-md-image)::after { content: ""; display: block; clear: both; }
 .markdown-editor .cm-md-image {
-  min-width: min(100%, 8rem); padding: .5rem; gap: .3rem;
-  margin-block: .12rem; vertical-align: middle; border-radius: 8px;
+  min-width: 0; padding: 0; gap: .3rem; grid-template-columns: minmax(0, 1fr);
+  margin-block: .12rem; vertical-align: middle; border: 0; overflow: visible;
+  background: transparent; white-space: normal; user-select: none;
 }
-.markdown-editor .cm-md-image img { cursor: pointer; margin: auto; }
+.markdown-editor .cm-md-image-body {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: .3rem; position: relative; margin: 0;
+}
+.markdown-editor .cm-md-image img { cursor: grab; -webkit-user-drag: none; margin: auto; width: 100%; }
 .markdown-editor .cm-md-image figcaption { text-align: center; overflow-wrap: anywhere; }
 .markdown-editor .cm-line:has(> .cm-md-image[data-alone][data-placement="center"]) { text-align: center; }
-.markdown-editor .cm-line:has(> .cm-md-image[data-alone][data-placement="right"]) { text-align: right; }
-.markdown-editor .cm-md-image-toolbar { justify-content: center; gap: .25rem; }
+.markdown-editor .cm-md-image-toolbar {
+  justify-content: center; gap: .2rem; background: var(--panel); border: 1px solid var(--line);
+  padding: .2rem; border-radius: .45rem; font: normal .8rem/1.3 var(--font-sans);
+}
 .markdown-editor .cm-md-image-toolbar .cm-md-image-border-toggle {
   display: inline-flex; white-space: nowrap; flex: 0 0 auto; align-items: center; gap: .3rem;
 }
 .markdown-editor .cm-md-image-border-toggle input { width: .9rem; height: .9rem; }
 .markdown-editor .cm-md-image-toolbar [role=status]:empty { display: none; }
 .markdown-editor .cm-md-image-move, .markdown-editor .cm-md-image-resize-handle { touch-action: none; }
-.markdown-editor .cm-md-image-move { cursor: grab; }
-.markdown-editor .cm-md-image-move:active { cursor: grabbing; }
-.mw-figure-drop { position: fixed; z-index: 9999; pointer-events: none; height: 3px; background: var(--accent); border-radius: 3px; }
+.markdown-editor .cm-md-image-toolbar .cm-md-image-move { cursor: grab; }
+.markdown-editor .cm-md-image-moving { opacity: .25; }
+.mw-figure-drop {
+  position: fixed; z-index: 9999; pointer-events: none; outline: 2px solid var(--accent);
+  border-radius: .35rem; box-shadow: 0 .4rem 1rem #0003; opacity: .8;
+}
+.mw-figure-drop img { display: block; width: 100%; height: auto; object-fit: contain; max-height: 24rem; }
+
+/* Use the same exclusion area for the photo and caption in both views.
+   The top of a long paragraph remains full-width above a lowered figure. */
+@container (min-width: 32rem) {
+  .prose-math .mw-figure:is(.mw-figure-left,.mw-figure-right),
+  .markdown-editor .cm-md-image:is([data-placement="left"],[data-placement="right"]) {
+    /* WebKit loses offsets made with margins when the shape continues into
+       the next block. Include them in the box but leave the prose clickable. */
+    clear: both; max-width: 55%; line-height: inherit; box-sizing: content-box;
+    --mw-above: calc(var(--mw-rows, 0) * 1lh);
+    margin-block: .15rem .45rem; padding-top: var(--mw-above);
+    pointer-events: none;
+  }
+  .prose-math .mw-figure:is(.mw-figure-left,.mw-figure-right),
+  .markdown-editor .cm-md-image[data-loaded]:is([data-placement="left"],[data-placement="right"]) {
+    shape-outside: inset(var(--mw-above) 0 0);
+  }
+  .prose-math .mw-figure:is(.mw-figure-left,.mw-figure-right) > *,
+  .markdown-editor .cm-md-image-body { pointer-events: auto; }
+  .prose-math .mw-figure-left, .markdown-editor .cm-md-image[data-placement="left"] {
+    float: left; padding-left: var(--mw-inset, 0%); margin-right: 1rem;
+  }
+  .prose-math .mw-figure-right, .markdown-editor .cm-md-image[data-placement="right"] {
+    float: right; padding-right: var(--mw-inset, 0%); margin-left: 1rem;
+  }
+  .markdown-editor .cm-md-image-toolbar {
+    position: absolute; z-index: 1; top: .45rem; left: 50%; transform: translateX(-50%);
+    width: max-content; max-width: min(20rem, 92cqw); box-shadow: 0 .15rem .65rem #0002;
+  }
+  .markdown-editor .cm-md-image[data-placement="left"] .cm-md-image-toolbar { left: .4rem; transform: none; }
+  .markdown-editor .cm-md-image[data-placement="right"] .cm-md-image-toolbar { right: .4rem; left: auto; transform: none; }
+  @media (hover: hover) {
+    .markdown-editor .cm-md-image:not(:hover,:focus-within,.cm-md-image-resizing) :is(.cm-md-image-toolbar,.cm-md-image-resize-handle) {
+      opacity: 0;
+    }
+    .markdown-editor .cm-md-image:not(:hover,:focus-within) .cm-md-image-toolbar {
+      pointer-events: none;
+    }
+  }
+}
+@container (max-width: 31.99rem) {
+  .prose-math .mw-figure:is(.mw-figure-left,.mw-figure-right),
+  .markdown-editor .cm-md-image:is([data-placement="left"],[data-placement="right"]) { min-width: min(76%, 19rem); }
+  .markdown-editor .cm-md-image { min-width: min(100%, 10rem); }
+  .markdown-editor .cm-line:has(> .cm-md-image[data-alone]) { text-align: center; }
+  .prose-math br:has(+ .mw-figure-left, + .mw-figure-right) { display: none; }
+}
 
 html:has(:is(.mw-image-settings, .mw-image-viewer)[open]) { overflow: hidden; }
 :is(.mw-image-settings, .mw-image-viewer) {

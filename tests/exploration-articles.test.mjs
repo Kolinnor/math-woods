@@ -2,11 +2,35 @@ import { test } from "node:test";
 import sharp from "sharp";
 import { makeArticleThumbnail } from "../lib/article-thumbnail.ts";
 import assert from "node:assert/strict";
-import { articleStructure, conceptIntroduction, linkedProblems } from "../lib/article-structure.ts";
+import { articlePageLinkChanges } from "../lib/article-page-links.ts";
+import { articleStructure, conceptIntroduction, linkedProblems, resolveArticlePageLinks } from "../lib/article-structure.ts";
 import { articleLinkTarget } from "../lib/article-links.ts";
 import { CONTENT_LIMITS } from "../lib/content-limits.ts";
-import { articlePageNumber, articlePages, atArticlePage, submittedArticlePages } from "../lib/article-pages.ts";
+import { articlePageNames, articlePageNumber, articlePages, atArticlePage, submittedArticlePageNames, submittedArticlePages } from "../lib/article-pages.ts";
 import { articleEditorFilter, articleSnapshot, articleUrl, canAccessArticles, canDeleteArticle, canEditArticleDraft, canReopenArticle, canReviewArticle, canWriteArticle, emptyArticle } from "../lib/articles.ts";
+
+test("Exploration links follow pages and keep their text when a destination is removed", () => {
+  const source = "[A](#page-2) [**B**](#page-1) [C](#page-3)";
+  const remap = (text, pages) => articlePageLinkChanges(text, pages).reverse().reduce(
+    (value, { from, to, insert }) => value.slice(0, from) + insert + value.slice(to), text);
+  assert.equal(remap(source, [2, 1, 3]), "[A](#page-1) [**B**](#page-2) [C](#page-3)");
+  assert.equal(remap(source, [0, 1, 2]), "[A](#page-1) **B** [C](#page-2)");
+  assert.equal(remap(source, [1, 3, 4]), "[A](#page-3) [**B**](#page-1) [C](#page-4)");
+  const examples = "`[A](#page-2)` ![B](#page-2) [C](/concepts/c#page-2)\n\n```\n[A](#page-2)\n```";
+  assert.equal(remap(examples, [2, 1]), examples);
+});
+
+test("Page links stay in the current revision, language or preview", () => {
+  const link = '<a href="#page-2">B</a>';
+  assert.equal(resolveArticlePageLinks(link, 2, {}), '<a href="?page=2#exploration-text">B</a>');
+  for (const query of [{ version: "3" }, { viewLanguage: "en" }]) {
+    assert.equal(resolveArticlePageLinks(link, 2, query),
+      `<a href="?${new URLSearchParams(query)}&amp;page=2#exploration-text">B</a>`);
+  }
+  assert.doesNotMatch(resolveArticlePageLinks(link, 1, {}), /href/);
+  const intact = '<a href="#section-introduction">A</a><a href="/concepts/a#page-2">B</a>';
+  assert.equal(resolveArticlePageLinks(intact, 2, {}), intact);
+});
 
 test("Legacy article snapshots have one page and page breaks are independent of Markdown syntax", () => {
   const { additionalPages, ...legacy } = emptyArticle;
@@ -15,6 +39,25 @@ test("Legacy article snapshots have one page and page breaks are independent of 
   assert.deepEqual(articlePages(single), [first]);
   assert.deepEqual(articlePages(articleSnapshot({ ...single, additionalPages: ["Second", "Third"] })), [first, "Second", "Third"]);
   assert.throws(() => articleSnapshot({ ...single, additionalPages: [{ body: "bad" }] }));
+});
+
+test("Internal page names stay out of reader snapshots and must match the page count", () => {
+  const data = new FormData();
+  assert.deepEqual(submittedArticlePageNames(data, 2, false), []);
+  data.append("pageName", "   ");
+  assert.throws(() => submittedArticlePageNames(data, 2, true), /noms internes/);
+  data.append("pageName", "  Preuve  ");
+  const names = submittedArticlePageNames(data, 2, true);
+  assert.deepEqual(names, ["", "Preuve"]);
+  assert.deepEqual(articlePageNames(names, 2), names);
+  assert.deepEqual(articlePageNames(names, 1), []);
+  assert.deepEqual(articleSnapshot({ ...emptyArticle, pageNames: names }), emptyArticle);
+  data.set("pageName", " ");
+  assert.deepEqual(submittedArticlePageNames(data, 1, false), []);
+  for (const value of ["First\nSecond", "x".repeat(CONTENT_LIMITS.articlePageName + 1)]) {
+    data.set("pageName", value);
+    assert.throws(() => submittedArticlePageNames(data, 1, false), /internal page names/);
+  }
 });
 
 test("Drafts accept empty pages, but publishing validates every page and the combined article length", () => {

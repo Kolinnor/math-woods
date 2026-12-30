@@ -1,5 +1,5 @@
 import { DomUtils, parseDocument } from "htmlparser2";
-import { decodeFigure, normalizeMarkdownImageWidth } from "./markdown-images.ts";
+import { decodeFigure, figureInset, normalizeMarkdownImageWidth } from "./markdown-images.ts";
 import { figureCaptionHtml } from "./figure-caption.ts";
 
 // A single pass over the sanitized document, including nested folds. Preserve
@@ -26,7 +26,9 @@ export function layoutFigures(html: string) {
     const legend = [label, caption].filter(Boolean).join(" · ");
     const picture = html.slice(img.startIndex, img.endIndex + 1);
     // A span remains valid inside a Markdown paragraph, list item or link.
-    const value = '<span class="mw-figure mw-figure-' + side + '"' + id + ' style="width:' + width + '%">' +
+    const inset = figure.inset ? ";--mw-inset:" + figureInset(figure, width) + "%" : "";
+    const rows = figure.rows ? ";--mw-rows:" + figure.rows : "";
+    const value = '<span class="mw-figure mw-figure-' + side + '"' + id + ' style="width:' + width + '%' + inset + rows + '">' +
       picture + (legend ? '<span class="mw-figure-caption">' + legend + '</span>' : "") + '</span>';
     edits.push({ from: img.startIndex, to: img.endIndex + 1, value });
   }

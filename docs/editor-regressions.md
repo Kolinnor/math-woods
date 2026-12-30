@@ -8,6 +8,16 @@ The goal is not ceremony. The goal is to stop a new fix from quietly undoing an 
 
 Entries are ordered newest first; add new dated entries above the older ones.
 
+## 2026-12-30 - Wrap editor text around moved images and their captions
+
+The editor reserved an entire block for a side image, its fallback alt text
+and a wrapping toolbar. Float the visible image and caption together in wide
+columns. Keep position relative to the column and the paragraph, without
+inserting blank lines or splitting formulas. WebKit loses margin offsets when
+a shape continues into the next block and can cache the placeholder height
+of a lazy image. Enable the editor contour on load. Check for overlap after a
+diagonal drag, and undo in one step. See tests/markdown-figures.browser.mjs.
+
 ## 2026-12-24 - Reopen saved exploration drafts after a deployment
 
 An editor opened before a deployment could save the draft successfully, then

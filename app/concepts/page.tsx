@@ -2,7 +2,8 @@ import { BrowseActions, BrowseFilters } from "@/components/BrowseControls";
 import { Search, Shuffle } from "lucide-react";
 import { matchingSearchTextIds } from "@/lib/search-text-db";
 import { conceptDomainCodes, conceptDomainWhere } from "@/lib/concept-domains";
-import { ConceptKind, ConceptStatus, MathDomain, Prisma } from "@prisma/client";
+import { CONCEPT_KINDS } from "@/lib/concept-kinds";
+import { ConceptStatus, MathDomain, Prisma } from "@prisma/client";
 import type { Metadata } from "next";
 import type { Route } from "next";
 import { cookies } from "next/headers";
@@ -212,9 +213,7 @@ export default async function ConceptsPage({
   const statusValue = Object.values(ConceptStatus).includes(status as ConceptStatus)
     ? (status as ConceptStatus)
     : undefined;
-  const kindValue = Object.values(ConceptKind).includes(kind as ConceptKind)
-    ? (kind as ConceptKind)
-    : undefined;
+  const kindValue = CONCEPT_KINDS.find((value) => value === kind);
   const translatedGroupIds = missingTranslationValue
     ? (
         await prisma.concept.findMany({
@@ -434,10 +433,9 @@ export default async function ConceptsPage({
                 </select>
                 <select name="kind" defaultValue={kindValue ?? ""} aria-label={t.concepts.kind}>
                   <option value="">{t.concepts.anyKind}</option>
-                  <option value="DEFINITION">{t.concepts.kinds.DEFINITION}</option>
-                  <option value="THEOREM">{t.concepts.kinds.THEOREM}</option>
-                  <option value="INTUITIVE_NOTION">{t.concepts.kinds.INTUITIVE_NOTION}</option>
-                  <option value="NOTATION">{t.concepts.kinds.NOTATION}</option>
+                  {CONCEPT_KINDS.map((kind) => (
+                    <option key={kind} value={kind}>{t.concepts.kinds[kind]}</option>
+                  ))}
                 </select>
                 <select name="status" defaultValue={statusValue ?? ""}>
                   <option value="">{t.concepts.anyStatus}</option>

@@ -17,6 +17,17 @@ export function linkedProblems(markdown: string) {
   return [...slugs];
 }
 
+// Resolve the same Markdown link in a draft preview, an archived revision or a translation.
+// The relative query keeps the current route. Only URL-encoded parameters enter the HTML.
+export function resolveArticlePageLinks(html: string, count: number, query: Record<string, string>) {
+  return html.replace(/(<a\b[^>]*?\s)href="#page-([1-9]\d*)"/g, (_, tag, page) => {
+    if (Number(page) > count) return tag;
+    const params = new URLSearchParams(query);
+    params.set("page", page);
+    return `${tag}href="?${params.toString().replaceAll("&", "&amp;")}#exploration-text"`;
+  });
+}
+
 // Operate on already sanitized Markdown. Only top-level paragraphs consisting of
 // a single problem link become cards. Never split math, quotes, lists or folds.
 export function articleStructure(html: string, language?: string) {

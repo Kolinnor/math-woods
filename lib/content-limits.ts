@@ -10,6 +10,7 @@ export const CONTENT_LIMITS = {
   discussionPost: 10000,
   articleEditors: 8,
   articlePages: 50,
+  articlePageName: 80,
   articleImageBytes: 5 * 1024 * 1024,
   importMarkdown: 100000,
   tagList: 1000,

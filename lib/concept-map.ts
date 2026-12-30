@@ -1,3 +1,4 @@
+import { CONCEPT_KINDS } from "./concept-kinds.ts";
 import { conceptDomainCodes } from "./concept-domains.ts";
 import { createHash } from "node:crypto";
 import { parentProblemDomainForCode, PROBLEM_DOMAIN_FAMILIES, PROBLEM_DOMAINS } from "./domains.ts";
@@ -75,7 +76,7 @@ export type ConceptMapDomain = {
 };
 
 export const CONCEPT_MAP_STATUSES = ["STUB", "USABLE", "REVIEWED", "EXCELLENT", "CONTROVERSIAL", "MISSING"] as const;
-export const CONCEPT_MAP_KINDS = ["DEFINITION", "THEOREM", "INTUITIVE_NOTION", "NOTATION"] as const;
+export const CONCEPT_MAP_KINDS = CONCEPT_KINDS;
 
 /** Column-oriented nodes: compact JSON even for tens of thousands of concepts. */
 export type ConceptMapNodeColumns = {

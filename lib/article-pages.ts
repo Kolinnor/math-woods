@@ -5,6 +5,21 @@ export function articlePages(text: { bodyMarkdown: string; additionalPages: stri
   return [text.bodyMarkdown, ...text.additionalPages];
 }
 
+// Editor-only metadata. Keep it separate from articleSnapshot's reader-facing text.
+export function articlePageNames(value: unknown, count: number): string[] {
+  if (!Array.isArray(value) || value.length !== count || !value.every(name =>
+    typeof name === "string" && name.length <= CONTENT_LIMITS.articlePageName && !/[\r\n]/.test(name))) return [];
+  return value;
+}
+
+export function submittedArticlePageNames(data: FormData, count: number, fr: boolean) {
+  const values = data.getAll("pageName");
+  if (!values.length) return []; // Forms opened before page naming was available.
+  const names = articlePageNames(values, count).map(name => name.trim());
+  if (!names.length) throw new Error(fr ? "Vérifiez les noms internes des pages." : "Check the internal page names.");
+  return names.some(Boolean) ? names : [];
+}
+
 export function submittedArticlePages(data: FormData, publish: boolean, fr: boolean) {
   const values = data.getAll("bodyMarkdown");
   if (!values.length || values.length > CONTENT_LIMITS.articlePages || values.some(v => typeof v !== "string")) {

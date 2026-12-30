@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { renderMarkdown } from "../lib/markdown.ts";
-import { decodeFigure, pastedFigures, imageSourceUrl, markdownImageSizingFromSrc, markdownImageSrcWithWidth } from "../lib/markdown-images.ts";
+import { decodeFigure, pastedFigures, imageSourceUrl, markdownImageSizingFromSrc, markdownImageSrcWithWidth,
+  figureInset, horizontalPosition, wrapFigure } from "../lib/markdown-images.ts";
 import { figureCaptionHtml } from "../lib/figure-caption.ts";
 
 const src = "https://images.example.org/figure.png?size=xl";
@@ -22,6 +23,37 @@ test("Metadata survives resizing, preserves old fragments and never reaches the 
   assert.match(html, /class="katex"/);
   assert.equal(markdownImageSrcWithWidth(src, 40, true), src + "#mw-width-40&mw-border");
   assert.doesNotThrow(() => markdownImageSizingFromSrc(src + "#%xx"));
+});
+
+test("Dragging across the column keeps the caption and relative position through resize and rendering", async () => {
+  for (const [x, placement] of [[0, "left"], [24, "left"], [76, "right"], [100, "right"]]) {
+    const figure = wrapFigure(options, x, 3);
+    const resized = markdownImageSrcWithWidth(markdownImageSrcWithWidth(src, 35, true, figure), 50, true);
+    const parsed = markdownImageSizingFromSrc(resized);
+    assert.equal(horizontalPosition(parsed.figure), x);
+    assert.equal(parsed.figure.placement, placement);
+    assert.equal(parsed.figure.caption, options.caption);
+    assert.equal(parsed.figure.rows, 3);
+    const html = await renderMarkdown("![Exemple](" + resized + ")\nUne forêt.");
+    assert.ok(html.includes("mw-figure-" + placement));
+    assert.ok(html.includes("--mw-rows:3"));
+    if (x === 24 || x === 76) {
+      assert.equal(figureInset(figure, 35), 15.6);
+      assert.ok(html.includes("--mw-inset:12%"));
+    }
+  }
+});
+
+test("Offsets cannot inject CSS or create unbounded space", async () => {
+  for (const values of [
+    { placement: "center", inset: 20, rows: 4 },
+    { placement: "left", inset: "2%;position:fixed", rows: "999" },
+    { placement: "right", inset: 51, rows: 9999 },
+    { placement: "left", inset: -1, rows: -3 }
+  ]) {
+    const html = await renderMarkdown(picture(values));
+    assert.doesNotMatch(html, /--mw-(inset|rows)|position:fixed/);
+  }
 });
 
 test("The four placements support optional captions, including viewer-only captions", async () => {

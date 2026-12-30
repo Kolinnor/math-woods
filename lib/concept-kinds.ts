@@ -1,13 +1,14 @@
-import { ConceptKind } from "@prisma/client";
+import type { ConceptKind } from "@prisma/client";
 
+// The map transmits these indexes to the browser. Append new kinds at the end.
 export const CONCEPT_KINDS = [
-  ConceptKind.DEFINITION,
-  ConceptKind.THEOREM,
-  ConceptKind.INTUITIVE_NOTION,
-  ConceptKind.NOTATION
-] as const;
+  "DEFINITION",
+  "THEOREM",
+  "INTUITIVE_NOTION",
+  "NOTATION",
+  "DOMAIN"
+] as const satisfies readonly ConceptKind[];
 
-export function parseConceptKind(value: unknown, fallback: ConceptKind = ConceptKind.DEFINITION): ConceptKind {
-  const normalized = String(value ?? "");
-  return CONCEPT_KINDS.includes(normalized as ConceptKind) ? (normalized as ConceptKind) : fallback;
+export function parseConceptKind(value: unknown, fallback: ConceptKind = "DEFINITION"): ConceptKind {
+  return CONCEPT_KINDS.find((kind) => kind === value) ?? fallback;
 }

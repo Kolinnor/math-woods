@@ -1,4 +1,5 @@
 import { conceptDomainCodes, MAX_CONCEPT_DOMAINS } from "@/lib/concept-domains";
+import { CONCEPT_KINDS } from "@/lib/concept-kinds";
 import { ConceptNoteField } from "@/components/ConceptNoteField";
 import { splitConceptNote } from "@/lib/concept-note";
 import { ConceptProofsEditor } from "@/components/ConceptProofsEditor";
@@ -169,10 +170,9 @@ export default async function EditConceptPage({
         <label className="grid gap-2">
           <span className="text-sm font-medium">{t.concepts.kind}</span>
           <select name="kind" defaultValue={concept.kind}>
-            <option value="DEFINITION">{t.concepts.kinds.DEFINITION}</option>
-            <option value="THEOREM">{t.concepts.kinds.THEOREM}</option>
-            <option value="INTUITIVE_NOTION">{t.concepts.kinds.INTUITIVE_NOTION}</option>
-            <option value="NOTATION">{t.concepts.kinds.NOTATION}</option>
+            {CONCEPT_KINDS.map((kind) => (
+              <option key={kind} value={kind}>{t.concepts.kinds[kind]}</option>
+            ))}
           </select>
         </label>
         <LanguageField

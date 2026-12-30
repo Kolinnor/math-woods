@@ -1,5 +1,6 @@
 "use client";
 
+import { CONCEPT_KINDS } from "@/lib/concept-kinds";
 import { conceptMapDomainHidden } from "@/lib/concept-map-domains";
 
 import type { Route } from "next";
@@ -45,7 +46,6 @@ type ConceptMapData = Omit<ConceptMapRendererData, "domains"> & {
 type Status = "loading" | "ready" | "error" | "unsupported";
 
 const STATUSES = ["STUB", "USABLE", "REVIEWED", "EXCELLENT", "CONTROVERSIAL", "MISSING"];
-const KINDS = ["DEFINITION", "THEOREM", "INTUITIVE_NOTION", "NOTATION"];
 const CAMERA_KEY = "math-woods:concept-map:camera";
 const MAX_RESULTS = 8;
 const COMPACT_QUERY = "(max-width: 900px)";
@@ -761,7 +761,7 @@ export function ConceptMap({
               </div>
               <p className="concept-map-meta">
                 <span>{[data.domain[selected], ...(data.secondaryDomains?.[selected] ?? [])].map(domainLabel).join(" · ")}</span>
-                <span>{kindLabels[KINDS[data.kind[selected]]] ?? KINDS[data.kind[selected]]}</span>
+                <span>{kindLabels[CONCEPT_KINDS[data.kind[selected]]] ?? CONCEPT_KINDS[data.kind[selected]]}</span>
                 <span>{statusLabels[STATUSES[data.status[selected]]] ?? STATUSES[data.status[selected]]}</span>
                 <span>{format(copy.linkCount, { count: data.degree[selected] })}</span>
               </p>

@@ -13,6 +13,7 @@ import * as languages from '../lib/languages.ts';
 import * as browserView from '../lib/concept-browser-view.ts';
 import * as permissions from '../lib/permissions.ts';
 import * as conceptDomains from '../lib/concept-domains.ts';
+import * as conceptKinds from '../lib/concept-kinds.ts';
 import * as domains from '../lib/domains.ts';
 import { fr } from '../lib/i18n/dictionaries/fr.ts';
 const require = createRequire(import.meta.url);
@@ -61,6 +62,7 @@ async function page(query, candidates=rows, cookie, role=null) {
     'react-dom':{preload:(href,options)=>preloads.push({href,options})},
     'next/headers':{cookies:async()=>({get:name=>name===browserView.CONCEPT_BROWSER_VIEW_COOKIE&&cookie?{value:cookie}:undefined})},
     '@/lib/concept-browser-view':browserView,
+    '@/lib/concept-kinds':conceptKinds,
     'react/jsx-runtime':require('react/jsx-runtime'),
     '@prisma/client':require('@prisma/client'),
     '@/lib/concept-pagination':pagination, '@/lib/concept-domains':conceptDomains,
@@ -152,6 +154,13 @@ test('every role can choose map or list and the remembered choice is preserved',
   }
 });
 
+
+test('the Domain kind filters the list independently of the subject', async () => {
+  const candidates = rows.slice(0, 4).map(row => ({ ...row, kind: row.id <= 2 ? 'DOMAIN' : 'DEFINITION' }));
+  const result = await page({ view: 'list', kind: 'DOMAIN', domain: 'geometry' }, candidates);
+  assert.deepEqual(result.ids, ['1']);
+  assert.ok(result.elements.some(e => e.props.value === 'DOMAIN' && e.props.children === 'Domaine'));
+});
 
 test('actual concept list includes secondary domains once and respects the primary and status filters',async()=>{
   const candidates=rows.slice(0,4).map(row=>({...row,domainCode:'algebra',domainCodes:row.id<=2?['algebra','general-topology']:['algebra'],status:row.id<=2?'USABLE':'STUB'}));

@@ -19,6 +19,32 @@ const expect = baseExpect.configure({ timeout: 10000 });
 const image = baseURL + "/art/birch-grove.jpg";
 const path = "/explorations/" + prefix;
 
+// Measuring just the float doesn't catch WebKit drawing text underneath it.
+async function assertWrapping(figure, side) {
+  // Moving a widget creates a new lazy image, even for an already cached URL.
+  await figure.locator("img").evaluate(img => img.decode());
+  const layout = await figure.evaluate((el, side) => {
+    const editor = el.classList.contains("cm-md-image");
+    const text = editor ? el.closest(".cm-line").nextElementSibling : el.parentElement;
+    const photo = el.querySelector("img").getBoundingClientRect();
+    const caption = el.querySelector("figcaption, .mw-figure-caption").getBoundingClientRect();
+    const lines = [];
+    for (const node of text.childNodes) {
+      if (node.nodeType !== Node.TEXT_NODE || !node.textContent.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      lines.push(...range.getClientRects());
+    }
+    const beside = lines.filter(r => r.bottom > photo.top + 2 && r.top < caption.bottom - 2);
+    return {
+      above: lines.some(r => r.bottom <= photo.top && r.width > text.clientWidth * .75),
+      beside: beside.length > 1,
+      overlap: beside.some(r => side === "left" ? r.left < photo.right : r.right > photo.left)
+    };
+  }, side);
+  assert.deepEqual(layout, { above: true, beside: true, overlap: false });
+}
+
 try {
   const author = await db.user.create({ data: {
     role: "MODERATOR", username: prefix, profileSlug: prefix, displayName: "Auteur de test", emailVerifiedAt: new Date(),
@@ -30,13 +56,26 @@ try {
   const part = await db.libraryReferencePage.create({ data: { referenceId: ref.id, key: "livre-1",
     translations: { create: { language: "fr", title: "Livre I", markdown: "Définitions", html: "Définitions" } } } });
   const draft = await db.libraryReference.create({ data: { ...book, status: "DRAFT", dedupeKey: prefix + "-draft", slug: prefix + "-draft" } });
-  const options = { placement: "right", caption: "Une forêt de $n$ arbres", key: "forest01",
+  const options = { placement: "right", inset: 12, rows: 4, caption: "Une forêt de $n$ arbres", key: "forest01",
     credit: "Illustration de test", license: "CC BY", source: "https://example.org/a", reference: ref.id, page: part.id };
   const picture = "![Arbres](" + markdownImageSrcWithWidth(image, 38, true, options) + ")";
   const bodyMarkdown = [
     "Observons la [figure](#mw-figure-forest01).",
     picture + "\nUne forêt est un graphe sans cycle. Chacune de ses composantes connexes est un arbre. " +
-      "Si on retire une feuille et son unique arête, la composante restante ne contient toujours aucun cycle.",
+      "Choisissons un arbre qui contient au moins deux sommets et suivons un chemin aussi long que possible. " +
+      "Son dernier sommet est une feuille. En effet, si ce sommet avait un autre voisin, on pourrait soit prolonger " +
+      "le chemin, soit revenir sur un sommet déjà visité. Dans ce dernier cas, on aurait dessiné un cycle. " +
+      "Si on retire la feuille et son unique arête, la composante restante ne contient toujours aucun cycle. " +
+      "Elle reste connexe car un chemin entre deux autres sommets ne passe jamais par la feuille. " +
+      "Le nombre de sommets et le nombre d’arêtes diminuent donc chacun d’une unité. " +
+      "Reprenons alors notre arbre et supprimons une feuille à la fois, jusqu’à obtenir un sommet isolé. " +
+      "Combien de feuilles avons-nous retirées en tout ? Chaque sommet retiré emporte une arête, et le dernier sommet " +
+      "n’en possède plus aucune. Cet argument ne dépend pas du choix de la feuille à chaque étape. " +
+      "On retrouve ainsi une propriété fondamentale des arbres finis. Chaque arbre possède exactement une arête " +
+      "de moins que de sommets. Pour une forêt, il suffit d’appliquer le même raisonnement à chacun des arbres " +
+      "et d’additionner les résultats. On retranche une unité pour chaque composante connexe, même si celle-ci " +
+      "se réduit à un sommet isolé. Imaginons par exemple deux arbres ayant respectivement trois et cinq sommets. " +
+      "Le premier possède deux arêtes et le second quatre. Leur réunion disjointe possède donc six arêtes pour huit sommets.",
     "On peut donc raisonner par récurrence sur le nombre de sommets.",
     "$$|E|=|V|-k$$",
     "## Un autre exemple",
@@ -76,6 +115,8 @@ try {
       await page.screenshot({path: dir + "/" + name + "-reading.png"});
       const link = page.locator(".mw-figure-link");
       await expect(link).toHaveText("figure 1");
+      // Wait for the client viewer to handle the anchor on slower devices.
+      await page.waitForLoadState("networkidle");
       await link.click();
       const dialog = page.locator(".mw-image-viewer[open]");
       await expect(dialog.getByText("Éléments · Livre I")).toHaveAttribute("href", /part=livre-1/);
@@ -124,10 +165,16 @@ try {
       }
       console.log(name, "published layout, restricted sources, numbered links, viewer, zoom and swipe OK");
 
+      if (!fr) await page.setViewportSize({ width: 1360, height: 850 });
+      await assertWrapping(first, "right");
+      await page.setViewportSize({ width, height: 850 });
       await page.goto(path + "/edit");
-      const widgets = page.locator(".cm-md-image");
-      await expect(widgets).toHaveCount(2);
-      const last = widgets.last();
+      // CodeMirror only mounts widgets near the viewport on long pages.
+      const editor = page.locator(".cm-content").filter({ has: page.locator('img[alt="Arbres"]') }).first();
+      await editor.evaluate(el => el.scrollIntoView({ block: "end" }));
+      const last = page.locator('.cm-md-image:has(img[alt="Exemple"])');
+      await expect(last).toBeVisible();
+      await last.locator("img").hover();
       await last.locator(".cm-md-image-border-toggle input").check();
       const markdown = page.locator("textarea[name=bodyMarkdown]").first();
       await expect(markdown).toHaveValue(/mw-width-32&mw-border "Auteur \| CC0 \| https:\/\/example.org"/);
@@ -163,6 +210,7 @@ try {
       await expect(markdown).toHaveValue(source);
       await last.scrollIntoViewIfNeeded();
       await page.screenshot({path: dir + "/" + name + "-editor.png"});
+      await last.locator("img").hover();
       const handle = last.locator(".cm-md-image-move");
       const destination = page.locator(".cm-line").filter({hasText: "Après"}).last();
       const dest = await destination.boundingBox(), drag = await handle.boundingBox();
@@ -175,6 +223,40 @@ try {
       await page.keyboard.press("Control+z");
       await expect(markdown).toHaveValue(source);
       await fits();
+
+      // Move the image itself within a single paragraph, without changing its text.
+      await page.setViewportSize({ width: 1360, height: 850 });
+      const original = page.locator('.cm-md-image:has(img[alt="Arbres"])');
+      const photo = original.locator("img");
+      await photo.evaluate(el => el.scrollIntoView({ block: "center" }));
+      await expect.poll(() => photo.evaluate(el => el.naturalWidth)).toBeGreaterThan(0);
+      await assertWrapping(original, "right");
+      const a = await photo.boundingBox();
+      const x = a.x + a.width / 2, y = a.y + a.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x - a.width, y + 56, { steps: 10 });
+      await expect(page.locator(".mw-figure-drop")).toBeVisible();
+      await page.mouse.up();
+      await page.mouse.move(0, 0);
+      await expect(original).toHaveAttribute("data-placement", "left");
+      await expect(form).toHaveCount(0);
+      const moved = await markdown.inputValue();
+      const raw = moved.match(/!\[Arbres\]\((\S+?)\)/)[1];
+      const result = markdownImageSizingFromSrc(raw).figure;
+      assert.ok(result.inset > 0 && result.inset < 50 && result.rows > options.rows);
+      assert.equal(result.key, options.key);
+      assert.equal(result.credit, options.credit);
+      assert.equal(result.caption, options.caption);
+      assert.equal(moved.replace("![Arbres](" + raw + ")", picture), source);
+      await assertWrapping(original, "left");
+      await page.screenshot({path: dir + "/" + name + "-wrapped.png"});
+      await page.keyboard.press("Control+z");
+      await expect(markdown).toHaveValue(source);
+      await original.locator(".cm-md-image-move").press("ArrowLeft");
+      await expect(markdown).not.toHaveValue(source);
+      await page.keyboard.press("Control+z");
+      await expect(markdown).toHaveValue(source);
       assert.deepEqual(errors, []);
       console.log(name, "settings, attribution, movement, undo and private draft OK");
     } finally { await browser.close(); }

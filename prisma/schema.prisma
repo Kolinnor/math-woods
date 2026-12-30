@@ -59,6 +59,7 @@ enum ConceptKind {
   THEOREM
   INTUITIVE_NOTION
   NOTATION
+  DOMAIN
 }
 
 enum LibraryStatus {

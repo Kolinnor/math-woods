@@ -35,6 +35,7 @@ for(const [engineName,engine] of [['chromium',chromium],['webkit',webkit]]) {
    await page.evaluate(({locale,value})=>window.mount(locale,value),{locale,value:sourceText});
    const source=page.locator('.markdown-editor').nth(0), target=page.locator('.markdown-editor').nth(1);
    const copy=source.getByRole('button',{name:locale==='fr'?'Copier l’image':'Copy image',exact:true});
+   await source.locator('.cm-md-image img').hover();
    await copy.click();
    await source.getByRole('status').filter({hasText:locale==='fr'?'Image copiée':'Image copied'}).waitFor();
    assert.equal(await page.evaluate(()=>window.clipboardText),markdown);
@@ -45,15 +46,18 @@ for(const [engineName,engine] of [['chromium',chromium],['webkit',webkit]]) {
    await source.locator('.cm-content').click({position:{x:3,y:3}});
    const pasted=target.locator('.cm-md-image');await pasted.waitFor();
    assert.equal(await pasted.locator('img').getAttribute('src'),imageUrl);
-   assert.equal(await pasted.locator('figcaption').textContent(),'Une figure');
+   assert.equal(await pasted.locator('img').getAttribute('alt'),'Une figure');
+   assert.equal(await pasted.locator('figcaption').count(),0);
    assert.equal(await pasted.evaluate(el=>el.style.width),'45%');
    assert.ok(await pasted.evaluate(el=>el.classList.contains('has-border')));
    // The next copy must read the updated source, not a stale URL or widget snapshot.
+   await source.locator('.cm-md-image img').hover();
    await source.locator('.cm-md-image-border-toggle input').uncheck();
    const updated=(await page.locator('[name=source]').inputValue()).split('\n')[2];
    assert.ok(!updated.includes('mw-border'));assert.ok(updated.includes('mw-width-45'));
    assert.ok(updated.endsWith(' "Titre de l’image")'));
    await target.locator('.cm-content').click({position:{x:3,y:3}});
+   await source.locator('.cm-md-image img').hover();
    await copy.click();await page.waitForFunction(value=>window.clipboardText===value,updated);
    for(const mode of ['denied','missing']) {
     await page.evaluate(mode=>window.clipboardMode=mode,mode);

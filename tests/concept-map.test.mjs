@@ -54,6 +54,14 @@ function concept(slug, overrides = {}) {
 const link = (source, targetSlug) => ({ sourceId: source.id, targetSlug });
 const emptyLayout = { signature: 'test', positions: new Map() };
 
+test('a domain concept keeps its kind on the map independently of its subject area', () => {
+  const algebra = concept('algebre', { kind: 'DOMAIN', domainCode: 'algebra' });
+  const graph = buildConceptMapGraph({ concepts: [algebra], links: [], redirects: [] }, 'fr');
+  const payload = buildConceptMapPayload(prepareConceptMap(graph, emptyLayout), 1);
+  assert.deepEqual(payload.nodes.kind, [4]);
+  assert.equal(payload.domains[payload.nodes.domain[0]].code, 'algebra');
+});
+
 function seededRandom(seed) {
   let state = seed;
   return () => ((state = (state * 1103515245 + 12345) % 2147483648) / 2147483648);

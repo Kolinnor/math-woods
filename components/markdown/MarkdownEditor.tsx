@@ -72,6 +72,9 @@ import {
   type MarkdownHeadingShortcuts
 } from "@/lib/markdown-shortcuts";
 import {
+  figureInset,
+  isWrapped,
+  MAX_WRAP_WIDTH,
   legacyImageInfo,
   pastedFigures,
   type FigureOptions,
@@ -254,7 +257,7 @@ function appendToolbarIcon(button: HTMLButtonElement, icon: MarkdownImageToolbar
   button.appendChild(svg);
 }
 
-type LinkTargetType = "all" | EditorLinkType;
+type LinkTargetType = "all" | "page" | EditorLinkType;
 type LinkSuggestion = EditorLinkSuggestion;
 
 type ImageUploadResponse = {
@@ -268,6 +271,7 @@ type ImageUploadResponse = {
 
 type MarkdownEditorProps = {
   name: string;
+  articlePages?: { current: number; names: string[] };
   initialValue?: string;
   onValueChange?: (value: string) => void;
   minHeight?: string;
@@ -565,16 +569,21 @@ class MarkdownImageWidget extends WidgetType {
     return other.markdown === this.markdown && other.from === this.from && other.to === this.to;
   }
 
+  private imageMarkup(width: number, options: FigureOptions, bordered = this.bordered,
+    alt = this.alt, removeLegacy = false) {
+    const url = markdownImageSrcWithWidth(this.src, width, bordered, options);
+    const suffix = removeLegacy ? ")" : parseMarkdownImage(this.markdown)!.suffix;
+    return "![" + alt + "](" + url + suffix;
+  }
+
   private replaceImage(view: EditorView, width: MarkdownImageWidth, bordered = this.bordered,
     options = this.options, alt = this.alt, removeLegacy = false) {
     if (!view.dom.isConnected || view.state.doc.sliceString(this.from, this.to) !== this.markdown) return false;
-    const url = markdownImageSrcWithWidth(this.src, width, bordered, options);
-    const suffix = removeLegacy ? ")" : parseMarkdownImage(this.markdown)!.suffix;
     view.dispatch({
       changes: {
         from: this.from,
         to: this.to,
-        insert: "![" + alt + "](" + url + suffix
+        insert: this.imageMarkup(width, options, bordered, alt, removeLegacy)
       },
       selection: { anchor: this.from },
       scrollIntoView: true
@@ -614,6 +623,15 @@ class MarkdownImageWidget extends WidgetType {
     });
   }
 
+  private setWidth(element: HTMLElement, width: number) {
+    element.style.width = width + "%";
+    element.style.setProperty("--mw-inset", figureInset(this.options, width) + "%");
+  }
+
+  private resizeWidth(width: number) {
+    return Math.min(normalizeMarkdownImageWidth(width), isWrapped(this.options) ? MAX_WRAP_WIDTH : 100);
+  }
+
   private startResize(
     view: EditorView,
     element: HTMLElement,
@@ -629,7 +647,7 @@ class MarkdownImageWidget extends WidgetType {
     if (parentWidth <= 0) return;
 
     const startX = event.clientX;
-    const startWidth = element.getBoundingClientRect().width;
+    const startWidth = element.querySelector(".cm-md-image-body")!.getBoundingClientRect().width;
     let nextWidth = this.width;
     const handle = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
     handle?.setPointerCapture?.(event.pointerId);
@@ -638,8 +656,8 @@ class MarkdownImageWidget extends WidgetType {
     const updateWidth = (clientX: number) => {
       const delta = (clientX - startX) * horizontalDirection;
       const nextPixels = startWidth + delta;
-      nextWidth = normalizeMarkdownImageWidth((nextPixels / parentWidth) * 100);
-      element.style.width = `${nextWidth}%`;
+      nextWidth = this.resizeWidth((nextPixels / parentWidth) * 100);
+      this.setWidth(element, nextWidth);
       widthLabel.textContent = `${nextWidth}%`;
     };
 
@@ -657,7 +675,7 @@ class MarkdownImageWidget extends WidgetType {
       window.removeEventListener("pointerup", handlePointerUp);
       window.removeEventListener("pointercancel", handlePointerCancel);
       element.classList.remove("cm-md-image-resizing");
-      element.style.width = `${this.width}%`;
+      this.setWidth(element, this.width);
       widthLabel.textContent = `${this.width}%`;
       handle?.releasePointerCapture?.(event.pointerId);
       view.focus();
@@ -686,7 +704,10 @@ class MarkdownImageWidget extends WidgetType {
   }
 
   toDOM(view: EditorView) {
-    const element = document.createElement("figure");
+    const element = document.createElement("span");
+    const body = document.createElement("figure");
+    body.className = "cm-md-image-body";
+    element.appendChild(body);
     element.className = `cm-md-image${this.bordered ? " has-border" : ""}`;
     const fr = document.documentElement.lang === "fr";
     element.dataset.placement = this.options.placement ?? "center";
@@ -694,7 +715,8 @@ class MarkdownImageWidget extends WidgetType {
     if (line.from === this.from && line.to === this.to) element.dataset.alone = "";
     const settingsLabel = fr ? "Réglages de l’image" : "Image settings";
     element.title = settingsLabel;
-    element.style.width = `${this.width}%`;
+    this.setWidth(element, this.width);
+    if (this.options.rows) element.style.setProperty("--mw-rows", String(this.options.rows));
 
     const image = document.createElement("img");
     image.src = this.src;
@@ -702,14 +724,18 @@ class MarkdownImageWidget extends WidgetType {
     image.loading = "lazy";
     image.decoding = "async";
     image.draggable = false;
-    image.addEventListener("click", () => this.configure(view));
-    element.appendChild(image);
+    image.addEventListener("load", () => {
+      // WebKit can cache a float's shape at the height of the lazy placeholder.
+      // Only enable the contour once the image has its intrinsic dimensions.
+      element.dataset.loaded = "";
+      view.requestMeasure();
+    });
+    body.appendChild(image);
 
-    if (this.options.caption || this.alt) {
+    if (this.options.caption && !this.options.hideCaption) {
       const caption = document.createElement("figcaption");
-      if (this.options.caption) caption.innerHTML = figureCaptionHtml(this.options.caption);
-      else caption.textContent = this.alt;
-      element.appendChild(caption);
+      caption.innerHTML = figureCaptionHtml(this.options.caption);
+      body.appendChild(caption);
     }
 
     const toolbar = document.createElement("div");
@@ -720,10 +746,11 @@ class MarkdownImageWidget extends WidgetType {
     settings.addEventListener("click", () => this.configure(view));
     const move = document.createElement("button");
     move.type = "button";
-    appendToolbarIcon(move, "move", fr ? "Déplacer l’image (glisser ou flèches haut et bas)"
-      : "Move image (drag or use up and down arrows)");
+    appendToolbarIcon(move, "move", fr ? "Déplacer l’image (glisser ou utiliser les quatre flèches)"
+      : "Move image (drag or use the four arrow keys)");
     move.classList.add("cm-md-image-move");
-    attachImageMove(move, view, this.from, this.to);
+    attachImageMove(view, element, image, move, this, (width, options) => this.imageMarkup(width, options),
+      () => this.configure(view));
     toolbar.append(settings, move);
 
     const copyButton = document.createElement("button");
@@ -807,7 +834,7 @@ class MarkdownImageWidget extends WidgetType {
     widthLabel.textContent = `${this.width}%`;
     widthLabel.title = fr ? "Faites glisser un coin pour redimensionner" : "Drag an image corner to resize";
     toolbar.appendChild(widthLabel);
-    element.appendChild(toolbar);
+    body.appendChild(toolbar);
 
     const resizeHandles: Array<[string, -1 | 1]> = [
       ["top-left", -1],
@@ -825,7 +852,7 @@ class MarkdownImageWidget extends WidgetType {
         if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
         event.preventDefault();
         event.stopPropagation();
-        this.replaceImage(view, normalizeMarkdownImageWidth(this.width + (event.key === "ArrowRight" ? 5 : -5)));
+        this.replaceImage(view, this.resizeWidth(this.width + (event.key === "ArrowRight" ? 5 : -5)));
       });
       handle.addEventListener("pointerdown", (event) => {
         this.startResize(view, element, widthLabel, event, direction);
@@ -834,7 +861,7 @@ class MarkdownImageWidget extends WidgetType {
         event.preventDefault();
         event.stopPropagation();
       });
-      element.appendChild(handle);
+      body.appendChild(handle);
     }
 
     element.addEventListener("mousedown", (event) => {
@@ -1542,6 +1569,7 @@ const previewFocusEvents = EditorView.domEventHandlers({
 
 export function MarkdownEditor({
   name,
+  articlePages,
   initialValue = "",
   onValueChange,
   minHeight = "14rem",
@@ -1584,6 +1612,8 @@ export function MarkdownEditor({
   const openLinkMenuRef = useRef<((x: number, y: number) => void) | null>(null);
   const [linkMenuPosition, setLinkMenuPosition] = useState<LinkMenuPosition | null>(null);
   const [linkTargetType, setLinkTargetType] = useState<LinkTargetType>("all");
+  const [linkPage, setLinkPage] = useState(0);
+  const pageTargetRef = useRef<HTMLSelectElement | null>(null);
   const [linkTarget, setLinkTarget] = useState("");
   const [linkText, setLinkText] = useState("");
   const [linkSuggestions, setLinkSuggestions] = useState<LinkSuggestion[]>([]);
@@ -1807,7 +1837,7 @@ export function MarkdownEditor({
 
   useEffect(() => {
     if (!linkMenu) return;
-    window.requestAnimationFrame(() => linkTargetInputRef.current?.focus());
+    window.requestAnimationFrame(() => (pageTargetRef.current ?? linkTargetInputRef.current)?.focus());
   }, [linkMenu]);
 
   useEffect(() => {
@@ -1873,7 +1903,7 @@ export function MarkdownEditor({
       window.visualViewport?.removeEventListener("resize", updateAll);
       window.visualViewport?.removeEventListener("scroll", updateAll);
     };
-  }, [linkMenu, linkSuggestions.length, linkSuggestionsLoading, linkTarget]);
+  }, [linkMenu, linkSuggestions.length, linkSuggestionsLoading, linkTarget, linkTargetType]);
 
   useEffect(() => {
     if (confirmDraftSave) { resetSignalRef.current = resetSignal; return; }
@@ -1912,7 +1942,7 @@ export function MarkdownEditor({
   }, [confirmDraftSave, initialValue, resetSignal]);
 
   useEffect(() => {
-    if (!linkMenu) {
+    if (!linkMenu || linkTargetType === "page") {
       setLinkSuggestions([]);
       setLinkSuggestionsLoading(false);
       return;
@@ -2000,14 +2030,16 @@ export function MarkdownEditor({
 
     const selection = view.state.selection.main;
     const selectedText = view.state.doc.sliceString(selection.from, selection.to).trim();
-    const existingLink = parseEditorLink(selectedText);
+    const pageLink = articlePages && selectedText.match(/^\[(.+)\]\(#page-([1-9]\d*)\)$/);
+    const existingLink = pageLink ? null : parseEditorLink(selectedText);
 
     view.focus();
     schedulePreviewFocus(view, true);
-    setLinkTargetType("all");
+    setLinkTargetType(pageLink ? "page" : "all");
+    setLinkPage(Number(pageLink?.[2]) || 0);
     setSelectedLink(existingLink ? { targetType: existingLink.targetType, slug: ensureSlug(existingLink.target, ""), title: existingLink.missingTitle ?? existingLink.target, missingTitle: existingLink.missingTitle, titleHtml: "", aliases: [] } : null);
     setLinkTarget(existingLink?.missingTitle ?? existingLink?.target ?? (selectedText ? cleanWikiLinkTarget(selectedText) : ""));
-    setLinkText(existingLink?.label ?? selectedText);
+    setLinkText(pageLink?.[1] ?? existingLink?.label ?? selectedText);
     setLinkSearchError(false);
     setLinkSuggestions([]);
     setLinkMenu({ x, y, from: selection.from, to: selection.to, selectedText });
@@ -2028,7 +2060,7 @@ export function MarkdownEditor({
     setLinkSuggestionsLoading(false);
     setSelectedLink(null);
     setLinkSearchError(false);
-    window.requestAnimationFrame(() => linkTargetInputRef.current?.focus());
+    window.requestAnimationFrame(() => (pageTargetRef.current ?? linkTargetInputRef.current)?.focus());
   }
 
   function selectLinkSuggestion(suggestion: LinkSuggestion) {
@@ -2041,18 +2073,25 @@ export function MarkdownEditor({
 
   function applyLinkMenu() {
     const view = viewRef.current;
-    if (!view || !linkMenu) return;
+    if (!view || !linkMenu || !canApplyLink) return;
 
-    const insert = selectedLink ? editorLinkMarkup(selectedLink, linkText)
-      : canLinkMissingPage ? missingLink?.markup ?? "" : "";
+    let { from, to } = linkMenu;
+    let insert: string;
+    if (linkTargetType === "page") {
+      // A word selected by double-click can include the following space.
+      const source = view.state.doc.sliceString(from, to);
+      if (source.trim()) {
+        from += source.length - source.trimStart().length;
+        to -= source.length - source.trimEnd().length;
+      }
+      insert = `[${linkText.trim() || "Page " + linkPage}](#page-${linkPage})`;
+    } else {
+      insert = selectedLink ? editorLinkMarkup(selectedLink, linkText) : missingLink?.markup ?? "";
+    }
     if (!insert) return;
     view.dispatch({
-      changes: {
-        from: linkMenu.from,
-        to: linkMenu.to,
-        insert
-      },
-      selection: { anchor: linkMenu.from + insert.length },
+      changes: { from, to, insert },
+      selection: { anchor: from + insert.length },
       effects: setPreviewFocus.of(true),
       scrollIntoView: true
     });
@@ -2170,7 +2209,9 @@ export function MarkdownEditor({
   const canLinkMissingPage = Boolean(missingLink) && availableLinkTypes.includes(linkTargetType) &&
     completedLinkSearch === `${linkTargetType}:${linkTarget.trim()}` &&
     !selectedLink && !linkSuggestionsLoading && !linkSearchError && !hasExactSuggestion;
-  const canApplyLink = Boolean(selectedLink || canLinkMissingPage);
+  const canApplyLink = linkTargetType === "page"
+    ? Boolean(articlePages && linkPage > 0 && linkPage <= articlePages.names.length && linkPage !== articlePages.current)
+    : Boolean(selectedLink || canLinkMissingPage);
   const linkTypeLabels = {
     all: labels.linkTypeAll, concept: labels.linkTypeConcept, problem: labels.linkTypeProblem,
     mathematician: labels.linkTypeMathematician, history: labels.linkTypeHistory, reference: labels.linkTypeReference
@@ -2302,10 +2343,23 @@ export function MarkdownEditor({
             <span>{labels.linkTypeAriaLabel}</span>
             <select value={linkTargetType} onChange={event => changeLinkTargetType(event.target.value as LinkTargetType)}>
               <option value="all">{labels.linkTypeAll}</option>
+              {articlePages && <option value="page">{labels.linkTypeArticlePage}</option>}
               {EDITOR_LINK_TYPES.filter(type => availableLinkTypes.includes(type)).map(type =>
                 <option key={type} value={type}>{linkTypeLabels[type]}</option>)}
             </select>
           </label>
+          {linkTargetType === "page" && articlePages ? (
+            <label>
+              <span>{labels.linkPageDestination}</span>
+              <select ref={pageTargetRef} value={linkPage} onChange={event => setLinkPage(Number(event.target.value))}>
+                <option value={0} disabled>{labels.linkChoosePage}</option>
+                {articlePages.names.map((name, i) =>
+                  <option key={i} value={i + 1} disabled={i + 1 === articlePages.current}>
+                    Page {i + 1}{name && " · " + name}
+                  </option>)}
+              </select>
+            </label>
+          ) : <>
           <label>
             <span className="field-label-with-help">
               {labels.linkSearch}
@@ -2370,6 +2424,7 @@ export function MarkdownEditor({
               <span>{(linkTargetType === "concept" ? labels.newConceptLink : labels.newLibraryLink).replace("{target}", () => cleanLinkTarget)}</span>
               <a href={missingLink.createHref} target="_blank" rel="noreferrer">{labels.createPage}</a>
             </div>}
+          </>}
           </>}
           <details className="markdown-link-menu-text">
             <summary>{labels.linkEditText}</summary>

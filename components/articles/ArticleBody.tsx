@@ -6,7 +6,7 @@ import { HikeReader } from "./HikeReader";
 import { MarkdownBlock } from "@/components/MarkdownBlock";
 import { AsyncMarkdownInline } from "@/components/AsyncMarkdownInline";
 import { ProblemCitations } from "@/components/ProblemCitations";
-import { articleStructure } from "@/lib/article-structure";
+import { articleStructure, resolveArticlePageLinks } from "@/lib/article-structure";
 import { LibraryPagination } from "@/components/library/LibraryPagination";
 import { articlePages } from "@/lib/article-pages";
 import { HIKE_START, withHikeStart } from "@/lib/hike";
@@ -37,7 +37,10 @@ export async function ArticleBody({ text, language, actions, pathname, page, que
     })
   ]);
   const fr = locale === "fr";
-  const sections = bodies.map(html => articleStructure(html, language)), { headings } = sections[0];
+  const sections = bodies.map(html => articleStructure(
+    hike ? html : resolveArticlePageLinks(html, pages.length, query), language
+  ));
+  const { headings } = sections[0];
   const referenceIds = text.citations.flatMap(c => c.referenceId === null ? [] : [c.referenceId]);
   const [problems, citationPages, sources] = await Promise.all([
     resolveProblemLinksForLanguage(sections.flatMap(section => section.parts).flatMap(p => p.problem ? [p.problem] : []), language, { status: "PUBLISHED", listed: true }),

@@ -97,7 +97,7 @@ export default async function ArticlePage({ params, searchParams }: Props) {
     meta={<div className="concept-translation-row">
       <ContentTranslations currentLanguage={entry.language} translations={translations.map(({ language, title, slug }) => ({ language, title, slug }))}
         hrefPrefix="/explorations" page={page} addTranslationLabel={fr ? "Traduire" : "Translate"}
-        createHref={canWrite && !translations.length && !entry.originalId ? atArticlePage("/explorations/new?translate=" + slug, page) : undefined} />
+        createHref={canWrite && (!hike || canModerate) && !translations.length && !entry.originalId ? atArticlePage("/explorations/new?translate=" + slug, page) : undefined} />
     </div>}>
     <ArticleBody text={text} articleId={entry.id} discussion={hike && discussion} language={entry.language} pathname={pathname} page={page} query={{ viewLanguage: entry.language }} actions={
       <div className="essay-toolbar">

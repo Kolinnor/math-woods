@@ -3,6 +3,10 @@ export type MarkdownImageWidth = number;
 export type Placement = "center" | "left" | "right" | "inline";
 export type FigureOptions = {
   placement?: Placement;
+  // Percentage of the free space, measured from the nearest edge.
+  inset?: number;
+  // Wrapped text lines above an image anchored to a long paragraph.
+  rows?: number;
   caption?: string;
   hideCaption?: boolean;
   credit?: string;
@@ -13,6 +17,29 @@ export type FigureOptions = {
   location?: string;
   key?: string;
 };
+
+export const MAX_WRAP_WIDTH = 55;
+export const MAX_WRAP_ROWS = 24;
+
+export function isWrapped({ placement }: FigureOptions) {
+  return placement === "left" || placement === "right";
+}
+
+export function horizontalPosition(figure: FigureOptions) {
+  const inset = figure.inset ?? 0;
+  return figure.placement === "left" ? inset : figure.placement === "right" ? 100 - inset : 50;
+}
+
+export function wrapFigure(figure: FigureOptions, position: number, rows = figure.rows): FigureOptions {
+  const x = Math.round(Math.max(0, Math.min(100, position)) * 10) / 10;
+  return { ...figure, placement: x <= 50 ? "left" : "right",
+    inset: Math.round(Math.min(x, 100 - x) * 10) / 10 || undefined,
+    rows: rows ? Math.min(MAX_WRAP_ROWS, Math.max(0, Math.round(rows))) : undefined };
+}
+
+export function figureInset(figure: FigureOptions, width: number) {
+  return Math.round((100 - Math.min(width, MAX_WRAP_WIDTH)) * (figure.inset ?? 0) * 10) / 1000;
+}
 
 export function imageSourceUrl(value?: string) {
   if (!value) return;
@@ -45,6 +72,10 @@ export function decodeFigure(value?: string): FigureOptions | undefined {
     if (!data || typeof data !== "object" || Array.isArray(data)) return;
     const figure: FigureOptions = {};
     if (["center", "left", "right", "inline"].includes(data.placement)) figure.placement = data.placement;
+    if (isWrapped(figure)) {
+      if (Number.isFinite(data.inset) && data.inset > 0 && data.inset <= 50) figure.inset = data.inset;
+      if (Number.isInteger(data.rows) && data.rows > 0 && data.rows <= MAX_WRAP_ROWS) figure.rows = data.rows;
+    }
     for (const key of ["caption", "credit", "license", "location"] as const) {
       if (typeof data[key] === "string" && data[key].trim()) figure[key] = data[key].trim().slice(0, key === "caption" ? 600 : 240);
     }

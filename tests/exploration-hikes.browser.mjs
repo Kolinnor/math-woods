@@ -56,8 +56,8 @@ async function submit(page, action) {
 }
 
 try {
-  const { page: author, user } = await account("author", "MODERATOR");
-  const { page: guest } = await account("mobile", "MODERATOR", 375);
+  const { page: author, user } = await account("author", "ADMIN");
+  const { page: guest, user: trusted } = await account("mobile", "MODERATOR", 375);
   const { page: other } = await account("reader", "ADMIN", 1440);
   await db.problem.create({ data: {
     slug: prefix, title: "Une projection de $\\mathbb{R}^2$", language: "fr", bodyMarkdown: "Test $y$", bodyHtml: "Test",
@@ -65,6 +65,32 @@ try {
   } });
   await db.concept.create({ data: { slug: prefix, title: "Entrelacs " + prefix, bodyMarkdown: "Une réunion de nœuds.", bodyHtml: "<p>Une réunion de nœuds.</p>",
     status: "USABLE", language: "fr", createdById: user.id } });
+
+  // A trusted user can write an article, but cannot create or convert it into a hike.
+  await editor(guest, "/explorations/new");
+  const deniedHike = async intent => {
+    await expect(guest.locator(".essay-format, .hike-steps")).toHaveCount(0);
+    await guest.locator(".essay-form").evaluate(form => {
+      form.addEventListener("formdata", ({ formData }) => {
+        for (const [key, value] of Object.entries({
+          format: "hike", stepId: "first", stepTitle: "Start", stepBody: "Walk",
+          stepParent: "", stepJoins: "", "stepDifficulty-first": "EASY", domains: "other"
+        })) formData.set(key, value);
+      }, { once: true });
+    });
+    await guest.locator('.essay-actions [value="' + intent + '"]').click();
+    await expect(guest.locator(".essay-actions [role=alert]")).toContainText("Seuls les administrateurs");
+  };
+  await guest.locator("input[name=title]").fill("Article");
+  await guest.locator("textarea[name=summary]").fill("Summary");
+  await deniedHike("draft");
+  assert.equal(await db.explorationArticle.count({ where: { authorId: trusted.id } }), 0);
+  await submit(guest, "draft");
+  const plainDraft = await db.explorationArticle.findFirstOrThrow({ where: { authorId: trusted.id } });
+  await deniedHike("preview");
+  await deniedHike("publish");
+  assert.equal((await db.explorationArticle.findUniqueOrThrow({ where: { id: plainDraft.id } })).version, plainDraft.version);
+  await db.explorationArticle.delete({ where: { id: plainDraft.id } });
 
   // An article becomes a hike and back, with its text.
   await editor(author, "/explorations/new");
@@ -149,7 +175,10 @@ try {
   await editor(author, "/explorations/" + draft.slug + "/edit");
   await submit(author, "publish");
   const path = "/explorations/" + draft.slug;
+  await editor(guest, path + "/edit");
+  await expect(guest.locator(".hike-steps .cm-content").first()).toBeVisible();
   await guest.goto(path);
+  await expect(guest.locator('a[href*="/explorations/new?translate="]')).toHaveCount(0);
   const reader = guest.locator(".hike"), points = guest.locator(".hike-canvas li button"), saved = guest.locator(".hike-status [role=status]");
   const title2 = guest.locator(".hike-step h2");
   // The first page has the summary and the prerequisites.

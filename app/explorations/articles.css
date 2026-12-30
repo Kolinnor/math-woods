@@ -86,12 +86,15 @@
 .essay-composer { min-width: 0; }
 .essay-form-text { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.2rem; }
 .essay-form-text[hidden] { display: none; }
-.essay-page-tools, .essay-page-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+.essay-page-tools, .essay-page-buttons, .essay-page-choice { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
 .essay-page-tools { margin-bottom: .6rem; }
 .essay-page-tools select { width: auto; max-width: 100%; }
+.essay-page-choice { min-width: 0; max-width: min(100%, 25rem); flex-wrap: nowrap; }
+.essay-page-choice .essay-page-picker { min-width: 0; text-overflow: ellipsis; }
+.essay-page-choice .essay-page-name { width: 18rem; min-width: 0; }
 .essay-page-buttons select { width: 7.6rem; }
 .essay-page-tools button { min-height: 2.75rem; }
-.essay-page-buttons button { padding: .5rem; min-width: 2.75rem; }
+.essay-page-buttons button, .essay-page-choice button { padding: .5rem; min-width: 2.75rem; }
 .essay-page-tools > button { margin-left: auto; }
 .essay-form > details { border-top: var(--essay-rule); padding-top: .8rem; }
 .essay-form summary { cursor: pointer; color: var(--essay-green); }
@@ -131,6 +134,7 @@
 .essay-toc nav, .essay-toc-mobile nav { display: grid; gap: .6rem; padding: .65rem 0; font-size: .95rem; line-height: 1.35; overflow-wrap: anywhere; }
 .essay-reading nav a[data-level="3"] { padding-left: .85rem; }
 .essay-paper [id] { scroll-margin-top: 6rem; }
+.essay-paper .prose-math a[href$="#exploration-text"] { color: var(--essay-green); text-decoration: underline; text-underline-offset: .16em; }
 .essay-toolbar + .essay-pre { margin-top: 1.2rem; }
 .essay-pre { min-width: 0; overflow-wrap: anywhere; }
 .essay-pre > div { margin-top: .5rem; overflow-x: auto; }
@@ -189,7 +193,10 @@
   .essay-write-short { display: inline; }
 }
 @media (max-width: 680px) {
+  .essay-page-choice { flex-basis: 100%; max-width: 100%; }
+  .essay-page-choice :is(select,input) { flex: 1; }
   .essay-page-tools > button { margin-left: 0; }
+  .essay-page-tools > button span { display: none; }
   .essay-fields { grid-template-columns: minmax(0, 1fr); }
   .essay-row > :is(.essay-thumbnail-link, .essay-thumbnail) { margin: 0 0 .5rem .7rem; }
   .essay-row .essay-thumbnail { max-width: clamp(4.5rem, 24vw, 8rem); max-height: clamp(3.375rem, 18vw, 6rem); }

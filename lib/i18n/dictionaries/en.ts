@@ -1203,7 +1203,8 @@ export const en = {
       DEFINITION: "Definition",
       THEOREM: "Theorem",
       INTUITIVE_NOTION: "Intuitive notion",
-      NOTATION: "Notation"
+      NOTATION: "Notation",
+      DOMAIN: "Domain"
     },
     anyStatus: "Any status",
     problemLinksFilter: "Problem links",
@@ -1499,6 +1500,9 @@ export const en = {
     addLink: "Add link",
     linkTypeAriaLabel: "Link type",
     linkTypeAll: "All types",
+    linkTypeArticlePage: "Page in this exploration",
+    linkPageDestination: "Destination page",
+    linkChoosePage: "Choose a page…",
     linkTypeMathematician: "Mathematician",
     linkTypeHistory: "Historical milestone",
     linkTypeReference: "Reference",

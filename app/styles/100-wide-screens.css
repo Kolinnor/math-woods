@@ -12,9 +12,158 @@
     --wide-home: calc(1240px + var(--wide-base) + .8 * var(--wide-extra));
   }
 
-  body:has(.home-dashboard, .problems-page-shell, .concepts-page-shell, .problem-detail-shell,
-           .concept-detail-page, .translation-compose-main) :is(.site-nav, .site-footer .site-content-width) {
+  /* Shared navigation and pages built with ForestPageLayout. */
+  .site-nav,
+  .site-footer .site-content-width {
     max-width: calc(var(--site-content-width) + var(--wide-space) * .75);
+  }
+
+  .site-main,
+  .forest-page-hero-content,
+  .forest-page-workspace {
+    max-width: calc(var(--site-content-width) + var(--wide-space) / 2);
+  }
+
+  .forest-page-workspace-with-sidebar {
+    grid-template-columns: minmax(0, 1fr) calc(18rem + var(--wide-sidebar));
+  }
+
+  .forest-page-shell:has(.auth-jumps) :is(.forest-page-hero-content, .forest-page-workspace) {
+    max-width: calc(var(--site-content-width) + var(--wide-space) / 4);
+  }
+
+  .forest-page-workspace-narrow {
+    max-width: calc(860px + var(--wide-space) / 4);
+  }
+
+  /* Keep the width of prose closer to the original line length. */
+  .site-main .forum-shell {
+    max-width: calc(76rem + var(--wide-space) / 3);
+  }
+
+  .site-main .forum-shell:has(.forum-topics) {
+    max-width: calc(76rem + var(--wide-space) / 2);
+  }
+
+  .discussion-page :is(.forest-page-title-strip, .discussion-page-workspace) {
+    max-width: calc(1032px + var(--wide-space) / 3);
+  }
+
+  .site-improvement-detail-workspace {
+    max-width: calc(980px + var(--wide-space) / 3);
+  }
+
+  .legal-page {
+    max-width: calc(60rem + var(--wide-space) / 4);
+  }
+
+  .discussion-page .discussion-post-body .prose-math,
+  .forum-post .prose-math,
+  .concept-contributor-guide,
+  .legal-page {
+    font-size: calc(1.04rem + var(--wide-type));
+  }
+
+  /* Library tabs share one frame, including the filter column. */
+  .library-root .forest-page-shell {
+    --wide-library: var(--wide-catalogue);
+  }
+
+  .library-root .library-entry-page {
+    --wide-library: var(--wide-reading);
+  }
+
+  .library-root .library-editor-page {
+    --wide-library: calc(1080px + var(--wide-space) / 3);
+  }
+
+  .library-root .forest-page-shell :is(.forest-page-hero-content, .forest-page-title-strip, .forest-page-workspace) {
+    max-width: var(--wide-library);
+  }
+
+  .library-catalogue-workspace {
+    grid-template-columns: calc(250px + var(--wide-sidebar)) minmax(0, 1fr);
+  }
+
+  .library-detail-layout {
+    grid-template-columns: minmax(0, 1fr) calc(280px + var(--wide-sidebar));
+  }
+
+  .library-person-grid {
+    grid-template-columns: repeat(auto-fill, minmax(calc(196px + var(--wide-extra) / 24), 1fr));
+  }
+
+  .library-person-card h2 {
+    font-size: calc(1.22rem + var(--wide-type));
+  }
+
+  .library-ledger-row h2 {
+    font-size: calc(1.15rem + var(--wide-type));
+  }
+
+  /* Keep the featured portrait upright as the cards get wider. */
+  .library-spotlight-person {
+    grid-template-columns: min(45%, 14rem + var(--wide-extra) / 20) minmax(0, 1fr);
+  }
+
+  .library-spotlight-portrait :is(.library-portrait-frame, .library-monogram) {
+    min-height: calc(260px + var(--wide-extra) / 14);
+  }
+
+  .library-spotlight-card h3 {
+    font-size: calc(1.4rem + var(--wide-type));
+  }
+
+  .library-spotlight-card .library-excerpt {
+    font-size: calc(14.5px + var(--wide-type));
+  }
+
+  .mathematician-biographical-panel {
+    grid-template-columns: calc(188px + var(--wide-extra) / 20) minmax(0, 1fr);
+  }
+
+  .library-reading-card .prose-math {
+    max-width: calc(70ch + var(--wide-extra) / 7);
+    font-size: calc(17px + var(--wide-type));
+  }
+
+  /* Explorations share the concept catalogue and reading frames. */
+  .essay-row .essay-thumbnail {
+    max-width: calc(11rem + var(--wide-extra) / 12);
+    max-height: calc(8.25rem + var(--wide-extra) / 16);
+  }
+
+  .essay-shell .essay-row .concept-ledger-title-row h2 {
+    font-size: calc(1.75rem + var(--wide-type));
+  }
+
+  .essay-shell .essay-row > p {
+    font-size: calc(1rem + var(--wide-type));
+  }
+
+  .essay-shell.essay-reader {
+    --rail-width: calc(15rem + var(--wide-sidebar));
+  }
+
+  .essay-shell.essay-reader:has(.hike) :is(.forest-page-workspace, .forest-page-title-strip, .forest-page-title-strip .forest-page-hero-content) {
+    max-width: max(min(88rem, 86vw) + var(--wide-sidebar), var(--wide-reading));
+  }
+
+  .essay-reader :is(.essay-history, .essay-discussion, .essay-paper) {
+    max-width: calc(56.75rem + var(--wide-space) / 3);
+  }
+
+  .essay-reader .essay-history:has(~ .essay-reading.has-rail) {
+    justify-self: start;
+  }
+
+  .essay-reader .essay-reading.has-rail > .essay-paper,
+  .essay-reader .essay-reading.has-rail ~ .essay-discussion {
+    max-width: none;
+  }
+
+  .essay-reader .essay-paper .prose-math {
+    font-size: calc(1.05rem + var(--wide-type));
   }
 
   /* Dashboard and its single-column guest variant. */

@@ -43,7 +43,7 @@ import {
 } from "../lib/concept-exercises.ts";
 import { conceptCreationNotificationCopy } from "../lib/concept-creation-notifications.ts";
 import { orderedUniqueIds, overlappingConceptLanguages } from "../lib/concept-merge.ts";
-import { parseConceptKind } from "../lib/concept-kinds.ts";
+import { CONCEPT_KINDS, parseConceptKind } from "../lib/concept-kinds.ts";
 import {
   hasExamplesSection,
   parseContributionTaskKey,
@@ -4256,6 +4256,8 @@ assert.equal(parseConceptExerciseCountMode("unexpected"), "at-least");
 assert.equal(parseConceptKind("THEOREM"), ConceptKind.THEOREM);
 assert.equal(parseConceptKind("INTUITIVE_NOTION"), ConceptKind.INTUITIVE_NOTION);
 assert.equal(parseConceptKind("NOTATION"), ConceptKind.NOTATION);
+assert.equal(parseConceptKind("DOMAIN"), ConceptKind.DOMAIN);
+assert.deepEqual(CONCEPT_KINDS, Object.values(ConceptKind));
 assert.equal(parseConceptKind("unexpected"), ConceptKind.DEFINITION);
 assert.equal(parseConceptKind(undefined, ConceptKind.THEOREM), ConceptKind.THEOREM);
 const multilingualHints = [

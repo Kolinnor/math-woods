@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { browserUUID } from "@/lib/browser-uuid";
 import { figureCaptionHtml } from "@/lib/figure-caption";
-import { imageSourceUrl, type FigureOptions, type Placement } from "@/lib/markdown-images";
+import { horizontalPosition, imageSourceUrl, isWrapped, MAX_WRAP_WIDTH, wrapFigure, type FigureOptions, type Placement } from "@/lib/markdown-images";
 import { useImageSources } from "./useImageSources";
 
 function PlacementIcon({ side }: { side: Placement }) {
@@ -29,7 +29,7 @@ export function ImageSettings({ edit, fr, close }: { edit: ImageEdit; fr: boolea
   const dialog = useRef<HTMLDialogElement>(null);
   const [values, set] = useState(edit.options);
   const [alt, setAlt] = useState(edit.alt);
-  const [width, setWidth] = useState(edit.width);
+  const [width, setWidth] = useState(isWrapped(edit.options) ? Math.min(edit.width, MAX_WRAP_WIDTH) : edit.width);
   const [query, search] = useState("");
   const [error, fail] = useState("");
   const [clipboard, copied] = useState<"ok" | "manual">();
@@ -51,8 +51,8 @@ export function ImageSettings({ edit, fr, close }: { edit: ImageEdit; fr: boolea
   const placement = values.placement ?? "center";
   function place(next: Placement) {
     if (next === "inline" && width > 25) setWidth(15);
-    else if ((next === "left" || next === "right") && width > 55) setWidth(38);
-    set({ ...values, placement: next });
+    else if ((next === "left" || next === "right") && width > MAX_WRAP_WIDTH) setWidth(38);
+    set({ ...values, placement: next, inset: undefined, rows: undefined });
   }
   const link = "[figure](#mw-figure-" + values.key + ")";
   function field(key: "caption" | "credit" | "license" | "source" | "location", label: string, placeholder?: string) {
@@ -85,11 +85,18 @@ export function ImageSettings({ edit, fr, close }: { edit: ImageEdit; fr: boolea
         {choices.map(([value, label]) => <button key={value} type="button" className="secondary"
           aria-pressed={placement === value} onClick={() => place(value)}><PlacementIcon side={value} />{label}</button>)}
       </div>
-      {(placement === "left" || placement === "right") && <small>{fr
-        ? "Le texte contourne l’image quand la colonne est assez large."
-        : "Text wraps around the image when the column is wide enough."}</small>}
+      {isWrapped(values) && <>
+        <label className="mw-figure-range">{fr ? "Position horizontale" : "Horizontal position"}
+          <input type="range" min="0" max="100" step="1" value={horizontalPosition(values)}
+            onChange={e => set(wrapFigure(values, Number(e.target.value)))} />
+          <span>{Math.round(horizontalPosition(values))} %</span>
+        </label>
+        <small>{fr
+          ? "Glissez l’image dans le texte pour la placer. Le texte passe du côté le plus large. Sur petit écran, l’image est centrée."
+          : "Drag the image into position. Text wraps on the wider side. Narrow screens show the image centered."}</small>
+      </>}
       <label className="mw-figure-range">{fr ? "Largeur" : "Width"}
-        <input type="range" min="5" max="100" step="1" value={width} onChange={e => setWidth(Number(e.target.value))} />
+        <input type="range" min="5" max={isWrapped(values) ? MAX_WRAP_WIDTH : 100} step="1" value={width} onChange={e => setWidth(Number(e.target.value))} />
         <span>{width} %</span>
       </label>
       {field("caption", fr ? "Légende" : "Caption", fr ? "Ex. Le triangle $ABC$" : "E.g. Triangle $ABC$")}

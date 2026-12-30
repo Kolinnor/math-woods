@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { articlePageNumber, atArticlePage, submittedArticlePages } from "@/lib/article-pages";
+import { articlePageNames, articlePageNumber, atArticlePage, submittedArticlePageNames, submittedArticlePages } from "@/lib/article-pages";
 import { makeArticleThumbnail } from "@/lib/article-thumbnail";
 import { requireArticleAccess } from "@/lib/article-access";
 import { prisma } from "@/lib/db";
@@ -90,12 +90,19 @@ export async function saveArticleAction(id: number | null, version: number, crea
   if ((id !== null && (!isId(id) || !isId(version))) || (originalId !== null && !isId(originalId)) ||
       !["draft", "preview", "publish"].includes(String(intent)) || !/^[a-zA-Z0-9_-]{8,80}$/.test(creationKey)) return fail(denied);
   const hike = data.get("format") === "hike";
-  let pages, steps: HikeStep[] = [];
+  const checkExistingHike = hike && !canUseAdminTools(user);
+  const hikeDenied = fr ? "Seuls les administrateurs peuvent créer une randonnée."
+    : "Only administrators can create a hike.";
+  if (checkExistingHike && id === null) return fail(hikeDenied);
+  let pages, steps: HikeStep[] = [], pageNames: string[] = [];
   try {
     if (hike) {
       steps = submittedSteps(data, fr);
       pages = [boundedText(stepsToMarkdown(steps), CONTENT_LIMITS.article, "Article")];
-    } else pages = submittedArticlePages(data, publish, fr);
+    } else {
+      pages = submittedArticlePages(data, publish, fr);
+      pageNames = submittedArticlePageNames(data, pages.length, fr);
+    }
   } catch (error) {
     if (error instanceof Error) return fail(error.message);
     throw error;
@@ -131,7 +138,7 @@ export async function saveArticleAction(id: number | null, version: number, crea
       await acquireTransactionLock(tx, key);
       const current = id ? await tx.explorationArticle.findUnique({
         where: { id }, select: {
-          authorId: true, language: true, slug: true, version: true, hiddenAt: true, publishedAt: true,
+          id: true, authorId: true, language: true, slug: true, version: true, hiddenAt: true, publishedAt: true,
           revision: true, originalId: true, thumbnail: true, draftThumbnail: true, editors: { select: { id: true } }, draft: true, citations: true
         }
       }) : null;
@@ -145,6 +152,18 @@ export async function saveArticleAction(id: number | null, version: number, crea
       } else if (current && (!canEditArticleDraft(user.id, current) || (publish && !owner))) {
         throw new ArticleError(denied);
       }
+      // Only a published hike can be revised as a hike by a non-admin.
+      // For draft saves and previews, use the existing draft when available.
+      const needsBaseline = checkExistingHike || !owner;
+      let baseline = needsBaseline && !publish ? current?.draft : null;
+      if (needsBaseline && !baseline && current?.publishedAt) {
+        const revision = await tx.explorationArticleRevision.findUniqueOrThrow({
+          where: { articleId_version: { articleId: current.id, version: current.revision } }, select: { snapshot: true }
+        });
+        baseline = revision.snapshot;
+      }
+      const previousText = baseline ? articleSnapshot(baseline) : null;
+      if (checkExistingHike && !previousText?.steps.length) throw new ArticleError(hikeDenied);
       const previous = draftMetadata(direct ? null : current?.draft);
       if (publish && previous.outdated && data.get("overwrite") !== "on") throw new ArticleError(fr
         ? "Vérifiez la version publiée avant de la remplacer par ce brouillon."
@@ -185,7 +204,7 @@ export async function saveArticleAction(id: number | null, version: number, crea
           throw new ArticleError(fr ? "Une référence est indisponible ou incomplète." : "A reference is unavailable or incomplete.");
         }
       }
-      const snapshot = text as unknown as Prisma.InputJsonObject;
+      const snapshot = { ...text, ...(pageNames.length ? { pageNames } : {}) } as unknown as Prisma.InputJsonObject;
       // Granting edit access cannot put an article on someone else's profile.
       // Only a collaborator's own authenticated save can earn a credit.
       const writers = new Set(Array.isArray(previous.writers)
@@ -193,11 +212,10 @@ export async function saveArticleAction(id: number | null, version: number, crea
       let changedByEditor = false;
       if (!owner && current) {
         // Opening a preview saves the form, even when the editor changed nothing.
-        const baseline = (direct ? null : current.draft) ?? (await tx.explorationArticleRevision.findUniqueOrThrow({
-          where: { articleId_version: { articleId: id!, version: current.revision } }, select: { snapshot: true }
-        })).snapshot;
-        changedByEditor = !isDeepStrictEqual(articleSnapshot(baseline), text);
-        if (direct && !changedByEditor) throw new ArticleError(fr
+        changedByEditor = !isDeepStrictEqual(previousText, text);
+        // A rename alone can be saved but doesn't grant a writing credit.
+        if (direct && !changedByEditor && isDeepStrictEqual(pageNames,
+          articlePageNames(draftMetadata(baseline).pageNames, pages.length))) throw new ArticleError(fr
           ? "Aucune modification à publier." : "There are no changes to publish.");
         if (changedByEditor) writers.add(user.id);
       }

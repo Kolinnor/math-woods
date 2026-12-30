@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { AdditionalConceptLinksEditor } from "@/components/AdditionalConceptLinksEditor";
 import { ForestPageLayout } from "@/components/ForestPageLayout";
 import { ArticleTextEditor } from "./ArticleTextEditor";
-import { articlePageNumber, articlePages } from "@/lib/article-pages";
+import { articlePageNames, articlePageNumber, articlePages } from "@/lib/article-pages";
 import { ProblemCitationEditor } from "@/components/ProblemCitationEditor";
 import { ProblemDomainPicker } from "@/components/ProblemDomainPicker";
 import { articleAccess, articleEditorFilter, articleSnapshot, articleUrl, canEditArticleDraft, draftMetadata, emptyArticle, publicArticle } from "@/lib/articles";
@@ -15,7 +15,7 @@ import { prisma } from "@/lib/db";
 import { PROBLEM_DOMAINS, translatedDomainOptions } from "@/lib/domains";
 import { requireDraftSession } from "@/lib/draft-session";
 import { getInterfaceLocale, getTranslations } from "@/lib/i18n/server";
-import { canUseModerationTools } from "@/lib/permissions";
+import { canUseAdminTools, canUseModerationTools } from "@/lib/permissions";
 import { prepareMarkdownCollectionForTranslation } from "@/lib/translated-markdown";
 import { displayNameForUser } from "@/lib/user-display";
 import { ArticleForm } from "./ArticleForm";
@@ -47,10 +47,14 @@ export async function ArticleEditor({ slug, query }: { slug?: string; query: Rec
   const text = entry ? articleSnapshot(draft ?? entry.revisions[0].snapshot)
     : source ? articleSnapshot(source.revisions[0].snapshot) : emptyArticle;
   const hike = text.steps.length > 0;
+  const canCreateHike = canUseAdminTools(user);
+  if (source && hike && !canCreateHike) notFound();
   const texts = [text.prerequisites, ...(hike ? text.steps.map(step => step.bodyMarkdown) : articlePages(text))];
   const [prerequisites, ...pages] = source ? await prepareMarkdownCollectionForTranslation(texts, language) : texts;
   const steps = text.steps.map((step, i) => ({ ...step, bodyMarkdown: pages[i] }));
   const page = articlePageNumber(query.page, hike ? 1 : pages.length);
+  const pageNames = entry && !hike
+    ? articlePageNames(draftMetadata(draft ?? entry.revisions[0].snapshot).pageNames, pages.length) : [];
   // Only the author can invite people. Filter public names locally while typing.
   const [topics, candidates] = await Promise.all([
     resolveAdditionalConceptLinks(text.topics, language),
@@ -94,7 +98,8 @@ export async function ArticleEditor({ slug, query }: { slug?: string; query: Rec
         </label>
       </div>
       <label>{fr ? "Résumé pour la liste des explorations" : "Summary for the explorations list"}<textarea name="summary" defaultValue={text.summary} maxLength={500} rows={2} /></label>
-      <ArticleTextEditor pages={hike ? [] : pages} steps={steps} start={page} draftKey={key} fr={fr} />
+      <ArticleTextEditor canChooseFormat={canCreateHike || hike} pages={hike ? [] : pages} pageNames={pageNames}
+        steps={steps} start={page} draftKey={key} fr={fr} />
       <ProblemDomainPicker domains={translatedDomainOptions(PROBLEM_DOMAINS, t.home.domainLabels)}
         initialValues={text.domainCodes} inputName="domains" label={t.problems.domainPicker.domains}
         labels={t.problems.domainPicker} locale={locale} maxDomains={3} showSubdomains allowEmpty helpText={null} showSpoilerToggle={false} />
