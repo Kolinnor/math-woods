@@ -164,7 +164,7 @@ try {
   await guest.locator(".hike-ways button", { hasText: "Le diagramme" }).click();
   await expect(title2).toHaveText("Le diagramme");
   await expect(guest.locator(".hike-prerequisites")).toHaveCount(0);
-  await expect(guest.locator(".hike-ground")).toHaveAttribute("data-ready", "worker");
+  await expect(guest.locator(".hike-land")).toBeVisible();
   await expect(points.nth(2)).toBeDisabled();
   await guest.locator(".hike-ways button", { hasText: "Fausse piste" }).click();
   await expect(guest.locator(".hike-end")).toContainText("demi-tour");
@@ -244,11 +244,11 @@ try {
   await author.setViewportSize({ width: 1440, height: 950 });
   let time = Date.now();
   await author.goto("/explorations/" + long.slug);
-  const near = author.locator(".hike-canvas li"), heading = author.locator(".hike-step h2"), painted = author.locator(".hike-ground");
+  const near = author.locator(".hike-canvas li"), heading = author.locator(".hike-step h2"), painted = author.locator(".hike-land");
   await expect(near).toHaveCount(101);
   const tall = page => page.locator(".hike-scroll").evaluate(box => box.scrollHeight - box.clientHeight);
   assert.equal(await tall(author), 0);
-  await expect(painted).toHaveAttribute("data-ready", "worker");
+  await expect(painted).toBeVisible();
   console.log("  first landscape after", Date.now() - time, "ms");
   await author.locator(".hike-ways button", { hasText: "Halte 1" }).click();
   await author.locator(".hike-ways button", { hasText: "Halte 3" }).click();
@@ -271,12 +271,11 @@ try {
   await expect(heading).toHaveText("Halte 4");
   await scroll.evaluate(box => { box.scrollLeft = box.scrollWidth; });
   await expect(last).toBeInViewport();
-  await expect(painted).toHaveAttribute("data-ready", "worker", { timeout: 60000 });
-  assert.ok(await painted.locator("canvas").count() <= 7, "only the tiles nearby are kept on the page");
+  await expect(painted).toBeVisible();
   await author.locator(".hike-map").screenshot({ path: "runtime/xa-long-end.png" });
   await author.getByRole("button", { name: "Revenir au randonneur" }).click();
   await expect(near.filter({ hasText: /Halte 4(?!\d)/ })).toBeInViewport();
-  await expect(painted).toHaveAttribute("data-ready", "worker");
+  await expect(painted).toBeVisible();
   await author.locator(".hike-map").screenshot({ path: "runtime/xa-long.png" });
   await author.getByRole("button", { name: "Étape précédente" }).click();
   await expect(heading).toHaveText("Halte 3");
@@ -293,7 +292,7 @@ try {
       domainCodes: snapshot.domainCodes, publishedAt: new Date(), revision: 1, revisions: { create: { version: 1, snapshot: { ...snapshot, title: "Éventail " + count, steps: fan } } } } });
     await author.goto("/explorations/" + made.slug);
     await expect(near).toHaveCount(count + 2);
-    await expect(painted).toHaveAttribute("data-ready", "worker", { timeout: 60000 });
+    await expect(painted).toBeVisible();
     assert.equal(await tall(author), 0, count + " steps side by side fit");
     const boxes = await author.locator(".hike-canvas li button").evaluateAll(list => list.map(item => item.getBoundingClientRect()).map(({ x, y, height }) => ({ x, y, height })).sort((a, b) => a.x - b.x || a.y - b.y));
     assert.ok(boxes.every((one, i) => !i || Math.abs(boxes[i - 1].x - one.x) > 1 || boxes[i - 1].y + boxes[i - 1].height <= one.y + 1), count + " steps side by side do not overlap");

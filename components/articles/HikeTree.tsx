@@ -2,23 +2,22 @@
 
 import { Check, ChevronLeft, ChevronRight, Flag, Footprints, House, Lock, Map as MapIcon, Mountain } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
-import { hikeScene, landPainter } from "@/lib/hike-scene";
-import { TILE } from "@/lib/hike-terrain";
+import { hikeDrawing } from "@/lib/hike-drawing";
 import { HIKE_START, HIKE_DIFFICULTIES, hikeChildren, hikeDifficultyLabel, hikeNumber, isHikeOpen, type HikeNode } from "@/lib/hike";
 import { HikeGraph } from "./HikeGraph";
+import { HikeBear, HikeLandscape } from "./HikeLandscape";
 
 export type TreeStep = HikeNode & { title: ReactNode };
 type Props = { steps: TreeStep[]; current: string; completed: string[]; fr: boolean; onSelect: (id: string) => void };
 
 export function HikeTree({ steps, current, completed, fr, onSelect }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
-  const ground = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; left: number; moved: boolean } | null>(null);
   const [available, setAvailable] = useState(0);
   const [whole, setWhole] = useState(false);
   // What lies outside the frame: more to see on the left, on the right, and the hiker.
   const [beyond, setBeyond] = useState({ left: false, right: false, away: false });
-  const { at, paths, width, height, column, row, land } = useMemo(() => hikeScene(steps, available || 1000), [steps, available]);
+  const { at, stand, paths, width, height, column, row, shapes } = useMemo(() => hikeDrawing(steps, available || 1000), [steps, available]);
   const here = at.get(current)!;
   // Close rows leave less room for the titles: fewer lines, then beside the step.
   const tight = row < 55, lines = row >= 87 ? 3 : row >= 71 ? 2 : 1, small = tight ? .7 : 1;
@@ -32,42 +31,6 @@ export function HikeTree({ steps, current, completed, fr, onSelect }: Props) {
     observer.observe(element);
     return () => observer.disconnect();
   }, [whole]);
-  // The land is painted where the reader looks, then a little further.
-  useEffect(() => {
-    const box = scroller.current, sheet = ground.current;
-    if (!box || !sheet || !available) return;
-    const shown = new Map<number, HTMLCanvasElement>();
-    let frame = 0;
-    const range = () => [Math.floor(box.scrollLeft / TILE), Math.floor((Math.min(width, box.scrollLeft + box.clientWidth) - 1) / TILE)];
-    const check = () => {
-      const [first, last] = range(), seen = Array.from({ length: last - first + 1 }, (_, i) => shown.get(first + i));
-      if (seen.every(Boolean)) sheet.dataset.ready = seen[0]!.dataset.painter; else delete sheet.dataset.ready;
-    };
-    const painter = landPainter(land, (tile, canvas) => {
-      const [first, last] = range();
-      if (tile < first - 2 || tile > last + 2) return;
-      if (shown.get(tile) !== canvas) {
-        shown.get(tile)?.remove();
-        canvas.style.cssText = `left:${tile * TILE}px;width:${Math.min(width - tile * TILE, TILE)}px;height:${height}px`;
-        shown.set(tile, canvas);
-        sheet.append(canvas);
-      }
-      check();
-    });
-    const look = () => {
-      const [first, last] = range();
-      for (const [tile, canvas] of shown) if (tile < first - 2 || tile > last + 2) { canvas.remove(); shown.delete(tile); }
-      check();
-      painter.want([...Array.from({ length: last - first + 1 }, (_, i) => first + i), last + 1, first - 1, last + 2]);
-    };
-    const moved = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(look); };
-    // Let a window being resized settle first.
-    const timer = setTimeout(() => { look(); box.addEventListener("scroll", moved, { passive: true }); }, 120);
-    return () => {
-      clearTimeout(timer); cancelAnimationFrame(frame); box.removeEventListener("scroll", moved); painter.stop();
-      shown.forEach(canvas => canvas.remove()); delete sheet.dataset.ready;
-    };
-  }, [land, available, width, height, whole]);
   useEffect(() => {
     const box = scroller.current;
     // The step before stays in sight, and the next ones have most of the room.
@@ -109,11 +72,13 @@ export function HikeTree({ steps, current, completed, fr, onSelect }: Props) {
   return <figure className="hike-map">
     {whole ? <HikeGraph steps={steps} current={current} completed={completed} fr={fr} onSelect={id => { setWhole(false); onSelect(id); }} />
       : <div className="hike-window">
+        <span className="hike-prototype">{fr ? "Ce visuel est un prototype" : "This artwork is a prototype"}</span>
         {beyond.left && <button type="button" className="secondary hike-turn" onClick={() => turn(-1)} aria-label={fr ? "Voir plus à gauche" : "See further left"}><ChevronLeft size={20} /></button>}
         {beyond.right && <button type="button" className="secondary hike-turn is-right" onClick={() => turn(1)} aria-label={fr ? "Voir plus à droite" : "See further right"}><ChevronRight size={20} /></button>}
         <div className="hike-scroll" ref={scroller} tabIndex={0} role="group" aria-label={fr ? "Paysage de la randonnée, à faire glisser" : "Landscape of the hike, slide to explore"} {...pull}>
         <div className={"hike-canvas" + (tight ? " is-tight" : "")} style={{ width, height, "--hike-lines": lines } as CSSProperties}>
-          <div className="hike-ground" ref={ground} aria-hidden="true" />
+          {/* Drawn once the width is known. */}
+          {available > 0 && <HikeLandscape shapes={shapes} width={width} height={height} />}
           <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
             {/* Only the way already walked is coloured. */}
             {paths.filter(({ from, to }) => completed.includes(from) && (completed.includes(to) || to === current)).map(({ from, to, line }) =>
@@ -136,8 +101,7 @@ export function HikeTree({ steps, current, completed, fr, onSelect }: Props) {
               </li>;
             })}
           </ol>
-          {/* eslint-disable-next-line @next/next/no-img-element -- a tiny local image */}
-          <img className="hike-marker" src="/art/hike-hiker.webp" width={42 * small} height={62 * small} alt="" draggable={false} style={{ left: here.x - 60 * small, top: here.y - 52 * small }} />
+          <HikeBear {...stand.get(current)!} size={small} />
         </div>
         </div>
       </div>}
