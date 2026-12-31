@@ -1090,7 +1090,7 @@ export default async function ProblemsPage({
                         title={authorName}
                         aria-label={authorName}
                       >
-                        <UserAvatar user={problem.author} size={authorAchievement ? "sm" : "xs"} achievement={authorAchievement} />
+                        <UserAvatar user={problem.author} size="sm" achievement={authorAchievement} />
                       </Link>
                     </div>
                   )}
