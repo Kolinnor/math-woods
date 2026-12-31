@@ -66,6 +66,8 @@ async function checkSavedLayout(context, placement, withHeadings = true) {
     "![Forêt](" + url + ")",
     ...(withHeadings ? ["## Un arbre"] : []),
     "Un arbre à $n$ sommets possède $n-1$ arêtes.",
+    // Three blank lines before the next paragraph can put it just below the float.
+    ...(!withHeadings ? ["\n\n**Définition.** Un sommet de degré un est une feuille."] : []),
     "$$|E|=n-1$$",
     "> On peut le démontrer par récurrence.",
     "Un arbre réduit à un sommet n’a aucune arête. Si l’arbre a au moins deux sommets, " +
@@ -94,7 +96,7 @@ async function checkSavedLayout(context, placement, withHeadings = true) {
   await expect(form.locator(".essay-actions [role=status]")).toHaveText(/Brouillon enregistré|Draft saved/);
   // Compare what the author saw with the saved page, including the case
   // where there is no table of contents to fill the public actions column.
-  const widths = [1360, 1920, 2560, 910, 820, 375];
+  const widths = [1360, 1536, 1920, 2560, 910, 820, 375];
   async function measure(root, width) {
     await root.page().setViewportSize({ width, height: 900 });
     await root.locator('img[alt="Forêt"]').evaluate(img => img.decode());
@@ -105,6 +107,7 @@ async function checkSavedLayout(context, placement, withHeadings = true) {
       const img = el.querySelector('img[alt="Forêt"]').getBoundingClientRect();
       const caption = el.querySelector("figcaption, .mw-figure-caption").getBoundingClientRect();
       const paragraph = [...el.querySelectorAll(".cm-line, p")].find(p => p.textContent.startsWith("Un arbre à"));
+      const definition = [...el.querySelectorAll(".cm-md-strong, strong")].find(node => node.textContent === "Définition.");
       const frame = el.closest(".cm-editor");
       const gutter = frame?.querySelector(".cm-gutters").getBoundingClientRect();
       return {
@@ -117,7 +120,12 @@ async function checkSavedLayout(context, placement, withHeadings = true) {
         column: line.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
         type: [style.fontFamily, style.fontSize, getComputedStyle(el).lineHeight],
         photo: [img.width, img.height, caption.bottom - img.top],
-        firstLine: paragraph.getBoundingClientRect().top - img.top
+        firstLine: paragraph.getBoundingClientRect().top - img.top,
+        definition: definition && {
+          left: definition.getBoundingClientRect().left - img.left,
+          top: definition.getBoundingClientRect().top - paragraph.getBoundingClientRect().top,
+          weight: getComputedStyle(definition).fontWeight
+        }
       };
     });
   }
@@ -163,7 +171,14 @@ async function checkSavedLayout(context, placement, withHeadings = true) {
     assert.ok(before.photo.every((size, i) => Math.abs(size - after.photo[i]) <= 1), "Photo and caption at " + width);
     // Stacked mobile images keep their editing controls under the caption.
     if (width > 375) assert.ok(Math.abs(before.firstLine - after.firstLine) <= 1, "Text beside image at " + width);
-    if (!withHeadings) continue;
+    if (!withHeadings) {
+      // Measure from the first paragraph so the mobile edit toolbar cancels out.
+      assert.ok(before.definition && after.definition);
+      assert.equal(before.definition.weight, after.definition.weight);
+      assert.ok(Math.abs(before.definition.top - after.definition.top) <= 1, "Definition height at " + width);
+      assert.ok(Math.abs(before.definition.left - after.definition.left) <= 1, "Definition wrapping at " + width);
+      continue;
+    }
     const geometry = await paper.evaluate((el, placement) => {
       const img = el.querySelector(".mw-figure img").getBoundingClientRect();
       const bounds = selector => {

@@ -13,6 +13,17 @@ const options = { placement: "right", caption: 'L’angle $\\alpha$ & « x »', 
   source: "https://example.org/a?x=3&y=4", reference: 7, page: 5, location: "p. 10" };
 const picture = (values = options) => "![Triangle](" + markdownImageSrcWithWidth(src, 35, true, values) + ")";
 
+test("Article paragraph spacing keeps extra blank lines out of code and math", async () => {
+  const article = text => renderMarkdown(text, undefined, true, undefined, { preserveParagraphGaps: true });
+  const text = "Before.\n\n\n\n**After.**";
+  assert.doesNotMatch(await renderMarkdown(text), /mw-paragraph-gap/);
+  assert.doesNotMatch(await article("Before.\n\nAfter."), /mw-paragraph-gap/);
+  assert.match(await article(text), /mw-paragraph-gap"[^>]*height:2rem/);
+  assert.match(await article("Before.\r\n\r\n\r\nAfter."), /mw-paragraph-gap"[^>]*height:1rem/);
+  assert.doesNotMatch(await article("```text\nBefore.\n\n\n\nAfter.\n```"), /mw-paragraph-gap/);
+  assert.doesNotMatch(await article("$$a\n\n\n\n+b$$"), /mw-paragraph-gap/);
+});
+
 test("Metadata survives resizing, preserves old fragments and never reaches the image request", async () => {
   const sized = markdownImageSrcWithWidth(src, 35, true, options);
   assert.deepEqual(markdownImageSizingFromSrc(markdownImageSrcWithWidth(sized, 45, false)),

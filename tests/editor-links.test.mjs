@@ -9,11 +9,12 @@ import * as links from '../lib/editor-links.ts';
 import * as search from '../lib/reference-search.ts';
 import * as ranking from '../lib/search-ranking.ts';
 import * as library from '../lib/library.ts';
+import * as articles from '../lib/articles.ts';
 import * as permissions from '../lib/permissions.ts';
 import { renderInlineMarkdown } from '../lib/markdown.ts';
 const require = createRequire(import.meta.url);
 
-test('all five destinations preserve custom text and can be reopened', () => {
+test('all link destinations preserve custom text and can be reopened', () => {
   for (const type of links.EDITOR_LINK_TYPES) {
     const target = { targetType: type, slug: 'elements', title: 'Éléments' };
     const markup = links.editorLinkMarkup(target, 'les Éléments $x$');
@@ -30,6 +31,8 @@ test('all five destinations preserve custom text and can be reopened', () => {
 test('PostgreSQL global search respects access, translations, accents, draft visibility and result limits', { skip: !process.env.MW_PGLITE_MODULE && process.env.MW_EDITOR_LINKS_INTEGRATION !== '1' }, async () => {
   await withEditorLinkDatabase(async db => {
     await db.exec(`
+      CREATE TABLE "ExplorationArticle" (id INT, slug TEXT, title TEXT, language TEXT, "publishedAt" timestamp, "hiddenAt" timestamp);
+      INSERT INTO "ExplorationArticle" VALUES (1,'foret','Forêt','fr',now(),null),(2,'foret-draft','Forêt privée','fr',null,null),(3,'foret-hidden','Forêt masquée','fr',now(),now());
       CREATE TABLE "Mathematician" (id INT PRIMARY KEY, slug TEXT, name TEXT, aliases TEXT[], status TEXT);
       CREATE TABLE "MathematicianTranslation" ("mathematicianId" INT, language TEXT, "displayName" TEXT);
       CREATE TABLE "HistoryMilestone" (id INT PRIMARY KEY, slug TEXT, status TEXT);
@@ -52,7 +55,7 @@ test('PostgreSQL global search respects access, translations, accents, draft vis
     let user = { id: 1, role: 'ADMIN' }, language = 'fr', rateLimited = false, dbCalls = 0;
     const code = ts.transpileModule(readFileSync('app/api/links/suggest/route.ts','utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
     const modules = {
-      '@prisma/client': require('@prisma/client'), '@/lib/auth': { getCurrentUser: async () => user }, '@/lib/permissions': permissions,
+      '@prisma/client': require('@prisma/client'), '@/lib/auth': { getCurrentUser: async () => user }, '@/lib/permissions': permissions, '@/lib/articles': articles,
       '@/lib/db': { prisma: { $queryRaw: async sql => { dbCalls++; return (await db.query(sql.text,sql.values)).rows; } } },
       '@/lib/server-language': { getPreferredContentLanguage: async () => language }, '@/lib/rate-limit': { assertRateLimit: async () => { if(rateLimited) throw Error('limit'); } },
       '@/lib/request-security': { clientAddressFromHeaders: () => 'test' }, '@/lib/search-ranking': ranking, '@/lib/reference-search': search,
@@ -88,9 +91,16 @@ test('PostgreSQL global search respects access, translations, accents, draft vis
     language='en';const englishDraft=await (await run('euclide privé','mathematician')).json();assert.equal(englishDraft.results[0].meta,'Draft');data=await (await run('euclide','mathematician')).json();assert.equal(data.results[0].title,'Euclid');
     data=await (await run('pagination','reference')).json();assert.equal(data.results.length,20);
     data=await (await run("x' OR 1=1 --",'reference')).json();assert.deepEqual(data.results,[]);
-    for(const role of [null,'USER','MODERATOR']) {
+    for (const role of ['ADMIN', 'OWNER', 'MODERATOR']) {
+      user={id:1,role};
+      const found=await (await run('foret','exploration')).json();
+      assert.deepEqual(found.results.map(r=>r.slug), ['foret']);
+      if (role==='MODERATOR') assert.deepEqual(found.availableTypes,['concept','problem','exploration']);
+    }
+    for(const role of [null,'USER']) {
       user=role?{id:2,role}:null;const before=dbCalls;
       data=await (await run('euclide')).json();assert.deepEqual(data.availableTypes,['concept','problem']);assert.equal(dbCalls,before);
+      data=await (await run('foret','exploration')).json();assert.deepEqual(data.results,[]);assert.equal(dbCalls,before);
       data=await (await run('euclide','mathematician')).json();assert.deepEqual(data.results,[]);assert.equal(dbCalls,before);
       data=await (await run('euclide','reference')).json();assert.deepEqual(data.results,[]);assert.equal(dbCalls,before);
     }

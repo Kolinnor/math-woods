@@ -2,6 +2,7 @@ import { test } from "node:test";
 import sharp from "sharp";
 import { makeArticleThumbnail } from "../lib/article-thumbnail.ts";
 import assert from "node:assert/strict";
+import { articleChapters } from "../lib/article-chapters.ts";
 import { articlePageLinkChanges } from "../lib/article-page-links.ts";
 import { articleStructure, conceptIntroduction, linkedProblems, resolveArticlePageLinks } from "../lib/article-structure.ts";
 import { articleLinkTarget } from "../lib/article-links.ts";
@@ -18,6 +19,9 @@ test("Exploration links follow pages and keep their text when a destination is r
   assert.equal(remap(source, [1, 3, 4]), "[A](#page-3) [**B**](#page-1) [C](#page-4)");
   const examples = "`[A](#page-2)` ![B](#page-2) [C](/concepts/c#page-2)\n\n```\n[A](#page-2)\n```";
   assert.equal(remap(examples, [2, 1]), examples);
+  const chapter = "[48 propositions](#page-2-section-fin)";
+  assert.equal(remap(chapter, [2, 1]), "[48 propositions](#page-1-section-fin)");
+  assert.equal(remap(chapter, [1, 0]), "48 propositions");
 });
 
 test("Page links stay in the current revision, language or preview", () => {
@@ -30,6 +34,18 @@ test("Page links stay in the current revision, language or preview", () => {
   assert.doesNotMatch(resolveArticlePageLinks(link, 1, {}), /href/);
   const intact = '<a href="#section-introduction">A</a><a href="/concepts/a#page-2">B</a>';
   assert.equal(resolveArticlePageLinks(intact, 2, {}), intact);
+});
+
+test("Chapter picker and table of contents exclude examples and share anchors across pages", () => {
+  const source = "##### **Été**\n\n###### [[anneau|Anneaux]]\n\n##### Été\n\n> ## Citation\n\n~~~\n## Code\n~~~\n\n:::fold Résultat\n## Secret\n:::";
+  const outline = articleChapters(source);
+  assert.deepEqual(outline.map(h => h.id), ["section-ete", "section-anneaux", "section-ete-2"]);
+  const html = "<h5><strong>Été</strong></h5><h6><a>Anneaux</a></h6><h5>Été</h5>";
+  assert.deepEqual(articleStructure(html, "fr", outline).headings, outline);
+  const link = '<a href="#page-3-section-ete-2">B</a>';
+  assert.equal(resolveArticlePageLinks(link, 3, { version: "2" }), '<a href="?version=2&amp;page=3#section-ete-2">B</a>');
+  assert.equal(resolveArticlePageLinks(link, 3, {}, 3), '<a href="#section-ete-2">B</a>');
+  assert.doesNotMatch(resolveArticlePageLinks(link, 2, {}), /href/);
 });
 
 test("Legacy article snapshots have one page and page breaks are independent of Markdown syntax", () => {

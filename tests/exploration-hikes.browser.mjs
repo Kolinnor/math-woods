@@ -99,6 +99,7 @@ try {
   const form = name => author.locator(".essay-format label", { hasText: name });
   await form("Randonnée").click();
   await expect(author.locator("input[name=stepTitle]")).toHaveCount(2);
+  await expect(author.locator(".essay-pagination:visible")).toHaveCount(0);
   await expect(author.locator("input[name=stepTitle]").nth(1)).toHaveValue("Deux");
   await author.screenshot({ path: "runtime/xh-format.png", fullPage: true });
   await form("Article").click();
@@ -109,6 +110,7 @@ try {
   assert.deepEqual(switched.draft.steps.map(s => [s.title, s.bodyMarkdown]), [["Un", "Premier."], ["Deux", "Second."]]);
   await expect(author.locator("input[name=format][value=hike]")).toBeChecked();
   await author.locator(".essay-format label", { hasText: "Article" }).click();
+  await expect(author.locator(".essay-pagination:visible")).toHaveCount(2);
   await author.getByLabel("Page à modifier").selectOption("1");
   await submit(author, "draft");
   const back = await db.explorationArticle.findUniqueOrThrow({ where: { id: switched.id } });
@@ -385,7 +387,11 @@ try {
   await like.click();
   await expect(other.locator(".mw-particle-heart").first()).toBeAttached();
   await expect(like).toHaveAttribute("aria-pressed", "true");
-  await expect(like).toHaveText("1");
+  await expect(hikeRow.locator("button.essay-likes")).toHaveText("1");
+  await hikeRow.locator("button.essay-likes").click();
+  await expect(other.locator(".essay-likes-dialog a")).toHaveCount(1);
+  await other.keyboard.press("Escape");
+  await expect(like).toHaveAttribute("aria-pressed", "true");
   await expect(later).toBeEnabled();
   await later.click();
   await expect(later).toHaveAttribute("aria-pressed", "true");
@@ -408,8 +414,9 @@ try {
   await expect(other.locator(".essay-row")).toHaveCount(0);
   await author.goto("/explorations");
   await expect(author.locator(".essay-row", { hasText: "Initiation à la théorie des nœuds" }).getByRole("button", { name: "J’aime", exact: true })).toHaveCount(0);
-  await author.getByRole("button", { name: /^Mentions J’aime : 1/ }).click();
-  await expect(author.locator(".essay-row-note:visible")).toHaveText("Vous ne pouvez pas aimer votre propre exploration.");
+  await author.locator("button.essay-likes").click();
+  await expect(author.locator(".essay-likes-dialog a")).toHaveCount(1);
+  await author.keyboard.press("Escape");
   await author.screenshot({ path: "runtime/xh-list-own.png", fullPage: true });
   await guest.reload();
   await fits(guest);

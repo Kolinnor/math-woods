@@ -8,6 +8,23 @@ The goal is not ceremony. The goal is to stop a new fix from quietly undoing an 
 
 Entries are ordered newest first; add new dated entries above the older ones.
 
+## 2026-12-31 - Link to chapters and other explorations
+
+Keep chapter choices in sync with unsaved edits on every article page. Read
+the editors in their current order when opening the picker. A move must only
+change the page number, including in captions. Never expose private page names
+in the reader. Check the preview, history and translated links in
+`tests/exploration-pages.browser.mjs`, and the access checks in
+`tests/editor-links.test.mjs` with local PostgreSQL.
+
+## 2026-12-31 - Keep paragraph gaps beside article images
+
+A bold paragraph moved back beside a portrait on preview. Markdown collapsed
+three blank lines into one gap, losing 32px at the default size. Preserve
+extra block spacing in articles and match bold text and inline math wrapping
+in the editor. Compare the next paragraph's position after saving in
+`tests/markdown-figures.browser.mjs`, including at the bottom of the float.
+
 ## 2026-12-30 - Keep line numbers against the editor frame
 
 Centering a constrained CodeMirror text column inside a wide exploration editor

@@ -129,11 +129,6 @@
   }
 
   /* Explorations share the concept catalogue and reading frames. */
-  .essay-row .essay-thumbnail {
-    max-width: calc(11rem + var(--wide-extra) / 12);
-    max-height: calc(8.25rem + var(--wide-extra) / 16);
-  }
-
   .essay-shell .essay-row .concept-ledger-title-row h2 {
     font-size: calc(1.75rem + var(--wide-type));
   }

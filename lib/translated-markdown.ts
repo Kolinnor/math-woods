@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { refreshProblemLinkTitles } from "@/lib/current-problem-link-titles";
 import type { Prisma } from "@prisma/client";
 import { parseContentLanguage } from "@/lib/languages";
-import { renderMarkdown } from "@/lib/markdown";
+import { renderMarkdown, type MarkdownLayout } from "@/lib/markdown";
 import { selectContentTranslationsByGroup, selectContentTranslation } from "@/lib/translation-routing";
 import { extractWikiLinks, makeWikiLinkLabelsExplicit, replaceWikiLinkLabels } from "@/lib/wikilinks";
 
@@ -157,7 +157,8 @@ export async function resolveConceptTitlesForLanguage(slugs: readonly string[], 
 
 export async function renderMarkdownCollectionForContentLanguage(
   markdowns: readonly string[],
-  language: string
+  language: string,
+  layout?: MarkdownLayout
 ) {
   if (markdowns.length === 0) return [];
 
@@ -167,7 +168,7 @@ export async function renderMarkdownCollectionForContentLanguage(
   const targetTitles = [...new Set(links.map((link) => link.target.trim()).filter(Boolean))];
 
   if (targetSlugs.length === 0) {
-    return refreshProblemLinkTitles(await Promise.all(markdowns.map((markdown) => renderMarkdown(markdown))));
+    return refreshProblemLinkTitles(await Promise.all(markdowns.map((markdown) => renderMarkdown(markdown, undefined, true, undefined, layout))));
   }
 
   const concepts = await prisma.concept.findMany({
@@ -261,7 +262,7 @@ export async function renderMarkdownCollectionForContentLanguage(
           language: translatedConcept.language,
           expectedLanguage: targetLanguage
         };
-      })
+      }, layout)
     )
   ));
 }

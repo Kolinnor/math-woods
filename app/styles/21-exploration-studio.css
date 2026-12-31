@@ -2770,6 +2770,9 @@ button.danger,
 .markdown-editor[data-mode="prose"] .cm-line:has(> .cm-md-heading) { line-height: 1.2; }
 .markdown-editor[data-mode="prose"] .cm-md-heading { font-family: var(--font-sans); font-weight: 750; line-height: 1.2; }
 .markdown-editor[data-mode="prose"] .cm-latex-preview .katex { font-size: 1em; }
+/* Match the reader's bold text and allow KaTeX's own inline break points. */
+.markdown-editor[data-mode="prose"] .cm-md-strong { font-weight: 700; }
+.markdown-editor[data-mode="prose"] .cm-latex-inline { display: inline; }
 .markdown-editor[data-mode="prose"] :is(.cm-latex-inline, .cm-latex-display) { padding: 0; }
 /* Keep blank Markdown lines editable, at the height of a paragraph gap. */
 .markdown-editor[data-mode="prose"] .cm-line:has(> br:only-child) { line-height: 1rem; }

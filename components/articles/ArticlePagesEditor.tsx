@@ -2,11 +2,13 @@
 
 import { Transaction } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
+import { articleChapters } from "@/lib/article-chapters";
 import { articlePageNames } from "@/lib/article-pages";
 import { articlePageLinkChanges } from "@/lib/article-page-links";
 import { Check, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { MarkdownEditor } from "@/components/markdown/MarkdownEditor";
+import { ArticlePagination } from "./ArticlePagination";
 import { browserUUID } from "@/lib/browser-uuid";
 import { CONTENT_LIMITS } from "@/lib/content-limits";
 
@@ -56,6 +58,17 @@ export function ArticlePagesEditor({ initial, initialNames, start, draftKey, fr 
     saveLayout(order, next);
   }
 
+  // Read unsaved text, including hidden editors, only when opening the link picker.
+  function chapters() {
+    return Array.from(root.current?.querySelectorAll<HTMLElement>("[data-article-page]") ?? [], (element, i) => {
+      const editor = element.querySelector<HTMLElement>(".cm-editor");
+      const source = editor && EditorView.findFromDOM(editor)?.state.doc.toString();
+      return articleChapters(source ?? "").map(({ id, label }) => ({
+        target: i === active ? id : `page-${i + 1}-${id}`, label, page: i + 1
+      }));
+    }).flat();
+  }
+
   function update(ids: PageId[], index: number) {
     setRenameFrom(null);
     const destinations = order.map(id => ids.indexOf(id) + 1);
@@ -90,6 +103,19 @@ export function ArticlePagesEditor({ initial, initialNames, start, draftKey, fr 
     update(ids, Math.min(active, ids.length - 1));
   }
 
+  function showPage(index: number) {
+    setRenameFrom(null);
+    setActive(index);
+  }
+
+  function showFromBottom(index: number) {
+    showPage(index);
+    requestAnimationFrame(() => {
+      root.current?.querySelector<HTMLSelectElement>(".essay-page-tools .essay-page-picker")?.focus({ preventScroll: true });
+      root.current?.scrollIntoView({ block: "start" });
+    });
+  }
+
   const naming = renameFrom !== null;
   const renameLabel = naming ? (fr ? "Valider le nom" : "Confirm name") : (fr ? "Renommer cette page" : "Rename this page");
   const hint = fr ? "Visible uniquement dans l’éditeur" : "Only visible in the editor";
@@ -108,14 +134,7 @@ export function ArticlePagesEditor({ initial, initialNames, start, draftKey, fr 
             if (event.key === "Escape") rename(renameFrom);
             setRenameFrom(null);
           }} /> :
-          <select className="essay-page-picker" aria-label={fr ? "Page à modifier" : "Page to edit"} value={active}
-            onInput={event => event.stopPropagation()}
-            onChange={event => { event.stopPropagation(); setActive(Number(event.currentTarget.value)); }}>
-            {order.map((id, i) => <option key={id} value={i}>
-              {fr ? `Page ${i + 1} sur ${order.length}` : `Page ${i + 1} of ${order.length}`}
-              {pageNames[i].trim() && " · " + pageNames[i].trim()}
-            </option>)}
-          </select>}
+          <ArticlePagination active={active} fr={fr} names={pageNames} onSelect={showPage} top />}
         <button type="button" className="secondary" aria-label={renameLabel}
           title={naming ? renameLabel : renameLabel + " · " + hint}
           onClick={() => setRenameFrom(naming ? null : pageNames[active])}>
@@ -147,9 +166,10 @@ export function ArticlePagesEditor({ initial, initialNames, start, draftKey, fr 
       <input type="hidden" name="pageName" value={pageNames[i]} />
       <MarkdownEditor mode="prose" name="bodyMarkdown" initialValue={typeof id === "number" ? initial[id] : ""}
         draftKey={id === 0 ? draftKey : draftKey + ":" + id} required={false}
-        articlePages={order.length > 1 ? { current: i + 1, names: pageNames } : undefined}
+        articlePages={{ current: i + 1, names: pageNames, chapters }}
         ariaLabel={fr ? `Texte de l’exploration, page ${i + 1}` : `Exploration text, page ${i + 1}`}
         maxLength={CONTENT_LIMITS.markdown} minHeight="24rem" />
     </div>)}
+    <ArticlePagination active={active} fr={fr} names={pageNames} onSelect={showFromBottom} />
   </div>;
 }

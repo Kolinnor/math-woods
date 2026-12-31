@@ -144,10 +144,33 @@ function InlineStatement({ statement, children }: { statement: Statement; childr
   return createPortal(children, host);
 }
 
+// Follow normal anchors, including with JS disabled. The transient marker only
+// enables Back after an in-text jump, never for a shared URL or the page arrows.
+const passageKey = "mw:article-passage";
+function passageLocation(url: string) {
+  // The language selector can add this preference during navigation.
+  const target = new URL(url);
+  target.searchParams.delete("viewLanguage");
+  return target.href;
+}
+
 export function ArticlePreviews({ children, language, fr, rail }: {
   children: ReactNode; language: string; fr: boolean; rail: ReactNode;
 }) {
   const article = useRef<HTMLDivElement>(null);
+  const [destination, setDestination] = useState("");
+  useEffect(() => {
+    try {
+      const pending = sessionStorage.getItem(passageKey);
+      sessionStorage.removeItem(passageKey);
+      if (pending && pending === passageLocation(location.href) && document.referrer && new URL(document.referrer).pathname === location.pathname) {
+        setDestination(pending);
+      }
+    } catch { /* History navigation still works without storage. */ }
+    const clear = () => setDestination(current => current === passageLocation(location.href) ? current : "");
+    window.addEventListener("hashchange", clear);
+    return () => window.removeEventListener("hashchange", clear);
+  }, []);
   const [cache] = useState<Cache>(() => new Map());
   const [panel, setPanel] = useState<Panel | null>(null);
   const [statement, setStatement] = useState<Statement | null>(null);
@@ -188,6 +211,15 @@ export function ArticlePreviews({ children, language, fr, rail }: {
     const anchor = event.target instanceof Element && event.target.closest("a[href]");
     if (!(anchor instanceof HTMLAnchorElement) || anchor.matches(".essay-preview-open,[download],.missing")) return;
     const href = anchor.getAttribute("href")!;
+    if (anchor.closest(".essay-paper .prose-math") && anchor.origin === location.origin && anchor.pathname === location.pathname &&
+        /^#(?:section-[a-z0-9-]+|exploration-text)$/.test(anchor.hash) && anchor.href !== location.href) {
+      if (anchor.search === location.search) {
+        if (document.getElementById(anchor.hash.slice(1))) setDestination(passageLocation(anchor.href));
+      } else {
+        try { sessionStorage.setItem(passageKey, passageLocation(anchor.href)); } catch { /* Optional. */ }
+      }
+      return;
+    }
     const target = articleLinkTarget(href, location.origin);
     if (!target || (target.type === "problem" && anchor.closest(".essay-preview"))) return;
     event.preventDefault();
@@ -207,6 +239,13 @@ export function ArticlePreviews({ children, language, fr, rail }: {
   return <div ref={article} id="exploration-text" className={rail ? "essay-reading has-rail" : "essay-reading"} onClick={handleClick}>
     {rail}
     <article lang={language} className="essay-paper">{children}</article>
+    {destination && <div className="essay-return">
+      <button type="button" onClick={() => {
+        setDestination("");
+        if (passageLocation(location.href) === destination) history.back();
+      }}><ArrowLeft size={16} aria-hidden />{fr ? "Retour au passage" : "Back to passage"}</button>
+      <button type="button" aria-label={fr ? "Fermer" : "Close"} onClick={() => setDestination("")}><X size={15} /></button>
+    </div>}
     {statement && <InlineStatement statement={statement}>
       <PreviewContent key={statement.link.query} link={statement.link} cache={cache} fr={fr} close={close} />
     </InlineStatement>}

@@ -267,7 +267,8 @@ function appendToolbarIcon(button: HTMLButtonElement, icon: MarkdownImageToolbar
   button.appendChild(svg);
 }
 
-type LinkTargetType = "all" | "page" | "external" | EditorLinkType;
+type ChapterOption = { target: string; label: string; page: number };
+type LinkTargetType = "all" | "chapter" | "page" | "external" | EditorLinkType;
 type LinkSuggestion = EditorLinkSuggestion;
 
 type ImageUploadResponse = {
@@ -281,7 +282,7 @@ type ImageUploadResponse = {
 
 type MarkdownEditorProps = {
   name: string;
-  articlePages?: { current: number; names: string[] };
+  articlePages?: { current: number; names: string[]; chapters: () => ChapterOption[] };
   initialValue?: string;
   onValueChange?: (value: string) => void;
   minHeight?: string;
@@ -1636,6 +1637,8 @@ export function MarkdownEditor({
   const [linkMenuPosition, setLinkMenuPosition] = useState<LinkMenuPosition | null>(null);
   const [linkTargetType, setLinkTargetType] = useState<LinkTargetType>("all");
   const [linkPage, setLinkPage] = useState(0);
+  const [chapters, setChapters] = useState<ChapterOption[]>([]);
+  const [chapterTarget, setChapterTarget] = useState("");
   const pageTargetRef = useRef<HTMLSelectElement | null>(null);
   const [linkTarget, setLinkTarget] = useState("");
   const [linkText, setLinkText] = useState("");
@@ -1968,7 +1971,7 @@ export function MarkdownEditor({
   }, [confirmDraftSave, initialValue, resetSignal]);
 
   useEffect(() => {
-    if (!linkMenu || linkTargetType === "page" || linkTargetType === "external") {
+    if (!linkMenu || linkTargetType === "page" || linkTargetType === "chapter" || linkTargetType === "external") {
       setLinkSuggestions([]);
       setLinkSuggestionsLoading(false);
       return;
@@ -2060,17 +2063,20 @@ export function MarkdownEditor({
     const externalUrl = external?.[2] ?? (caption && imageSourceUrl(selectedText));
     const useUrl = caption?.external || Boolean(externalUrl);
     const pageLink = articlePages && selectedText.match(/^\[(.+)\]\(#page-([1-9]\d*)\)$/);
-    const existingLink = pageLink || useUrl ? null : parseEditorLink(selectedText);
+    const chapterLink = articlePages && selectedText.match(/^\[(.+)\]\(#((?:page-[1-9]\d*-)?section-[a-z0-9-]+)\)$/);
+    setChapters(articlePages?.chapters() ?? []);
+    setChapterTarget(chapterLink?.[2] ?? "");
+    const existingLink = pageLink || chapterLink || useUrl ? null : parseEditorLink(selectedText);
 
     if (!caption) {
       view.focus();
       schedulePreviewFocus(view, true);
     }
-    setLinkTargetType(useUrl ? "external" : pageLink ? "page" : "all");
+    setLinkTargetType(useUrl ? "external" : chapterLink ? "chapter" : pageLink ? "page" : "all");
     setLinkPage(Number(pageLink?.[2]) || 0);
     setSelectedLink(existingLink ? { targetType: existingLink.targetType, slug: ensureSlug(existingLink.target, ""), title: existingLink.missingTitle ?? existingLink.target, missingTitle: existingLink.missingTitle, titleHtml: "", aliases: [] } : null);
     setLinkTarget(useUrl ? externalUrl ?? "" : existingLink?.missingTitle ?? existingLink?.target ?? cleanWikiLinkTarget(selectedText));
-    setLinkText(external?.[1] ?? pageLink?.[1] ?? existingLink?.label ?? selectedText);
+    setLinkText(external?.[1] ?? chapterLink?.[1] ?? pageLink?.[1] ?? existingLink?.label ?? selectedText);
     setLinkSearchError(false);
     setLinkSuggestions([]);
     setLinkMenu({ x, y, from, to, caption });
@@ -2109,14 +2115,16 @@ export function MarkdownEditor({
 
     let { from, to } = linkMenu;
     let insert: string;
-    if (linkTargetType === "page") {
+    if (linkTargetType === "page" || linkTargetType === "chapter") {
       // A word selected by double-click can include the following space.
       const source = linkMenu.caption?.input.value.slice(from, to) ?? view.state.doc.sliceString(from, to);
       if (source.trim()) {
         from += source.length - source.trimStart().length;
         to -= source.length - source.trimEnd().length;
       }
-      insert = `[${linkText.trim() || "Page " + linkPage}](#page-${linkPage})`;
+      const chapter = linkTargetType === "chapter" ? selectedChapter : undefined;
+      const label = linkText.trim() || chapter?.label || "Page " + linkPage;
+      insert = `[${label}](#${chapter?.target ?? "page-" + linkPage})`;
     } else if (linkTargetType === "external" && externalHref) {
       const url = externalHref.replaceAll("(", "%28").replaceAll(")", "%29");
       const label = (linkText.trim() || externalHref).replace(/[\[\]]/g, "\\$&");
@@ -2251,14 +2259,16 @@ export function MarkdownEditor({
     completedLinkSearch === `${linkTargetType}:${linkTarget.trim()}` &&
     !selectedLink && !linkSuggestionsLoading && !linkSearchError && !hasExactSuggestion;
   const externalHref = linkTargetType === "external" && imageSourceUrl(linkTarget.trim());
-  const canApplyLink = linkTargetType === "external" ? Boolean(externalHref) : linkTargetType === "page"
+  const selectedChapter = chapters.find(chapter => chapter.target === chapterTarget);
+  const canApplyLink = linkTargetType === "chapter" ? Boolean(selectedChapter)
+    : linkTargetType === "external" ? Boolean(externalHref) : linkTargetType === "page"
     ? Boolean(articlePages && linkPage > 0 && linkPage <= articlePages.names.length && linkPage !== articlePages.current)
     : Boolean(selectedLink || canLinkMissingPage);
   const linkTypeLabels = {
-    all: labels.linkTypeAll, concept: labels.linkTypeConcept, problem: labels.linkTypeProblem,
+    all: labels.linkTypeAll, concept: labels.linkTypeConcept, problem: labels.linkTypeProblem, exploration: labels.linkTypeExploration,
     mathematician: labels.linkTypeMathematician, history: labels.linkTypeHistory, reference: labels.linkTypeReference
   };
-  const linkTypeIcons = { concept: <Shapes size={16} />, problem: <FileText size={16} />, mathematician: <UserRound size={16} />, history: <Clock size={16} />, reference: <BookOpen size={16} /> };
+  const linkTypeIcons = { concept: <Shapes size={16} />, problem: <FileText size={16} />, exploration: <BookOpen size={16} />, mathematician: <UserRound size={16} />, history: <Clock size={16} />, reference: <BookOpen size={16} /> };
 
   return (
     <div className={titleMode ? "markdown-editor markdown-editor-title" : "markdown-editor"} data-mode={mode}>
@@ -2392,7 +2402,8 @@ export function MarkdownEditor({
             <select value={linkTargetType} onChange={event => changeLinkTargetType(event.target.value as LinkTargetType)}>
               <option value="all">{labels.linkTypeAll}</option>
               {linkMenu.caption && <option value="external">{document.documentElement.lang === "fr" ? "Lien externe" : "External link"}</option>}
-              {articlePages && <option value="page">{labels.linkTypeArticlePage}</option>}
+              {articlePages && articlePages.names.length > 1 && <option value="page">{labels.linkTypeArticlePage}</option>}
+              {(chapters.length > 0 || linkTargetType === "chapter") && <option value="chapter">{labels.linkTypeChapter}</option>}
               {EDITOR_LINK_TYPES.filter(type => availableLinkTypes.includes(type)).map(type =>
                 <option key={type} value={type}>{linkTypeLabels[type]}</option>)}
             </select>
@@ -2406,6 +2417,17 @@ export function MarkdownEditor({
                 }} />
               {linkTarget && !externalHref && <small role="alert">{document.documentElement.lang === "fr"
                 ? "Utilisez une adresse http ou https." : "Use an http or https address."}</small>}
+            </label>
+          ) : linkTargetType === "chapter" && articlePages ? (
+            <label>
+              <span>{labels.linkChapterDestination}</span>
+              <select ref={pageTargetRef} value={selectedChapter?.target ?? ""} onChange={event => setChapterTarget(event.target.value)}>
+                <option value="" disabled>{labels.linkChooseChapter}</option>
+                {chapters.map(({ target, page, label }) =>
+                  <option key={target} value={target}>
+                    {articlePages.names.length > 1 && "Page " + page + " · "}{label}
+                  </option>)}
+              </select>
             </label>
           ) : linkTargetType === "page" && articlePages ? (
             <label>

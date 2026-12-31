@@ -21,13 +21,14 @@ function pageLinks(source: string, destinations: number[]) {
   markdownLanguage.parser.parse(source).iterate({
     enter({ name, from, to }) {
       if (name !== "Link") return;
-      const link = /^\[([\s\S]+)\]\(#page-([1-9]\d*)\)$/.exec(source.slice(from, to));
+      const link = /^\[([\s\S]+)\]\(#page-([1-9]\d*)(-section-[a-z0-9-]+)?\)$/.exec(source.slice(from, to));
       if (!link) return;
       const page = Number(link[2]);
       const next = destinations[page - 1];
       if (next === 0) changes.push({ from, to, insert: link[1] });
       else if (next && next !== page) {
-        changes.push({ from: to - 1 - link[2].length, to: to - 1, insert: String(next) });
+        const end = to - 1 - (link[3]?.length ?? 0);
+        changes.push({ from: end - link[2].length, to: end, insert: String(next) });
       }
       return false;
     }

@@ -157,6 +157,18 @@ markdownRenderer.code = (token) => {
   return language === "jsxgraph" ? jsxGraphCodeBlockHtml(token.text) : defaultCodeRenderer(token);
 };
 
+export type MarkdownLayout = { preserveParagraphGaps?: boolean };
+
+// Keep spacing local to the requested document. Marked emits space tokens
+// between blocks, after math and fenced code have been protected.
+const spacedRenderer = new Renderer();
+spacedRenderer.code = markdownRenderer.code;
+spacedRenderer.space = ({ raw }) => {
+  // Two newlines already give the normal 1rem paragraph margin.
+  const extra = raw.split("\n").length - 3;
+  return extra > 0 ? `<span class="mw-paragraph-gap" aria-hidden="true" style="height:${extra}rem"></span>` : "";
+};
+
 function unwrapSingleParagraph(html: string) {
   const trimmed = html.trim();
   const singleParagraph = trimmed.match(/^<p>([\s\S]*)<\/p>$/);
@@ -168,7 +180,8 @@ async function renderMarkdownContent(
   missingSlugs = new Set<string>(),
   blockDisplayMath = true,
   resolveWikiHref: (link: { targetSlug: string }) => string | ResolvedWikiLink = (link) => `/concepts/${link.targetSlug}`,
-  allowFolds = true
+  allowFolds = true,
+  layout?: MarkdownLayout
 ) {
   const extracted = allowFolds && blockDisplayMath
     ? extractMarkdownFolds(markdown)
@@ -184,7 +197,7 @@ async function renderMarkdownContent(
     async: true,
     breaks: true,
     gfm: true,
-    renderer: markdownRenderer
+    renderer: layout?.preserveParagraphGaps ? spacedRenderer : markdownRenderer
   });
   let htmlWithLatex = restoreLatex(html, replacements);
 
@@ -345,9 +358,10 @@ export async function renderMarkdown(
   markdown: string,
   missingSlugs = new Set<string>(),
   blockDisplayMath = true,
-  resolveWikiHref: (link: { targetSlug: string }) => string | ResolvedWikiLink = (link) => `/concepts/${link.targetSlug}`
+  resolveWikiHref: (link: { targetSlug: string }) => string | ResolvedWikiLink = (link) => `/concepts/${link.targetSlug}`,
+  layout?: MarkdownLayout
 ) {
-  return layoutFigures(await renderMarkdownContent(markdown, missingSlugs, blockDisplayMath, resolveWikiHref),
+  return layoutFigures(await renderMarkdownContent(markdown, missingSlugs, blockDisplayMath, resolveWikiHref, true, layout),
     missingSlugs, resolveWikiHref);
 }
 

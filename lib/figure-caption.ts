@@ -19,7 +19,7 @@ const captionMarkdown = new Marked({ gfm: false, extensions: [{
 
 function captionHref(value: string) {
   if (/[\s\\\u0000-\u001f\ue000]/.test(value)) return;
-  if (/^\/(?!\/)/.test(value) || /^#page-[1-9]\d*$/.test(value)) return value;
+  if (/^\/(?!\/)/.test(value) || /^#(?:page-[1-9]\d*(?:-section-[a-z0-9-]+)?|section-[a-z0-9-]+)$/.test(value)) return value;
   return imageSourceUrl(value);
 }
 

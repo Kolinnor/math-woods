@@ -1,6 +1,6 @@
 import { Parser } from "htmlparser2";
 import { lexer, walkTokens } from "marked";
-import { ensureSlug } from "./slug.ts";
+import { sectionId, type ArticleChapter } from "./article-chapters.ts";
 import { articleLinkTarget } from "./article-links.ts";
 
 function problemSlug(href: string) {
@@ -19,19 +19,20 @@ export function linkedProblems(markdown: string) {
 
 // Resolve the same Markdown link in a draft preview, an archived revision or a translation.
 // The relative query keeps the current route. Only URL-encoded parameters enter the HTML.
-export function resolveArticlePageLinks(html: string, count: number, query: Record<string, string>) {
-  return html.replace(/(<a\b[^>]*?\s)href="#page-([1-9]\d*)"/g, (_, tag, page) => {
+export function resolveArticlePageLinks(html: string, count: number, query: Record<string, string>, current = 1) {
+  return html.replace(/(<a\b[^>]*?\s)href="#page-([1-9]\d*)(?:-(section-[a-z0-9-]+))?"/g, (_, tag, page, chapter) => {
     if (Number(page) > count) return tag;
+    if (chapter && Number(page) === current) return `${tag}href="#${chapter}"`;
     const params = new URLSearchParams(query);
     params.set("page", page);
-    return `${tag}href="?${params.toString().replaceAll("&", "&amp;")}#exploration-text"`;
+    return `${tag}href="?${params.toString().replaceAll("&", "&amp;")}#${chapter || "exploration-text"}"`;
   });
 }
 
 // Operate on already sanitized Markdown. Only top-level paragraphs consisting of
 // a single problem link become cards. Never split math, quotes, lists or folds.
-export function articleStructure(html: string, language?: string) {
-  const headings: { id: string; label: string; level: number }[] = [];
+export function articleStructure(html: string, language?: string, outline?: ArticleChapter[]) {
+  const headings: ArticleChapter[] = [];
   const parts: { html: string; problem?: string }[] = [];
   const ids = new Set<string>();
   let depth = 0, start = 0, cursor = 0, ignored = 0;
@@ -44,7 +45,7 @@ export function articleStructure(html: string, language?: string) {
         paragraph = name === "p";
         candidate = undefined;
         single = true;
-        level = /^h[123]$/.test(name) ? Number(name[1]) : 0;
+        level = /^h[1-6]$/.test(name) ? Number(name[1]) : 0;
         label = "";
       } else if (paragraph && depth === 1) {
         const target = name === "a" && articleLinkTarget(attrs.href ?? "");
@@ -68,10 +69,10 @@ export function articleStructure(html: string, language?: string) {
         parts.push({ html: html.slice(start, end), problem: candidate });
         cursor = end;
       } else if (level && label.trim()) {
-        const base = "section-" + ensureSlug(label, "math");
-        let id = base;
-        for (let n = 2; ids.has(id); n++) id = base + "-" + n;
-        ids.add(id);
+        // A rendered formula can differ from its source. Use the same anchor as
+        // the picker and the other pages of the table of contents.
+        const source = outline?.[headings.length];
+        const id = sectionId(source?.level === level ? source.label : label, ids);
         headings.push({ id, label: label.trim(), level });
         parts.push({ html: html.slice(cursor, start) + html.slice(start, end).replace("<" + name, "<" + name + ' id="' + id + '"') });
         cursor = end;

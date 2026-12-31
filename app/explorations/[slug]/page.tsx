@@ -8,6 +8,7 @@ import { AsyncMarkdownInline } from "@/components/AsyncMarkdownInline";
 import { ContentTranslations } from "@/components/ContentTranslations";
 import { ForestPageLayout } from "@/components/ForestPageLayout";
 import { UserName } from "@/components/UserName";
+import { ArticleLikes } from "@/components/articles/ArticleLikes";
 import { ArticleBody } from "@/components/articles/ArticleBody";
 import { ArticleCorrection, ArticleShare } from "@/components/articles/ArticleMenu";
 import { ArticleDelete } from "@/components/articles/ArticleDelete";
@@ -89,9 +90,7 @@ export default async function ArticlePage({ params, searchParams }: Props) {
         {original && <><Link href={articleUrl(original, page) as never}><UserName user={original.author} /></Link> · {fr ? "Traduction de" : "Translated by"}</>}
         {[entry.author, ...entry.contributors].map(author => <Link key={author.id} href={`/profile/${author.profileSlug}`}><UserName user={author} /></Link>)}
         <time>{articleDate(entry.publishedAt, fr)}</time>
-        {(!canWrite || entry.authorId === user.id) && <span className="essay-likes">
-          <Heart size={16} aria-label={fr ? "Mentions J’aime" : "Likes"} />{entry._count.likedBy}
-        </span>}
+        <ArticleLikes id={entry.id} count={entry._count.likedBy} fr={fr} withHeart />
       </span>
     </>}
     meta={<div className="concept-translation-row">
@@ -117,7 +116,6 @@ export default async function ArticlePage({ params, searchParams }: Props) {
             {canWrite && entry.authorId !== user.id && <ArticleCorrection fr={fr} />}
             {canWrite && entry.authorId !== user.id && <button formAction={reactToArticle.bind(null, entry.id, "like", !liked)} aria-pressed={liked}>
               <span className="problem-rail-action-label"><Heart size={16} aria-hidden="true" fill={liked ? "currentColor" : "none"} />{fr ? "J’aime" : "Like"}</span>
-              <span className="problem-rail-action-count">{entry._count.likedBy}</span>
             </button>}
             {canWrite && <button formAction={reactToArticle.bind(null, entry.id, "save", !saved)} aria-pressed={saved}>
               <span className="problem-rail-action-label"><Clock3 size={16} aria-hidden="true" />{fr ? "À voir plus tard" : "Watch later"}</span>

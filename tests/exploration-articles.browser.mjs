@@ -116,7 +116,10 @@ try {
   await expect(author.locator(".essay-suggestions [role=option]")).toHaveCount(0);
   await search.press("Escape");
   // Changing the form outside the picker must not grant editing access.
-  await author.locator("input[name=editors]").evaluate((input, slug) => { input.value = slug; }, member.user.profileSlug);
+  // Override the submitted value itself. A render on blur can reset a controlled input.
+  await author.locator("input[name=editors]").evaluate((input, slug) => {
+    input.form.addEventListener("formdata", event => event.formData.set("editors", slug), { once: true });
+  }, member.user.profileSlug);
   await author.locator("button[value=draft]").click();
   await expect(author.locator(".essay-actions [role=alert]")).toContainText("utilisateurs de confiance");
   for (const person of [collaborator, invitee]) {
@@ -307,9 +310,9 @@ try {
   await expect(guest.locator("input[name=correction]")).toBeChecked();
   await expect(guest.locator(".essay-discussion")).toBeInViewport();
   await menu.click();
-  await expect(guest.locator(".essay-toc-mobile summary")).toBeVisible();
-  await guest.locator(".essay-toc-mobile summary").click();
-  await guest.locator(".essay-toc-mobile a").last().click();
+  await expect(guest.locator(".essay-toc summary")).toBeVisible();
+  await guest.locator(".essay-toc summary").click();
+  await guest.locator(".essay-toc a").last().click();
   await expect(guest.locator("#section-les-mouvements")).toHaveCount(1);
   await fits(guest);
   await guest.screenshot({ path: "runtime/xa-mobile.png", fullPage: true });
@@ -325,6 +328,8 @@ try {
   await expect(guest.locator(".essay-row > p")).toHaveText(summary);
   await expect(guest.locator(".essay-list .concept-status-usable")).toHaveText("Non relu");
   await expect(guest.locator(".essay-list img.essay-thumbnail")).toHaveAttribute("src", firstImage);
+  const mobileImage = await guest.locator(".essay-list img.essay-thumbnail").boundingBox();
+  assert.ok(mobileImage.width > 90 && mobileImage.y + mobileImage.height <= (await guest.locator(".essay-row-actions").boundingBox()).y);
   await guest.screenshot({ path: "runtime/xa-catalogue.png" });
   await guest.locator(".essay-thumbnail-link").click();
   await expect(guest.locator(".essay-reader .forest-page-title-strip h1")).toHaveText(title);
@@ -344,6 +349,9 @@ try {
     await button.click();
     await expect(button).toHaveAttribute("aria-pressed", "true");
   }
+  await mod.locator("button.essay-likes").click();
+  await expect(mod.locator(".essay-likes-dialog a")).toHaveAttribute("href", "/profile/" + admin.profileSlug);
+  await mod.keyboard.press("Escape");
   await mod.locator("textarea[name=comment]").fill("Préciser le sens de $x$.");
   await mod.locator("input[name=correction]").check();
   await mod.locator(".essay-discussion button[type=submit]").click();
@@ -353,6 +361,8 @@ try {
   await expect(mod.locator("img.essay-thumbnail")).toHaveAttribute("src", firstImage);
   await expect(mod.locator(".essay-row > p")).toHaveText(summary);
   await expect(mod.locator(".essay-list .concept-status-reviewed")).toHaveText("Relu");
+  const desktopImage = await mod.locator(".essay-list img.essay-thumbnail").boundingBox();
+  assert.ok(desktopImage.width > 176 && desktopImage.y + desktopImage.height <= (await mod.locator(".essay-row-actions").boundingBox()).y);
   await mod.screenshot({ path: "runtime/xa-catalogue-wide.png" });
   await mod.setViewportSize({ width: 1024, height: 900 });
   await fits(mod);
