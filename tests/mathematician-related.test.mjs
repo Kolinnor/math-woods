@@ -19,7 +19,7 @@ function compiled(file, modules) {
 const db = compiled('../lib/mathematician-related-db.ts', { '@/lib/markdown': { renderInlineMarkdown: async x => x } });
 
 test('live catalogue titles follow corrections while unavailable links retain their saved text', async () => {
-  const input = { ...row('a', { referenceId: 1, labelMarkdown: 'Old title', noteMarkdown: 'Page 3' }), reference: { status: 'PUBLISHED', slug: 'book', authors: 'Author', canonicalTitle: 'New title', translations: [{ language: 'fr', displayTitle: 'Titre corrigé' }] } };
+  const input = { ...row('a', { referenceId: 1, labelMarkdown: 'Old title', noteMarkdown: 'Page 3' }), reference: { status: 'PUBLISHED', searchable: true, slug: 'book', authors: 'Author', canonicalTitle: 'New title', translations: [{ language: 'fr', displayTitle: 'Titre corrigé' }] } };
   const [live] = await db.relatedItemViews([input], 'fr');
   assert.equal(live.labelMarkdown, 'Author — Titre corrigé'); assert.equal(live.noteMarkdown, 'Page 3');
   input.reference.status = 'ARCHIVED';

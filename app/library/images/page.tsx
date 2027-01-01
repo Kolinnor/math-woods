@@ -3,7 +3,7 @@ import { LibraryPageLayout } from "@/components/library/LibraryPageLayout";
 import { LibraryTabs } from "@/components/library/LibraryTabs";
 import { LibraryPagination } from "@/components/library/LibraryPagination";
 import { CopyIllustration } from "@/components/library/CopyIllustration";
-import { requireModerator } from "@/lib/auth";
+import { requireOwner } from "@/lib/auth";
 import { getInterfaceLocale } from "@/lib/i18n/server";
 import { libraryImages, IMAGES_PER_PAGE } from "@/lib/library-images";
 import { libraryCopy } from "@/lib/library-copy";
@@ -11,7 +11,7 @@ import { libraryCopy } from "@/lib/library-copy";
 export default async function LibraryImages({ searchParams }: {
   searchParams: Promise<{ q?: string; kind?: string; page?: string }>;
 }) {
-  await requireModerator();
+  const user = await requireOwner();
   const locale = await getInterfaceLocale();
   const fr = locale === "fr";
   const copy = libraryCopy[locale];
@@ -22,7 +22,7 @@ export default async function LibraryImages({ searchParams }: {
   const images = await libraryImages(locale, kind, q, page);
   const search = fr ? "Titre, crédit ou licence" : "Title, credit or license";
   return <LibraryPageLayout locale={locale} className="library-catalogue-page" title="Images">
-    <LibraryTabs active="images" locale={locale} />
+    <LibraryTabs active="images" locale={locale} role={user.role} />
     <form className="image-catalogue-search" action="/library/images">
       <input type="search" aria-label={search} name="q" defaultValue={q} placeholder={search} maxLength={120} />
       <select aria-label="Collection" name="kind" defaultValue={kind}>

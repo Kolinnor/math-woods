@@ -12,7 +12,7 @@ import { referenceContributorUserSelect } from "@/lib/reference-contributors";
 import { LibraryBreadcrumb, LibraryEntryRail, LibraryEntryToolbar } from "@/components/library/LibraryEntryNavigation";
 import { LibraryPersonPortrait } from "@/components/library/LibraryPersonPortrait";
 import { LibraryReviewNote } from "@/components/library/LibraryReviewNote";
-import { requireModerator } from "@/lib/auth";
+import { getLibraryContributor } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getInterfaceLocale } from "@/lib/i18n/server";
 import { MathematicianRelatedList } from "@/components/library/MathematicianRelatedList";
@@ -30,9 +30,8 @@ export const dynamic = "force-dynamic";
 type PageProps = { params: Promise<{ slug: string }>; searchParams?: Promise<{ lang?: string; returnTo?: string; missingTitle?: string }> };
 
 export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
-  const user = await requireModerator();
-  const { slug } = await params;
-  const [locale, entry] = await Promise.all([getInterfaceLocale(), prisma.mathematician.findUnique({ where: { slug }, select: { status: true, createdById: true, name: true, translations: { select: { language: true, displayName: true } } } })]);
+  const [{ slug }, user] = await Promise.all([params, getLibraryContributor()]);
+  const [locale, entry] = await Promise.all([getInterfaceLocale(), prisma.mathematician.findUnique({ where: { slug, status: user ? undefined : "PUBLISHED" }, select: { status: true, createdById: true, name: true, translations: { select: { language: true, displayName: true } } } })]);
   const query = await searchParams;
   const language = query?.lang === "fr" || query?.lang === "en" ? query.lang : locale;
   return { title: entry && canViewLibraryMathematician(user, entry) ? mathematicianName(entry, language) : "Mathematician" };
@@ -56,13 +55,12 @@ async function contemporaries(id: number, period: Period | null, currentYear: nu
 }
 
 export default async function LibraryMathematicianPage({ params, searchParams }: PageProps) {
-  const { slug } = await params;
-  const [locale, user, eras, entry] = await Promise.all([
+  const [{ slug }, user] = await Promise.all([params, getLibraryContributor()]);
+  const [locale, eras, entry] = await Promise.all([
     getInterfaceLocale(),
-    requireModerator(),
     getLibraryEras(),
     prisma.mathematician.findUnique({
-      where: { slug },
+      where: { slug, status: user ? undefined : "PUBLISHED" },
       include: {
         translations: { include: { relatedItems: { include: mathematicianRelatedInclude, orderBy: [{ position: "asc" }, { id: "asc" }] } } },
         createdBy: { select: referenceContributorUserSelect },
@@ -74,6 +72,7 @@ export default async function LibraryMathematicianPage({ params, searchParams }:
     })
   ]);
   const query = await searchParams;
+  if (!entry && !user) notFound();
   if (!entry) return <LibraryMissingEntry type="mathematician" slug={slug} title={query?.missingTitle} locale={locale} />;
   if (!canViewLibraryMathematician(user, entry)) notFound();
   const contentLanguage = query?.lang === "fr" || query?.lang === "en" ? query.lang : locale;

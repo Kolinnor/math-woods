@@ -5228,7 +5228,7 @@ assert.equal(canViewLibraryEntry({ id: 2, role: Role.MODERATOR }, { createdById:
 assert.equal(canViewLibraryEntry({ id: 2, role: Role.MODERATOR }, { createdById: 1, status: LibraryStatus.PENDING_REVIEW }), true);
 assert.equal(canViewLibraryEntry({ id: 2, role: Role.ADMIN }, { createdById: 1, status: LibraryStatus.ARCHIVED }), true);
 
-// Library access requires trusted membership; administration stays admin-only.
+// Only published reading pages are public. Keep all other routes gated by default.
 assert.equal(canUseAdminTools(Role.USER), false);
 assert.equal(canUseAdminTools(Role.MODERATOR), false);
 assert.equal(canUseAdminTools(Role.ADMIN), true);
@@ -5237,7 +5237,12 @@ for (const path of tsxFiles(join("app", "library")).filter((path) => path.endsWi
   const source = readFileSync(path, "utf-8");
   const normalized = path.replaceAll("\\", "/");
   if (normalized.includes("/eras/")) assert.match(source, /requireAdmin\(\)/, path);
-  else assert.match(source, /requireModerator\(\)/, path);
+  else if (normalized.includes("/images/")) assert.match(source, /requireOwner\(\)/, path);
+  else if (normalized.endsWith("/library/layout.tsx")) assert.doesNotMatch(source, /requireModerator\(\)/, path);
+  else if (/\/library\/(?:(?:history|mathematicians|references)\/(?:\[slug\]\/)?|quotes\/)?page\.tsx$/.test(normalized)) {
+    assert.match(source, /getLibraryContributor\(\)/, path);
+    assert.doesNotMatch(source, /requireModerator\(\)/, path);
+  } else assert.match(source, /requireModerator\(\)/, path);
 }
 const libraryActionsSource = readFileSync(join("lib", "actions", "library-actions.ts"), "utf-8");
 const libraryActionBodies = libraryActionsSource.split(/export async function /).slice(1);
@@ -5256,8 +5261,8 @@ assert.match(libraryExportSource, /status: LibraryStatus.PUBLISHED, searchable: 
 assert.match(libraryExportSource, /"Cache-Control": "private, no-store"/);
 assert.doesNotMatch(sitemapSource, /\/library/);
 assert.equal((layoutSource.match(/<(?:Section)?Link href=\{libraryRoute\}/g) ?? []).length, 2);
-assert.match(layoutSource, /canUseModerationTools\(user\) && <SectionLink href=\{libraryRoute\}/);
-assert.match(layoutSource, /canUseModerationTools\(user\) && <Link href=\{libraryRoute\}/);
+assert.match(layoutSource, /^\s*<SectionLink href=\{libraryRoute\}/m);
+assert.match(layoutSource, /^\s*<Link href=\{libraryRoute\}/m);
 assert.match(libraryExportSource, /hasTrustedPrivileges\(user.role\)/);
 assert.match(conceptActionsSource, /submittedConceptCitations\(formData\)/);
 assert.match(conceptActionsSource, /validateConceptCitations\(/);

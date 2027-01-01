@@ -114,6 +114,13 @@ export async function requireVerifiedUser() {
   return user;
 }
 
+// Library readers see published entries only. Never grant them an author's
+// draft visibility or editor controls, even if they proposed a reference.
+export async function getLibraryContributor() {
+  const user = await getCurrentUser();
+  return user && canUseModerationTools(user) ? user : null;
+}
+
 export async function requireModerator() {
   const user = await requireUser();
   if (!canUseModerationTools(user)) redirect("/");

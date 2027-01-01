@@ -6,7 +6,6 @@ import Link from "next/link";
 import { ForestPageLayout } from "@/components/ForestPageLayout";
 import { LiveSearchForm } from "@/components/LiveSearchForm";
 import { QuoteAuthor } from "@/components/quotes/QuoteFace";
-import { canUseModerationTools } from "@/lib/permissions";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { translatedDomainLabel } from "@/lib/domains";
@@ -299,7 +298,7 @@ export default async function SearchPage({
                 <div className="font-medium">"{quote.text}"<ContentLanguageFallback language={quote.language} expectedLanguage={preferredLanguage} /></div>
                 <div className="muted mt-1 text-xs">
                   <QuoteAuthor quote={quote} locale={preferredLanguage}
-                    authorSlug={user && canUseModerationTools(user) && quote.mathematician?.status === "PUBLISHED" ? quote.mathematician.slug : undefined} />
+                    authorSlug={quote.mathematician?.status === "PUBLISHED" ? quote.mathematician.slug : undefined} />
                 </div>
               </div>
             ))}

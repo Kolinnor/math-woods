@@ -13,7 +13,7 @@ import { LibraryStatusBadge } from "@/components/library/LibraryStatusBadge";
 import { LibraryTabs } from "@/components/library/LibraryTabs";
 import { LibraryCatalogueForm, LibraryLanguageFilter } from "@/components/library/LibraryCatalogueForm";
 import { ProblemSortControl } from "@/components/ProblemSortControl";
-import { requireModerator } from "@/lib/auth";
+import { getLibraryContributor } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getInterfaceLocale } from "@/lib/i18n/server";
 import { libraryPage, milestoneTypeLabel } from "@/lib/library";
@@ -25,13 +25,13 @@ import { historyEraWhere } from "@/lib/library-era-filters";
 import { libraryFriseCandidates, selectFriseEra } from "@/lib/library-frise";
 import { localizedTranslation, visibleLibraryEntryWhere } from "@/lib/library-queries";
 import { mathematicianPeriod } from "@/lib/mathematician-browser";
-import { isVerifiedContributor } from "@/lib/permissions";
+import { hasTrustedPrivileges } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
 const PAGE_SIZE = 30;
 
 export default async function LibraryHistoryPage({ searchParams }: { searchParams: Promise<{ era?: string; q?: string; page?: string; language?: string; sort?: string }> }) {
-  const [locale, user, query, eras] = await Promise.all([getInterfaceLocale(), requireModerator(), searchParams, getLibraryEras()]);
+  const [locale, user, query, eras] = await Promise.all([getInterfaceLocale(), getLibraryContributor(), searchParams, getLibraryEras()]);
   const fr = locale === "fr";
   const selectedEra = libraryEraBySlug(eras, query.era);
   const era = selectedEra?.slug;
@@ -71,8 +71,8 @@ export default async function LibraryHistoryPage({ searchParams }: { searchParam
   const grouped = sort !== "updated" && !selectedEra;
   const Title = grouped ? "h3" : "h2";
 
-  return <LibraryPageLayout locale={locale} className="library-catalogue-page library-history-page" title={copy.history} description={fr ? "Découvertes, idées et rencontres à travers les siècles." : "Discoveries, ideas and encounters across the centuries."} actions={Boolean(user && isVerifiedContributor(user)) && <Link className="button primary" href="/library/history/new"><Plus size={16} aria-hidden="true" />{fr ? "Ajouter un repère" : "Add a milestone"}</Link>}>
-    <LibraryTabs active="history" locale={locale} />
+  return <LibraryPageLayout locale={locale} className="library-catalogue-page library-history-page" title={copy.history} description={fr ? "Découvertes, idées et rencontres à travers les siècles." : "Discoveries, ideas and encounters across the centuries."} actions={Boolean(user && hasTrustedPrivileges(user.role)) && <Link className="button primary" href="/library/history/new"><Plus size={16} aria-hidden="true" />{fr ? "Ajouter un repère" : "Add a milestone"}</Link>}>
+    <LibraryTabs active="history" locale={locale} role={user?.role} />
     <div className="library-catalogue-workspace">
       <aside className="library-catalogue-aside" aria-label={fr ? "Filtres de l’histoire" : "History filters"}>
         <LibraryCatalogueForm locale={locale} pathname="/library/history" query={q} searchLabel={fr ? "Rechercher dans l’histoire" : "Search history"} activeCount={Number(Boolean(era)) + Number(Boolean(language))}>

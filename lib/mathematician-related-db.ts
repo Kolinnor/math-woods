@@ -7,7 +7,7 @@ type Stored = Prisma.MathematicianRelatedItemGetPayload<{ include: typeof mathem
 
 export async function relatedItemViews(rows: Stored[], language: string): Promise<MathematicianRelatedView[]> {
   return Promise.all(rows.map(async row => {
-    const href = row.reference?.status === "PUBLISHED" ? `/library/references/${row.reference.slug}`
+    const href = row.reference?.status === "PUBLISHED" && row.reference.searchable && !row.reference.mergedIntoId ? `/library/references/${row.reference.slug}`
       : row.concept && row.concept.status !== "MISSING" ? `/concepts/${row.concept.slug}?viewLanguage=${row.concept.language}`
       : row.problem?.status === "PUBLISHED" && row.problem.listed ? `/problems/${row.problem.slug}?viewLanguage=${row.problem.language}` : null;
     // Live catalogue metadata stays authoritative. The stored label is a fallback

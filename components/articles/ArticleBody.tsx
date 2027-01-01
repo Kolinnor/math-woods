@@ -50,7 +50,7 @@ export async function ArticleBody({ text, language, actions, pathname, page, que
   const referenceIds = text.citations.flatMap(c => c.referenceId === null ? [] : [c.referenceId]);
   const [problems, citationPages, sources] = await Promise.all([
     resolveProblemLinksForLanguage(sections.flatMap(section => section.parts).flatMap(p => p.problem ? [p.problem] : []), language, { status: "PUBLISHED", listed: true }),
-    readerPageLinks(prisma, user, text.citations, locale),
+    readerPageLinks(prisma, text.citations, locale),
     referenceIds.length ? prisma.libraryReference.findMany({
       where: { id: { in: referenceIds }, status: "PUBLISHED", searchable: true, mergedIntoId: null },
       select: { id: true, referenceType: true, status: true, searchable: true, mergedIntoId: true, url: true, iconUrl: true,

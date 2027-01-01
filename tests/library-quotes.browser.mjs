@@ -39,6 +39,7 @@ async function visit(role, language = "fr", width = 1280) {
   }
   const page = await context.newPage();
   page.setDefaultTimeout(18000);
+  page.setDefaultNavigationTimeout(60000);
   page.on("pageerror", error => errors.push(error.message.slice(0, 130)));
   return page;
 }
@@ -102,6 +103,7 @@ try {
   } });
 
   await admin.goto(library);
+  await admin.waitForLoadState("networkidle");
   await admin.getByRole("link", { name: "Ajouter une citation" }).click();
   await expect(admin).toHaveURL(url => url.pathname === library && url.searchParams.has("add"));
   await expect(admin.locator(".library-catalogue-form")).toBeVisible();
@@ -147,12 +149,19 @@ try {
   await expect(guest).toHaveURL(url => url.pathname === "/quotes" && url.searchParams.get("quote") === entry.slug);
   await expect(guest.locator(".mw-quote-details[open]")).toContainText("Édition de test");
   await expect(guest.locator(".mw-quote blockquote .katex")).toBeVisible();
-  await expect(guest.locator('a[href^="/library/"]')).toHaveCount(0);
+  await expect(guest.locator(".mw-quote-item .mw-quote-author")).toHaveAttribute("href", authorPath);
+  await expect(guest.locator(".mw-quote-context a[href^='/library/references/']")).toHaveCount(1);
   await expect(guest.locator('a[href*="/problems/' + key + '"]').first()).toBeVisible();
   await expect(guest.locator('a[href*="/concepts/' + key + '"]').first()).toBeVisible();
   await fits(guest);
   console.log("Public quote, LaTeX, source, permissions and linked pages OK");
 
+  for (const reader of [guest, ordinary]) {
+    await reader.goto(library + "?edit=" + entry.slug + "&status=archived");
+    await expect(reader.locator(".mw-quote-item .mw-quote-author")).toHaveAttribute("href", authorPath);
+    await expect(reader.locator(".mw-quote-form, .mw-quote-tools a[href*='edit='], a[href*='add=1'], select[name=status]")).toHaveCount(0);
+    await fits(reader);
+  }
   await Promise.all([guest.goto("/"), ordinary.goto("/"), english.goto("/")]);
   for (const reader of [guest, ordinary]) {
     await expect(picked(reader)).toHaveCount(1);
@@ -162,7 +171,8 @@ try {
     await expect(picked(reader).locator(".mw-quote-interlude")).toBeVisible();
     await expect(picked(reader).locator("blockquote")).toHaveCSS("overflow-y", "visible");
     await expect(picked(reader).locator("blockquote")).toHaveCSS("overflow-x", "visible");
-    await expect(picked(reader).locator("a")).toHaveCount(0);
+    await expect(picked(reader).locator(".mw-quote-author")).toHaveAttribute("href", authorPath);
+    await expect(picked(reader).locator(".mw-quote-portrait")).toHaveAttribute("href", authorPath);
     await expect(portrait(reader)).toBeVisible();
     await expect(portrait(reader)).toHaveAttribute("src", portraitUrl);
     await expect(portrait(reader)).toHaveCSS("object-position", "45% 2%");
@@ -170,7 +180,7 @@ try {
     await fits(reader);
   }
   await expect(picked(english)).toHaveCount(0);
-  await trusted.goto("/");
+  await trusted.goto("/", { waitUntil: "networkidle" });
   await expect(picked(trusted).locator("a")).toHaveCount(2);
   await expect(picked(trusted).locator(".mw-quote-author")).toHaveAttribute("href", authorPath);
   await expect(picked(trusted).locator(".mw-quote-portrait")).toHaveAttribute("href", authorPath);
@@ -283,7 +293,7 @@ try {
   for (const [index, expected] of [second, third, updated].entries()) {
     await guest.goto("/");
     await expect(picked(guest).locator("blockquote")).toContainText(expected.text);
-    await expect(picked(guest).locator("a")).toHaveCount(0);
+    await expect(picked(guest).locator("a")).toHaveCount(expected.mathematicianId ? 2 : 0);
     await db.quoteDay.updateMany({where:{dateKey:{gt:"2020-01-04"}},data:{dateKey:"2020-01-0" + (index + 2)}});
   }
   console.log("No repeat before every eligible quote has appeared");

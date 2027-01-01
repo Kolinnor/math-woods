@@ -709,7 +709,7 @@ export default async function ConceptPage({
         </div>
         )}
 
-        <ProblemCitations pageLinks={await readerPageLinks(prisma, user, visibleCitations, interfaceLocale)} citations={withCitationImages(visibleCitations, concept.libraryReferences)} locale={interfaceLocale} exportHref={`/concepts/${concept.slug}/export`} />
+        <ProblemCitations pageLinks={await readerPageLinks(prisma, visibleCitations, interfaceLocale)} citations={withCitationImages(visibleCitations, concept.libraryReferences)} locale={interfaceLocale} exportHref={`/concepts/${concept.slug}/export`} />
         {user?.emailVerifiedAt && concept.libraryReferences.some(item => item.referenceId === null) && <details className="zen-meta">
           <summary>{interfaceLocale === "fr" ? "Proposer une ressource au catalogue (facultatif)" : "Propose a catalogue resource (optional)"}</summary>
           <ul>{concept.libraryReferences.filter(item => item.referenceId === null).map(item => <li key={item.citationKey}>

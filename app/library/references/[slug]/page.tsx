@@ -20,7 +20,7 @@ import { LibraryReviewNote } from "@/components/library/LibraryReviewNote";
 import { LibraryBreadcrumb, LibraryEntryRail, LibraryEntryToolbar } from "@/components/library/LibraryEntryNavigation";
 import { LibraryReferenceTypeIcon } from "@/components/library/LibraryIcons";
 import { LibraryPersonPortrait } from "@/components/library/LibraryPersonPortrait";
-import { requireModerator } from "@/lib/auth";
+import { getLibraryContributor } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getInterfaceLocale } from "@/lib/i18n/server";
 import { formatLibraryReference, libraryLanguage, referenceRoleLabel, referenceTypeLabel } from "@/lib/library";
@@ -62,11 +62,11 @@ async function ReferenceExplorations({ referenceId, pageId, language, fr }: {
 }
 
 export default async function LibraryReferencePage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ duplicate?: string; part?: string; tree?: string; lang?: string; returnTo?: string; missingTitle?: string }> }) {
-  const { slug } = await params;
-  const [locale, user, query, eras, entry] = await Promise.all([
-    getInterfaceLocale(), requireModerator(), searchParams, getLibraryEras(),
+  const [{ slug }, user] = await Promise.all([params, getLibraryContributor()]);
+  const [locale, query, eras, entry] = await Promise.all([
+    getInterfaceLocale(), searchParams, getLibraryEras(),
     prisma.libraryReference.findUnique({
-      where: { slug },
+      where: { slug, status: user ? undefined : "PUBLISHED", searchable: user ? undefined : true, mergedIntoId: user ? undefined : null },
       include: {
         mergedInto: { select: { slug: true } },
         work: true,
@@ -79,16 +79,18 @@ export default async function LibraryReferencePage({ params, searchParams }: { p
         authorEntries: { where: { mathematician: { status: "PUBLISHED" } }, include: { mathematician: { include: { translations: { select: { language: true, displayName: true } } } } }, orderBy: { position: "asc" } },
         createdBy: { select: referenceContributorUserSelect },
         contributions: { include: { user: { select: referenceContributorUserSelect } }, orderBy: [{ firstContributedAt: "asc" }, { userId: "asc" }] },
-        problemLinks: { where: { problem: { listed: true, status: "PUBLISHED" } }, include: { problem: { select: { slug: true, language: true, title: true } } }, orderBy: { position: "asc" } },
+        problemLinks: { where: { spoiler: user ? undefined : false, problem: { listed: true, status: "PUBLISHED" } }, include: { problem: { select: { slug: true, language: true, title: true } } }, orderBy: { position: "asc" } },
         conceptLinks: { where: { concept: { canAppearInConceptBrowser: true } }, include: { concept: { select: { slug: true, language: true, title: true } } }, orderBy: { position: "asc" } },
         mathematicianRelatedItems: { where: { translation: { mathematician: { status: "PUBLISHED" } } }, include: { translation: { include: { mathematician: true } } }, orderBy: { position: "asc" } },
         milestoneLinks: { where: { milestone: { status: "PUBLISHED" } }, include: { milestone: { include: { translations: true } } }, orderBy: { position: "asc" } }
       }
     })
   ]);
+  if (!entry && !user) notFound();
   if (!entry) return <LibraryMissingEntry type="reference" slug={slug} title={query.missingTitle} locale={locale} />;
   if (!canViewLibraryEntry(user, entry)) notFound();
   if (entry.mergedInto) permanentRedirect(`/library/references/${entry.mergedInto.slug}`);
+  if (!user && !entry.searchable) notFound();
   // One backlink per person and role, rather than one per translated citation.
   const preferredItems = [...entry.mathematicianRelatedItems].sort((a, b) => Number(a.translation.language === locale) - Number(b.translation.language === locale));
   const peopleByRole = new Map(preferredItems.map(item => [`${item.translation.mathematicianId}:${item.category}`, {
@@ -109,6 +111,7 @@ export default async function LibraryReferencePage({ params, searchParams }: { p
   const treeBook = bookNumber("book-" + query.tree);
   const bibliography = referenceBibtexReport(entry, locale);
   const canEdit = Boolean(user && canEditLibraryReference(user, entry));
+  const work = entry.work?.status === "PUBLISHED" && entry.work.searchable && !entry.work.mergedIntoId ? entry.work : null;
   const workLanguage = libraryLanguage(translation?.language ?? contentLanguage);
   const currentYear = new Date().getFullYear();
   const doi = entry.doi?.replace(/^https?:\/\/(dx\.)?doi\.org\//i, "");
@@ -148,7 +151,7 @@ export default async function LibraryReferencePage({ params, searchParams }: { p
       conceptLinks: { where: { reference: { OR: [{ workId: entry.id }, { containerId: entry.id }], status: "PUBLISHED", searchable: true, mergedIntoId: null },
           concept: { canAppearInConceptBrowser: true } },
         select: { id: true, resourceTitle: true, locator: true, role: true, pageId: true, concept: { select: { slug: true, title: true, language: true } } } },
-      problemLinks: { where: { reference: { OR: [{ workId: entry.id }, { containerId: entry.id }], status: "PUBLISHED", searchable: true, mergedIntoId: null },
+      problemLinks: { where: { spoiler: user ? undefined : false, reference: { OR: [{ workId: entry.id }, { containerId: entry.id }], status: "PUBLISHED", searchable: true, mergedIntoId: null },
           problem: { listed: true, status: "PUBLISHED" } },
         select: { id: true, resourceTitle: true, locator: true, role: true, pageId: true, problem: { select: { slug: true, title: true, language: true } } } }
     }
@@ -198,10 +201,10 @@ export default async function LibraryReferencePage({ params, searchParams }: { p
           {query.duplicate && <p className="quality-banner">{fr ? "Cette référence existe déjà : vous avez été redirigé vers sa fiche." : "This reference already exists, so you were redirected to its record."}</p>}
           <LibraryReviewNote status={entry.status} note={entry.reviewNote} locale={locale} />
 
-          {!part && (entry.url || doi || entry.work?.status === "PUBLISHED") && <div className="reference-record-actions">
+          {!part && (entry.url || doi || work) && <div className="reference-record-actions">
             {entry.url && <a className="button primary library-consult" href={entry.url} rel="noreferrer" target="_blank"><ExternalLink size={16} aria-hidden="true" />{fr ? "Consulter" : "Open"}<span className="reference-record-host">{hostName(entry.url)}</span></a>}
             {doi && <a className="button secondary" href={`https://doi.org/${doi}`} rel="noreferrer" target="_blank">DOI <span className="reference-record-host">{doi}</span></a>}
-            {entry.work?.status === "PUBLISHED" && <p className="reference-record-work">{fr ? "Édition de " : "Edition of "}<Link href={`/library/references/${entry.work.slug}` as never}>{entry.work.canonicalTitle}</Link></p>}
+            {work && <p className="reference-record-work">{fr ? "Édition de " : "Edition of "}<Link href={`/library/references/${work.slug}` as never}>{work.canonicalTitle}</Link></p>}
           </div>}
           {part && (
             <nav className="reference-part-nav" aria-label={fr ? "Navigation dans l’œuvre" : "Browse this work"}>
@@ -334,7 +337,7 @@ export default async function LibraryReferencePage({ params, searchParams }: { p
         </article>
 
         <LibraryEntryRail locale={locale} className="reference-rail"
-          historyHref={`${baseHref}/history?lang=${editLanguage}${activePage ? "&part="+part!.key : ""}`}
+          historyHref={user ? `${baseHref}/history?lang=${editLanguage}${activePage ? "&part="+part!.key : ""}` : undefined}
           editHref={canEdit ? `${baseHref}/edit?lang=${workLanguage}` : undefined}
           editLabel={fr ? "Modifier la fiche bibliographique" : "Edit bibliographic record"}
           translateHref={canEdit ? pageEditHref(otherLanguage, part?.key, otherEmbedded) : undefined}
@@ -342,7 +345,7 @@ export default async function LibraryReferencePage({ params, searchParams }: { p
           {activePage ? <ReferenceContributors page creator={null} locale={locale}
             contributions={activePage.revisions.flatMap(r => r.editedBy ? [{ user: r.editedBy, edited: true, reviewed: false }] : [])} />
             : <ReferenceContributors creator={entry.createdBy} contributions={entry.contributions} locale={locale} />}
-          {activePage?.revisions.find(r => r.language === editLanguage)?.previousTitle && (
+          {user && activePage?.revisions.find(r => r.language === editLanguage)?.previousTitle && (
             <Link className="muted text-sm" href={`${baseHref}/history?lang=${editLanguage}` as never}>
               {fr ? "Historique de la fiche d’origine" : "Original record history"}
             </Link>

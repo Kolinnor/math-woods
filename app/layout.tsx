@@ -266,7 +266,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <SectionLink href="/concepts" data-tour-target="nav-concepts">{t.nav.concepts}</SectionLink>
               {canAccessArticles(user) && <SectionLink href="/explorations">{t.nav.playlists}</SectionLink>}
               {user && canUseAdminTools(user) && <SectionLink href="/tips">{t.nav.tips}</SectionLink>}
-              {user && canUseModerationTools(user) && <SectionLink href={libraryRoute}>{t.nav.library}</SectionLink>}
+              <SectionLink href={libraryRoute}>{t.nav.library}</SectionLink>
               <AutoClosingDetails className="community-menu">
                 <summary>{t.users.community}<ChevronDown size={14} aria-hidden="true" /></summary>
                 <div className="nav-menu-popover">{communityLinks}</div>
@@ -293,7 +293,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                     <Link href="/concepts" data-tour-target="nav-concepts">{t.nav.concepts}</Link>
                     {canAccessArticles(user) && <Link href="/explorations">{t.nav.playlists}</Link>}
                     {user && canUseAdminTools(user) && <Link href="/tips">{t.nav.tips}</Link>}
-                    {user && canUseModerationTools(user) && <Link href={libraryRoute}>{t.nav.library}</Link>}
+                    <Link href={libraryRoute}>{t.nav.library}</Link>
                     <div className="nav-menu-divider" />
                     <strong className="community-menu-label">{t.users.community}</strong>
                     {communityLinks}

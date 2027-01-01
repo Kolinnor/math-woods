@@ -14,7 +14,7 @@ import { LibraryPagination } from "@/components/library/LibraryPagination";
 import { LibraryStatusBadge } from "@/components/library/LibraryStatusBadge";
 import { LibraryTabs } from "@/components/library/LibraryTabs";
 import { MathematicianPeriodFilter } from "@/components/library/MathematicianPeriodFilter";
-import { requireModerator } from "@/lib/auth";
+import { getLibraryContributor } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getInterfaceLocale } from "@/lib/i18n/server";
 import { libraryPage } from "@/lib/library";
@@ -22,14 +22,14 @@ import { libraryCopy } from "@/lib/library-copy";
 import { libraryEraOfPeriod, libraryEraStyle } from "@/lib/library-display";
 import { getLibraryEras, libraryEraPresets } from "@/lib/library-eras";
 import { visibleLibraryEntryWhere } from "@/lib/library-queries";
-import { hasTrustedPrivileges, isVerifiedContributor } from "@/lib/permissions";
+import { hasTrustedPrivileges } from "@/lib/permissions";
 import { MIN_HISTORY_YEAR, browserValue, filterMathematicians, mathematiciansHref, parseMathematicianFilters, type BrowserQuery } from "@/lib/mathematician-browser";
 
 export const dynamic = "force-dynamic";
 const PAGE_SIZE = 24;
 
 export default async function LibraryMathematiciansPage({ searchParams }: { searchParams: Promise<BrowserQuery> }) {
-  const [locale, user, query, eras] = await Promise.all([getInterfaceLocale(), requireModerator(), searchParams, getLibraryEras()]);
+  const [locale, user, query, eras] = await Promise.all([getInterfaceLocale(), getLibraryContributor(), searchParams, getLibraryEras()]);
   const fr = locale === "fr", currentYear = new Date().getFullYear();
   const presets = libraryEraPresets(eras, MIN_HISTORY_YEAR);
   const filters = parseMathematicianFilters(query, locale, currentYear, presets);
@@ -49,7 +49,7 @@ export default async function LibraryMathematiciansPage({ searchParams }: { sear
   const rows = await prisma.mathematician.findMany({ where: { AND: [where, { id: { in: selected.map(row => row.person.id) } }] }, include: { translations: true } });
   const rowById = new Map(rows.map(row => [row.id, row]));
   const copy = libraryCopy[locale];
-  const canAdd = Boolean(user && isVerifiedContributor(user));
+  const canAdd = Boolean(user && hasTrustedPrivileges(user.role));
   const activeQuery: BrowserQuery = {
     q: filters.q, languagesSet: "1", language: filters.languages, sort: filters.sort === "alphabetical" ? undefined : filters.sort,
     era: filters.era, from: !filters.era && filters.period ? String(filters.period.from) : undefined,
@@ -65,7 +65,7 @@ export default async function LibraryMathematiciansPage({ searchParams }: { sear
     { value: "updated", label: fr ? "Dernières fiches modifiées" : "Recently updated entries" }
   ];
   return <LibraryPageLayout locale={locale} className="library-catalogue-page mathematician-browser" title={copy.mathematicians} description={fr ? "Les personnes et les idées qui ont façonné les mathématiques." : "The people and ideas that shaped mathematics."}>
-    <LibraryTabs active="mathematicians" locale={locale} />
+    <LibraryTabs active="mathematicians" locale={locale} role={user?.role} />
     <div className="library-catalogue-workspace">
       <aside className="library-catalogue-aside" aria-label={fr ? "Filtres des mathématiciens" : "Mathematician filters"}>
         <LibraryCatalogueForm key={locale} locale={locale} pathname="/library/mathematicians" query={filters.q} searchLabel={fr ? "Rechercher un mathématicien" : "Search mathematicians"} activeCount={Number(Boolean(filters.period)) + Number(filters.review) + Number(filters.stub) + Number(filters.languages.length !== 1 || filters.languages[0] !== locale)}>

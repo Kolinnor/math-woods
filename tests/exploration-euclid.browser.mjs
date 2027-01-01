@@ -64,7 +64,14 @@ try {
     slug: prefix + "-" + suffix, creationKey: suffix, authorId, language: "fr", title: suffix, citations, publishedAt: new Date(), ...data
   } });
   const guest = await browser.newPage({ baseURL });
-  assert.equal((await guest.request.get("/api/library/euclid")).status(), 403);
+  const publicMap = await guest.request.get("/api/library/euclid");
+  assert.equal(publicMap.status(), 200);
+  assert.equal((await publicMap.json()).length, 2);
+  await guest.goto(reference);
+  await expect(guest.locator(".reference-explorations")).toHaveCount(0);
+  await guest.waitForLoadState("networkidle");
+  await guest.locator("#carte-propositions summary").click();
+  await expect(guest.locator("#carte-propositions svg[role=group]")).toBeVisible();
   const page = await reader(browser, 1240, "fr");
   await page.goto(reference);
   const links = page.locator(".reference-explorations a");
@@ -112,14 +119,16 @@ try {
   const mobile = await webkit.launch();
   try {
     const phone = await reader(mobile, 360, "en");
-    await phone.goto(reference + "?lang=en");
+    await phone.goto(reference + "?lang=en", { waitUntil: "networkidle" });
     await expect(phone.locator(".reference-explorations a")).toHaveText("Reading the Elements");
     await phone.goto(path + "?viewLanguage=fr#section--fold-les-propositions");
     await expect(phone.locator("#section--fold-les-propositions")).toHaveJSProperty("open", true);
+    await phone.waitForLoadState("networkidle");
     await phone.locator("#carte-propositions-2 summary").click();
     await expect(phone.locator("#carte-propositions-2 select").first()).toHaveValue("2");
     assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-    await phone.goto(euclidHref(2));
+    await phone.waitForLoadState("networkidle");
+    await phone.goto(euclidHref(2), { waitUntil: "networkidle" });
     await expect(phone.locator("#carte-propositions select").first()).toHaveValue("2");
     console.log("PASS mobile, direct links, library tree and preferred translation");
   } finally { await mobile.close(); }

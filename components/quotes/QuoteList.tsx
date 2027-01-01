@@ -45,7 +45,7 @@ export async function QuoteList({ entries, user, locale, selected, filters }: {
   if (!entries.length) return null;
   const fr = locale === "fr";
   const canEdit = Boolean(user && canUseModerationTools(user));
-  const library = filters !== undefined && canEdit;
+  const library = filters !== undefined;
   const admin = library && user && canUseAdminTools(user);
   const rows = entries.map(entry => ({
     ...entry, relatedProblems: entry.relatedProblems.filter(({ problem }) => canViewProblem(user, problem))
@@ -75,15 +75,14 @@ export async function QuoteList({ entries, user, locale, selected, filters }: {
       return <article key={entry.slug} id={`quote-${entry.slug}`} className="mw-quote-item"
         aria-current={selected === entry.slug ? "true" : undefined}>
         {selected === entry.slug && <ScrollToQuote slug={entry.slug} />}
-        <QuoteFace locale={locale} quote={entry} portrait={person} authorSlug={library ? person?.slug : undefined} />
+        <QuoteFace locale={locale} quote={entry} portrait={person} authorSlug={person?.slug} />
         <details className="mw-quote-details" open={selected === entry.slug}>
           <summary>{fr ? "Détails" : "Details"}</summary>
           <div className="mw-quote-context">
             {entry.provenanceDetails && <p className="whitespace-pre-wrap">{entry.provenanceDetails}</p>}
             {entry.noteHtml && <MarkdownBlock html={entry.noteHtml} />}
-            {library && <div className="quote-related">
-              {ref?.status === "PUBLISHED" && ref.searchable && !ref.mergedIntoId &&
-                <Link href={`/library/references/${ref.slug}`}>{entry.provenance}</Link>}
+            {ref?.status === "PUBLISHED" && ref.searchable && !ref.mergedIntoId && <div className="quote-related">
+              <Link href={`/library/references/${ref.slug}`}>{entry.provenance}</Link>
             </div>}
             {entry.relatedProblems.length > 0 && <div className="quote-related">
               <strong>{t.quotePage.relatedProblems}</strong>

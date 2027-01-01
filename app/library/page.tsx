@@ -17,7 +17,7 @@ import { LibraryMilestoneTypeIcon, LibraryReferenceTypeIcon } from "@/components
 import { LibraryPersonPortrait } from "@/components/library/LibraryPersonPortrait";
 import { LibraryTabs } from "@/components/library/LibraryTabs";
 import { updateLibraryHomepageAction } from "@/lib/actions/library-actions";
-import { requireModerator } from "@/lib/auth";
+import { getLibraryContributor } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getInterfaceLocale } from "@/lib/i18n/server";
 import { milestoneTypeLabel, referenceTypeLabel } from "@/lib/library";
@@ -34,7 +34,7 @@ export const dynamic = "force-dynamic";
 const PUBLISHED = LibraryStatus.PUBLISHED;
 
 export default async function LibraryPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  const [locale, user, query, eras] = await Promise.all([getInterfaceLocale(), requireModerator(), searchParams, getLibraryEras()]);
+  const [locale, user, query, eras] = await Promise.all([getInterfaceLocale(), getLibraryContributor(), searchParams, getLibraryEras()]);
   const q = query.q?.trim().slice(0, 160);
   const fr = locale === "fr";
   const copy = libraryCopy[locale];
@@ -58,7 +58,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
   // Curated entries, or else the first published entry of each kind (preferably a complete one).
   const validMilestone = selection?.milestone?.status === PUBLISHED ? selection.milestone : null;
   const validMathematician = selection?.mathematician?.status === PUBLISHED ? selection.mathematician : null;
-  const validReference = selection?.reference?.status === PUBLISHED ? selection.reference : null;
+  const validReference = selection?.reference?.status === PUBLISHED && selection.reference.searchable && !selection.reference.mergedIntoId ? selection.reference : null;
   const [selectedMilestone, selectedMathematician, selectedReference] = await Promise.all([
     validMilestone ?? prisma.historyMilestone.findFirst({ where: { status: PUBLISHED, translations: { some: { language: locale, summaryMarkdown: { not: "" } } } }, include: { translations: true }, orderBy: { id: "asc" } })
       .then(milestone => milestone ?? prisma.historyMilestone.findFirst({ where: { status: PUBLISHED }, include: { translations: true }, orderBy: { id: "asc" } })),
@@ -109,7 +109,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
 
   return (
     <LibraryPageLayout locale={locale} className="library-home" title={copy.title} description={copy.description}>
-      <LibraryTabs active="overview" locale={locale} />
+      <LibraryTabs active="overview" locale={locale} role={user?.role} />
 
       {isAdmin && <div className="library-home-management">
         <details className="library-curation-panel library-management-menu">

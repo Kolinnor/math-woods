@@ -95,7 +95,9 @@ try {
     assert.equal(response.status(),200);
     const text = await response.text();
     assert.match(text,/proposition 4/);
-    assert.doesNotMatch(text,/CORRIGE-INVISIBLE|part=book-2/);
+    assert.doesNotMatch(text,/CORRIGE-INVISIBLE/);
+    if (!suffix) assert.match(text,/part=book-2/);
+    else assert.doesNotMatch(text,/part=book-2/);
   }
   await guest.close();
   console.log("PASS multiple passages, optional summary, guest HTML, JSON and BibTeX");

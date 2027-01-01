@@ -21,10 +21,13 @@ function fixture(user = null, entry = null) {
   const modules = {
     '@/lib/auth': {
       getCurrentUser: async () => user,
+      getLibraryContributor: async () => user && permissions.hasTrustedPrivileges(user.role) ? user : null,
       requireModerator: async () => { if (!user || !permissions.hasTrustedPrivileges(user.role)) throw Error('TRUSTED_GATE'); return user; },
+      requireOwner: async () => { if (!user || !permissions.canUseOwnerTools(user)) throw Error('OWNER_GATE'); return user; },
       requireAdmin: async () => { throw Error('ADMIN_GATE'); },
       requireVerifiedUser: async () => { if (!user || !permissions.isVerifiedContributor(user)) throw Error('SIGN_IN'); return user; }
     },
+    '@/lib/library-images': { IMAGES_PER_PAGE: 18, libraryImages: async () => { queries.push({model:'images'}); return []; } },
     '@/lib/reference-bibtex': bibliography,
     '@/lib/db': { prisma: db }, '@/lib/permissions': permissions,
     '@/lib/i18n/server': { getInterfaceLocale: async () => 'fr', getTranslations: async () => fr },
@@ -49,16 +52,52 @@ function fixture(user = null, entry = null) {
 }
 
 
-const catalogues = ['app/library/page.tsx','app/library/history/page.tsx','app/library/mathematicians/page.tsx','app/library/references/page.tsx'];
-const details = ['app/library/mathematicians/[slug]/page.tsx','app/library/history/[slug]/page.tsx','app/library/references/[slug]/page.tsx','app/library/references/[slug]/history/page.tsx'];
+const catalogues = ['app/library/page.tsx','app/library/quotes/page.tsx','app/library/history/page.tsx','app/library/mathematicians/page.tsx','app/library/references/page.tsx'];
+const details = ['app/library/mathematicians/[slug]/page.tsx','app/library/history/[slug]/page.tsx','app/library/references/[slug]/page.tsx'];
+const history = 'app/library/references/[slug]/history/page.tsx';
+const readers = [null, {id:2,role:'USER',emailVerifiedAt:null}, {id:2,role:'USER',emailVerifiedAt:new Date()}];
 const args = {params:Promise.resolve({slug:'example'}),searchParams:Promise.resolve({})};
 
-test('guests and ordinary verified members cannot read library pages, including direct requests',async()=>{
- for(const user of [null,{id:2,role:'USER',emailVerifiedAt:new Date()}]) {
-  for(const file of [...catalogues,...details,'app/library/layout.tsx','app/library/contribute/page.tsx',...['history','mathematicians','references'].flatMap(kind=>[`app/library/${kind}/new/page.tsx`,`app/library/${kind}/[slug]/edit/page.tsx`])]) {
+test('guests and ordinary members can browse published content without editing rights',async()=>{
+ for(const user of readers) {
+  const f=fixture(user);
+  for(const file of [...catalogues,'app/library/layout.tsx']) {
+   const page=await f.load(file).default(args);
+   assert.ok(page,file);
+   assert.ok(!page.props.actions,file);
+  }
+  for(const params of [{add:'1'},{edit:'example'},{translate:'example'}]) {
+   const page=await f.load('app/library/quotes/page.tsx').default({searchParams:Promise.resolve({...params,status:'archived'})});
+   assert.ok(!page.props.actions);
+   assert.ok(!JSON.stringify(page).includes('QuoteEditor'));
+  }
+  assert.ok(f.queries.filter(q=>q.model==='quote').every(q=>q.where.archivedAt===null));
+  const person=fixture(user,{status:'PUBLISHED',name:'Ada',translations:[]});
+  assert.equal((await person.load(details[0]).generateMetadata(args)).title,'Ada');
+ }
+});
+
+test('direct requests to contribution, revision history and editing pages still require a trusted role',async()=>{
+ for(const user of readers) {
+  for(const file of [history,'app/library/references/[slug]/pages/edit/page.tsx','app/library/contribute/page.tsx',...['history','mathematicians','references','quotes'].flatMap(kind=>[`app/library/${kind}/new/page.tsx`,`app/library/${kind}/[slug]/edit/page.tsx`])]) {
    await assert.rejects(fixture(user,{id:1,slug:'example',status:'PUBLISHED',createdById:2,translations:[]}).load(file).default(args),/TRUSTED_GATE/,file);
   }
-  await assert.rejects(fixture(user).load('app/library/mathematicians/[slug]/page.tsx').generateMetadata(args),/TRUSTED_GATE/);
+ }
+});
+
+test('unpublished entries and retired records are unavailable to readers even via direct URLs',async()=>{
+ for (const user of readers) {
+  for (const status of ['DRAFT','PENDING_REVIEW','NEEDS_WORK','ARCHIVED']) {
+   const f=fixture(user,{id:1,slug:'example',status,createdById:2,name:'Private',translations:[]});
+   for (const file of details) await assert.rejects(f.load(file).default(args),/NOT_FOUND/);
+   assert.equal((await f.load(details[0]).generateMetadata(args)).title,'Mathematician');
+   for (const query of f.queries.filter(q=>q.method==='findUnique' && q.where.slug==='example')) {
+    assert.equal(query.where.status,'PUBLISHED');
+   }
+  }
+  const f=fixture(user,{id:1,slug:'example',status:'PUBLISHED',searchable:false});
+  await assert.rejects(f.load('app/library/references/[slug]/page.tsx').default(args),/NOT_FOUND/);
+  assert.deepEqual(f.queries.find(q=>q.model==='libraryReference').where,{slug:'example',status:'PUBLISHED',searchable:true,mergedIntoId:null});
  }
 });
 
@@ -68,8 +107,30 @@ test('all trusted roles can render the shared layout and catalogues',async()=>{
  }
 });
 
+test('only the owner can see or query the image catalogue, even via direct URLs', async () => {
+  for (const role of [null, 'USER', 'MODERATOR', 'ADMIN', 'OWNER']) {
+    const f = fixture(role && {id: 2, role, emailVerifiedAt: new Date()});
+    const { LibraryTabs } = f.load('components/library/LibraryTabs.tsx');
+    for (const locale of ['fr', 'en']) {
+      const tabs = LibraryTabs({active:'references', locale, role:role ?? undefined});
+      const links = tabs.props.children.props.children.map(item => item.props.href);
+      assert.equal(links.includes('/library/images'), role === 'OWNER');
+      assert.ok(links.includes('/library/references'));
+    }
+    const page = f.load('app/library/images/page.tsx').default;
+    const request = {searchParams: Promise.resolve({q:'portrait', kind:'history', page:'2'})};
+    if (role === 'OWNER') {
+      assert.ok(await page(request));
+      assert.equal(f.queries.length, 1);
+    } else {
+      await assert.rejects(page(request), /OWNER_GATE/);
+      assert.equal(f.queries.length, 0);
+    }
+  }
+});
+
 test('entry visibility still protects other authors drafts from trusted members',async()=>{
- for(const file of details) {
+ for(const file of [...details,history]) {
   const f=fixture({id:2,role:'MODERATOR'},{id:1,slug:'private',status:'DRAFT',createdById:77,name:'Private',translations:[]});
   await assert.rejects(f.load(file).default(args),/NOT_FOUND/);
   assert.ok(!f.queries.some(q=>q.model==='libraryReferencePresentationRevision'));
@@ -90,7 +151,7 @@ test('both catalogue export formats reject guests and ordinary members before qu
  }
 });
 
-test('restricted catalogues are not indexed and era management stays admin-only',async()=>{
+test('opening the library leaves indexing unchanged and era management stays admin-only',async()=>{
  const f=fixture({id:2,role:'MODERATOR'});
  assert.equal((await f.load('app/sitemap.ts').default()).some(item=>item.url.includes('/library')),false);
  assert.equal(f.queries.some(q=>['mathematician','historyMilestone','libraryReference'].includes(q.model)),false);
@@ -113,7 +174,7 @@ test('missing library links keep their original title and prefill the matching c
     const form=created.props.children.find(child=>child.props?.values);
     assert.equal(field==='translation'?form.props.values.translation.title:form.props.values[field],title);
     for (const user of [null,{id:5,role:'USER',emailVerifiedAt:new Date()}]) {
-      await assert.rejects(fixture(user).load(`app/library/${section}/[slug]/page.tsx`).default({params:Promise.resolve({slug}),searchParams:Promise.resolve({missingTitle:title})}),/TRUSTED_GATE/);
+      await assert.rejects(fixture(user).load(`app/library/${section}/[slug]/page.tsx`).default({params:Promise.resolve({slug}),searchParams:Promise.resolve({missingTitle:title})}),/NOT_FOUND/);
     }
     const privateEntry={id:1,slug,status:'DRAFT',createdById:77,name:title,translations:[]};
     await assert.rejects(fixture({id:2,role:'MODERATOR'},privateEntry).load(`app/library/${section}/[slug]/page.tsx`).default({params:Promise.resolve({slug}),searchParams:Promise.resolve({missingTitle:title})}),/NOT_FOUND/);

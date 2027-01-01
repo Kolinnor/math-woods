@@ -1,13 +1,12 @@
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { ELEMENTS_SLUG, connectPropositions, identifyPropositions } from "@/lib/euclid";
-import { canUseModerationTools } from "@/lib/permissions";
+import { clientAddressFromHeaders } from "@/lib/request-security";
 import { assertRateLimit } from "@/lib/rate-limit";
 
-export async function GET() {
+export async function GET(request: Request) {
   const user = await getCurrentUser();
-  if (!user || !canUseModerationTools(user)) return new Response(null, { status: 403 });
-  try { await assertRateLimit(`euclid:${user.id}`, 30, 60_000); }
+  try { await assertRateLimit(`euclid:${user?.id ?? clientAddressFromHeaders(request.headers)}`, 30, 60_000); }
   catch { return new Response(null, { status: 429 }); }
 
   const [work, author] = await Promise.all([

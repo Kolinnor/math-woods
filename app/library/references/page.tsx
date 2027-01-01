@@ -8,13 +8,13 @@ import { LibraryEmptyState } from "@/components/library/LibraryEmptyState";
 import { LibraryPagination } from "@/components/library/LibraryPagination";
 import { LibraryStatusBadge } from "@/components/library/LibraryStatusBadge";
 import { LibraryTabs } from "@/components/library/LibraryTabs";
-import { requireModerator } from "@/lib/auth";
+import { getLibraryContributor } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getInterfaceLocale } from "@/lib/i18n/server";
 import { libraryPage, referenceTypeLabel } from "@/lib/library";
 import { libraryCopy } from "@/lib/library-copy";
 import { localizedTranslation, visibleLibraryEntryWhere } from "@/lib/library-queries";
-import { canEditLibraryReference, hasTrustedPrivileges, isVerifiedContributor } from "@/lib/permissions";
+import { canEditLibraryReference, hasTrustedPrivileges } from "@/lib/permissions";
 import { matchingReferenceIds } from "@/lib/reference-search";
 import { LibraryCatalogueForm, LibraryLanguageFilter } from "@/components/library/LibraryCatalogueForm";
 import { ProblemSortControl } from "@/components/ProblemSortControl";
@@ -25,12 +25,12 @@ export const dynamic = "force-dynamic";
 const PAGE_SIZE = 30;
 
 export default async function LibraryReferencesPage({ searchParams }: { searchParams: Promise<{ q?: string; type?: string; page?: string; language?: string; sort?: string }> }) {
-  const [locale, user, query] = await Promise.all([getInterfaceLocale(), requireModerator(), searchParams]);
+  const [locale, user, query] = await Promise.all([getInterfaceLocale(), getLibraryContributor(), searchParams]);
   const type = Object.values(LibraryReferenceType).includes(query.type as LibraryReferenceType) ? query.type as LibraryReferenceType : undefined;
   const q = query.q?.trim().slice(0, 160);
   const language = query.language === "fr" || query.language === "en" ? query.language : undefined;
   const sort = ["updated", "added"].includes(query.sort ?? "") ? query.sort! : "alphabetical";
-  const matchingIds = q ? await matchingReferenceIds(prisma, q, { publishedOnly: false, includeDescriptions: true }) : null;
+  const matchingIds = q ? await matchingReferenceIds(prisma, q, { publishedOnly: !user, includeDescriptions: true }) : null;
   const baseFilters: Prisma.LibraryReferenceWhereInput[] = [
     { searchable: true, mergedIntoId: null },
     // Pending submissions are visible only to their author and trusted reviewers.
@@ -49,7 +49,7 @@ export default async function LibraryReferencesPage({ searchParams }: { searchPa
   const entries = await prisma.libraryReference.findMany({
     where,
     include: { translations: true, mathematicianRelatedItems: { where: { translation: { mathematician: { status: "PUBLISHED" } } }, select: { translation: { select: { mathematicianId: true } } } }, _count: { select: {
-      problemLinks: { where: { problem: { listed: true, status: "PUBLISHED" } } },
+      problemLinks: { where: { spoiler: user ? undefined : false, problem: { listed: true, status: "PUBLISHED" } } },
       conceptLinks: { where: { concept: { canAppearInConceptBrowser: true } } },
       milestoneLinks: { where: { milestone: { status: "PUBLISHED" } } }
     } } },
@@ -63,8 +63,8 @@ export default async function LibraryReferencesPage({ searchParams }: { searchPa
   const fr = locale === "fr";
   const editLabel = fr ? "Modifier la fiche bibliographique" : "Edit bibliographic record";
   return (
-    <LibraryPageLayout locale={locale} className="library-catalogue-page library-references-page" title={copy.references} description={fr ? "Livres, articles et ressources pour prolonger la lecture." : "Books, articles and resources for further reading."} actions={user && isVerifiedContributor(user) && <Link className="button primary" href="/library/references/new"><Plus size={16} aria-hidden="true" />{fr ? "Ajouter une référence" : "Add a reference"}</Link>}>
-      <LibraryTabs active="references" locale={locale} />
+    <LibraryPageLayout locale={locale} className="library-catalogue-page library-references-page" title={copy.references} description={fr ? "Livres, articles et ressources pour prolonger la lecture." : "Books, articles and resources for further reading."} actions={user && hasTrustedPrivileges(user.role) && <Link className="button primary" href="/library/references/new"><Plus size={16} aria-hidden="true" />{fr ? "Ajouter une référence" : "Add a reference"}</Link>}>
+      <LibraryTabs active="references" locale={locale} role={user?.role} />
       <div className="library-catalogue-workspace">
         <aside className="library-catalogue-aside" aria-label={fr ? "Filtres des références" : "Reference filters"}>
           <LibraryCatalogueForm locale={locale} pathname="/library/references" query={q} searchLabel={fr ? "Rechercher une référence" : "Search references"} activeCount={Number(Boolean(type)) + Number(Boolean(language))}>
@@ -101,13 +101,13 @@ export default async function LibraryReferencesPage({ searchParams }: { searchPa
             </li>;
           })}</ol> : <LibraryEmptyState>{q || type || language ? <span>{fr ? "Aucune référence ne correspond à ces filtres." : "No references match these filters."} <a href="/library/references">{fr ? "Réinitialiser" : "Reset"}</a></span> : copy.noEntries}</LibraryEmptyState>}
           <LibraryPagination pathname="/library/references" query={activeQuery} page={pagination.page} totalPages={pagination.totalPages} locale={locale} />
-          <details className="library-catalogue-export">
+          {user && hasTrustedPrivileges(user.role) && <details className="library-catalogue-export">
             <summary><Download size={15} aria-hidden="true" />{fr ? "Exporter le catalogue" : "Export the catalogue"}</summary>
             <div>
               <a href="/library/references/export?format=bibtex">{fr ? "Télécharger en BibTeX" : "Download as BibTeX"}</a>
               <a href="/library/references/export?format=json">{fr ? "Télécharger en JSON" : "Download as JSON"}</a>
             </div>
-          </details>
+          </details>}
         </section>
       </div>
     </LibraryPageLayout>

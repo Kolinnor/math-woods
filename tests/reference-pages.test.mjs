@@ -162,9 +162,8 @@ test("independent FR/EN pages, explicit transfer, conflicts, editions, attributi
       await syncProblemCitations(tx,problem.id,[a,q]);
       assert.equal((await rows())[0].resourceTitle,null);
       assert.deepEqual((await rows()).map(c=>c.id),[before[1].id,before[0].id]);
-      assert.deepEqual(await readerPageLinks(tx,null,[q],"en"),{});
-      assert.deepEqual(await readerPageLinks(tx,{...actor,role:"USER"},[q],"fr"),{});
-      assert.equal((await readerPageLinks(tx,actor,[q],"en"))[page.id].title,"Book II");
+      assert.deepEqual(await readerPageLinks(tx,visibleProblemCitations([{...q,spoiler:true}],false),"en"),{});
+      assert.equal((await readerPageLinks(tx,[q],"en"))[page.id].title,"Book II");
       const info={type:"problem",slug:tag,title:"Problem",language:"en"};
       const bib=await (await pageBibliographyResponse(tx,info,[q,a],"bibtex")).text();
       assert.equal(bib.match(/@book\{/g)?.length,1);assert.match(bib,/II\.4/);assert.match(bib,/Secret answer/);

@@ -2,7 +2,7 @@
 
 La fiche des *Éléments* et ses pages de livre partagent le même graphe. Le volet est fermé à l’arrivée car une citation peut donner une piste de solution. Chaque ouverture demande les données à `/api/library/euclid`. Les déplacements se font ensuite dans le navigateur. Pour voir les dernières modifications, il suffit de refermer le volet et de le rouvrir.
 
-L’adresse `/library/references/legacy-origin-51758a9b1e653ee7#carte-propositions` ouvre directement la carte pour les membres ayant accès à la bibliothèque.
+L’adresse `/library/references/legacy-origin-51758a9b1e653ee7#carte-propositions` ouvre directement la carte, même sans connexion.
 
 ## Ajouter une proposition
 

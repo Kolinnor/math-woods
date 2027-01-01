@@ -51,7 +51,7 @@ export default async function LibraryContributePage() {
 
   return (
     <LibraryPageLayout locale={locale} className="library-contribute-page" title={fr ? "Contribuer à la bibliothèque" : "Contribute to the library"} description={fr ? "Publiez une fiche ou relisez les contributions déjà en ligne." : "Publish an entry or review contributions already online."}>
-      <LibraryTabs active="contribute" locale={locale} />
+      <LibraryTabs active="contribute" locale={locale} role={user.role} />
       <div className="library-contribution-actions">
         <Link href="/library/mathematicians/new" data-room="people"><span className="library-room-icon"><UsersRound size={20} aria-hidden="true" /></span><span><strong>{fr ? "Un mathématicien" : "A mathematician"}</strong><small>{fr ? "Une vie, des œuvres, un héritage." : "A life, works and a legacy."}</small></span><Plus size={18} aria-hidden="true" /></Link>
         <Link href="/library/history/new" data-room="history"><span className="library-room-icon"><Clock3 size={20} aria-hidden="true" /></span><span><strong>{fr ? "Un repère historique" : "A historical milestone"}</strong><small>{fr ? "Une date, une découverte, une publication." : "A date, a discovery, a publication."}</small></span><Plus size={18} aria-hidden="true" /></Link>

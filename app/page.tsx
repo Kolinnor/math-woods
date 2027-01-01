@@ -26,7 +26,6 @@ import {
 } from "@/lib/daily-problem-schedule";
 import { getOrCreateDailyProblemSchedule } from "@/lib/automatic-daily-problem";
 import { loadDailyProblemFlashback } from "@/lib/daily-problem-flashback";
-import { canUseModerationTools } from "@/lib/permissions";
 import { dailyQuote } from "@/lib/daily-quote";
 import { QuoteFace } from "@/components/quotes/QuoteFace";
 import { loadDailyTip } from "@/lib/daily-tip";
@@ -556,7 +555,7 @@ export default async function HomePage({
   const quoteAuthor = quote?.mathematician?.status === "PUBLISHED" ? quote.mathematician : null;
   const quoteCard = quote && (
     <QuoteFace daily quote={quote} locale={locale} portrait={quoteAuthor}
-      authorSlug={user && canUseModerationTools(user) ? quoteAuthor?.slug : undefined} />
+      authorSlug={quoteAuthor?.slug} />
   );
   const dailyTipCard = tip ? (
     <DailyTipCard

@@ -9,11 +9,11 @@ import { QuoteEditor } from "@/components/quotes/QuoteEditor";
 import { QuoteList, quoteListInclude } from "@/components/quotes/QuoteList";
 import { quoteEditorHref, quoteHref } from "@/lib/quote-links";
 import { redirect } from "next/navigation";
-import { requireModerator } from "@/lib/auth";
+import { getLibraryContributor } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getInterfaceLocale } from "@/lib/i18n/server";
 import { libraryPage } from "@/lib/library";
-import { canUseAdminTools } from "@/lib/permissions";
+import { canUseAdminTools, canUseModerationTools } from "@/lib/permissions";
 import { matchingSearchTextIds } from "@/lib/search-text-db";
 import { quoteSearch } from "@/lib/quote-search";
 
@@ -23,9 +23,10 @@ type Filters = {
 };
 
 export default async function LibraryQuotesPage({ searchParams }: { searchParams: Promise<Filters> }) {
-  const [user, locale, params] = await Promise.all([requireModerator(), getInterfaceLocale(), searchParams]);
+  const [user, locale, params] = await Promise.all([getLibraryContributor(), getInterfaceLocale(), searchParams]);
   const fr = locale === "fr";
-  const admin = canUseAdminTools(user);
+  const canEdit = Boolean(user && canUseModerationTools(user));
+  const admin = Boolean(user && canUseAdminTools(user));
   const title = fr ? "Citations" : "Quotes";
   const q = typeof params.q === "string" ? params.q.trim().slice(0, 160) : undefined;
   const author = typeof params.author === "string" ? params.author.trim().slice(0, 160) : undefined;
@@ -73,10 +74,10 @@ export default async function LibraryQuotesPage({ searchParams }: { searchParams
   for (const [key, value] of Object.entries(filters)) if (value) query.set(key, value);
   if (page.page > 1) query.set("page", String(page.page));
   const editorSlug = typeof params.edit === "string" ? params.edit : typeof params.translate === "string" ? params.translate : undefined;
-  const editing = params.add === "1" || Boolean(editorSlug);
+  const editing = canEdit && (params.add === "1" || Boolean(editorSlug));
   return <LibraryPageLayout locale={locale} title={title} className="library-catalogue-page library-quotes-page"
-    actions={!editing && <Link className="button primary" href={quoteEditorHref("add", undefined, query.toString())}><Plus size={16} aria-hidden />{fr ? "Ajouter une citation" : "Add a quote"}</Link>}>
-    <LibraryTabs active="quotes" locale={locale} />
+    actions={canEdit && !editing && <Link className="button primary" href={quoteEditorHref("add", undefined, query.toString())}><Plus size={16} aria-hidden />{fr ? "Ajouter une citation" : "Add a quote"}</Link>}>
+    <LibraryTabs active="quotes" locale={locale} role={user?.role} />
     <div className="library-catalogue-workspace">
       <aside className="library-catalogue-aside" aria-label={fr ? "Filtres des citations" : "Quote filters"}>
         <LibraryCatalogueForm locale={locale} pathname="/library/quotes" query={q}

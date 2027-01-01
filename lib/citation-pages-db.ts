@@ -64,10 +64,10 @@ export async function validateCitationPages(tx: Prisma.TransactionClient, citati
   }
 }
 
-export async function readerPageLinks(tx: Prisma.TransactionClient, viewer: { role: import("@prisma/client").Role; id: number } | null,
-  citations: ProblemCitation[], language: string) {
+// Callers already filter citations according to the reader’s access to the problem.
+export async function readerPageLinks(tx: Prisma.TransactionClient, citations: ProblemCitation[], language: string) {
   const linked = citations.filter(c => c.pageId && c.referenceId);
-  if (!viewer || !canUseModerationTools(viewer) || !linked.length) return {};
+  if (!linked.length) return {};
   const pages = await tx.libraryReferencePage.findMany({
     where: { id: { in: linked.map(c => c.pageId!) }, reference: published },
     select: { id: true, key: true, reference: { select: { slug: true } },

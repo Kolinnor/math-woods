@@ -111,11 +111,27 @@ try {
       await expect(page.locator(".reference-site-links[open]")).toHaveCount(1);
       await fits();
       await page.waitForLoadState("networkidle");
+      const imagesTab = '.library-nav-link[href="/library/images"]';
+      for (const role of ["ADMIN", "MODERATOR", "USER"]) {
+        await db.user.update({ where: { id: author.id }, data: { role } });
+        await goto("/library/references");
+        await expect(page.locator('.library-nav-link[data-section="references"]')).toBeVisible();
+        await expect(page.locator(imagesTab)).toHaveCount(0);
+        await expect(page.locator('a[href="/library/references/new"]')).toHaveCount(role === "USER" ? 0 : 1);
+        await expect(page.locator(".library-catalogue-export")).toHaveCount(role === "USER" ? 0 : 1);
+        const denied = await context.request.get("/library/images?q=" + prefix, { maxRedirects: 0 });
+        assert.ok([303, 307, 308].includes(denied.status()), role + " cannot open the image catalogue");
+      }
+      await db.user.update({ where: { id: author.id }, data: { role: "OWNER" } });
+      await goto("/library/references");
+      await expect(page.locator(imagesTab)).toHaveCount(1);
       await goto("/library/images?q=" + prefix);
+      await expect(page.locator(imagesTab)).toHaveAttribute("aria-current", "page");
       await expect(page.locator(".image-catalogue-card")).toHaveCount(1);
       await capture("images");
       await fits();
       await page.locator(".image-catalogue img[data-view-image]").click();
+      await db.user.update({ where: { id: author.id }, data: { role: "ADMIN" } });
       await expect(dialog()).toContainText("Artiste");
       await expect(dialog()).toContainText("CC BY");
       await capture("credit");
@@ -128,7 +144,23 @@ try {
         await note.fill("Voir [[Logarithme]].");
         await expect.poll(() => note.evaluate(el => new FormData(el.form).get("bodyMarkdown"))).toContain("Voir [[Logarithme]].");
       }
-      const guest = await browser.newContext({ baseURL });
+      const guest = await browser.newContext({ baseURL, viewport: { width, height } });
+      await guest.addCookies([{ name:"math-woods-language", value:locale, url:baseURL }]);
+      const visitor = await guest.newPage();
+      visitor.on("pageerror", e => errors.push("visitor " + e.message));
+      for (const section of ["", "/history", "/mathematicians", "/quotes?add=1", "/references"]) {
+        await visitor.goto("/library" + section, { timeout: 90000, waitUntil:"domcontentloaded" });
+        await expect(visitor.locator(".library-nav-link[aria-current=page]")).toHaveCount(1);
+        await expect(visitor.locator(imagesTab)).toHaveCount(0);
+        await expect(visitor.locator('.library-root a[href$="/new"], .library-catalogue-export, .mw-quote-form')).toHaveCount(0);
+        assert.ok(await visitor.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), section);
+      }
+      if (width < 500) await visitor.locator(".nav-menu > summary").click();
+      await expect(visitor.locator('header a[href="/library"]:visible')).toHaveCount(1);
+      const record = "/library/references/" + prefix;
+      await visitor.goto(record + "?lang=fr&part=book-1");
+      await expect(visitor.locator(".library-reading-card")).toContainText("Axiomes");
+      await expect(visitor.locator('.library-root a[href*="/edit"], .library-root a[href*="/history?"]')).toHaveCount(0);
       const response = await guest.request.get("/library/images", { maxRedirects: 0 });
       assert.ok([303, 307, 308].includes(response.status()));
       await guest.close();

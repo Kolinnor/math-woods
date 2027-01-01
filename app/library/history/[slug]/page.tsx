@@ -11,7 +11,7 @@ import { LibraryReviewNote } from "@/components/library/LibraryReviewNote";
 import { LibraryBreadcrumb, LibraryEntryRail, LibraryEntryToolbar } from "@/components/library/LibraryEntryNavigation";
 import { LibraryMilestoneTypeIcon, LibraryReferenceTypeIcon } from "@/components/library/LibraryIcons";
 import { LibraryPersonPortrait } from "@/components/library/LibraryPersonPortrait";
-import { requireModerator } from "@/lib/auth";
+import { getLibraryContributor } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getInterfaceLocale } from "@/lib/i18n/server";
 import { libraryLanguage, milestoneTypeLabel } from "@/lib/library";
@@ -38,19 +38,20 @@ async function chronology(id: number) {
 }
 
 export default async function HistoryMilestonePage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams?: Promise<{ lang?: string; returnTo?: string; missingTitle?: string }> }) {
-  const { slug } = await params;
-  const [locale, user, eras, entry] = await Promise.all([
-    getInterfaceLocale(), requireModerator(), getLibraryEras(),
-    prisma.historyMilestone.findUnique({ where: { slug }, include: {
+  const [{ slug }, user] = await Promise.all([params, getLibraryContributor()]);
+  const [locale, eras, entry] = await Promise.all([
+    getInterfaceLocale(), getLibraryEras(),
+    prisma.historyMilestone.findUnique({ where: { slug, status: user ? undefined : "PUBLISHED" }, include: {
       translations: true,
       createdBy: { select: referenceContributorUserSelect },
       reviewedBy: { select: referenceContributorUserSelect },
       mathematicians: { where: { mathematician: { status: "PUBLISHED" } }, include: { mathematician: { include: { translations: true } } }, orderBy: { position: "asc" } },
-      referenceLinks: { where: { reference: { status: "PUBLISHED" } }, include: { reference: { include: { translations: true } } }, orderBy: { position: "asc" } },
+      referenceLinks: { where: { reference: { status: "PUBLISHED", searchable: true, mergedIntoId: null } }, include: { reference: { include: { translations: true } } }, orderBy: { position: "asc" } },
       conceptLinks: { where: { concept: { canAppearInConceptBrowser: true } }, include: { concept: true }, orderBy: { position: "asc" } }
     } })
   ]);
   const query = await searchParams;
+  if (!entry && !user) notFound();
   if (!entry) return <LibraryMissingEntry type="history" slug={slug} title={query?.missingTitle} locale={locale} />;
   if (!canViewLibraryEntry(user, entry)) notFound();
   const contentLanguage = libraryLanguage(query?.lang ?? locale);

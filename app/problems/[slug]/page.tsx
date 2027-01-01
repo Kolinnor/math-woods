@@ -1434,7 +1434,7 @@ export default async function ProblemPage({
             }}
           />
         )}
-        <ProblemCitations pageLinks={await readerPageLinks(prisma, user, readableCitations, interfaceLocale)} citations={withCitationImages(readableCitations, problem.libraryReferences)} isOriginal={problem.isOriginal} locale={interfaceLocale} exportHref={`/problems/${problem.slug}/export`} />
+        <ProblemCitations pageLinks={await readerPageLinks(prisma, readableCitations, interfaceLocale)} citations={withCitationImages(readableCitations, problem.libraryReferences)} isOriginal={problem.isOriginal} locale={interfaceLocale} exportHref={`/problems/${problem.slug}/export`} />
 
         <ContentHistory content={problem} locale={interfaceLocale} />
 

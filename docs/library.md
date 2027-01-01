@@ -1,15 +1,23 @@
 # Math Woods Library
 
-## Trusted-member access (2026-11-07)
+## Library access
 
-Library pages, contributions, presentation history, dedicated search APIs and catalogue exports require a trusted member (MODERATOR), ADMIN or OWNER account. Each page and server action checks access, in addition to the shared layout. The navigation link is hidden from visitors and ordinary members. Library URLs are excluded from the sitemap and pages are marked noindex.
+Visitors and signed-in readers can browse published entries, quotes and the Euclid map from the main navigation. Only searchable references appear in the public catalogue. Library URLs remain excluded from the sitemap and pages are marked noindex.
+
+Contributions, drafts, presentation history, editor search APIs and catalogue exports still require a trusted member (MODERATOR), ADMIN or OWNER account. Each restricted page and server action checks access independently.
+
+The Images tab and `/library/images` require the OWNER role. This restriction
+covers the image catalogue and its search and pagination. It does not change
+the visibility of illustrations on individual entries or source selection in
+the Markdown editor.
 
 Existing entry visibility and editing rules still apply. Era management and homepage curation remain restricted to ADMIN and OWNER. Public citations in problems and concepts, their per-page exports, and verified-member reference suggestions through the contribution interface remain available.
 
-The Library replaces the separate mathematician and known problem-source interfaces. It keeps three catalogues under `/library`:
+The Library replaces the separate mathematician and known problem-source interfaces. The four public sections under `/library` cover
 
-- historical milestones;
-- mathematicians;
+- historical milestones
+- mathematicians
+- quotes
 - references, including books, papers, lecture notes, videos, channels, websites, competitions, and databases.
 
 The production baseline before this work is commit `2cdb58a`. It is considered the known working version. The Library migration is additive: legacy source columns and tables remain in the database during the transition.
@@ -22,7 +30,7 @@ Reference metadata such as DOI, ISBN, authors, publication year, and canonical t
 
 ## Publication workflow
 
-Verified members may create a draft and submit it for review. Drafts stay in their creator's workspace; submitted entries enter the trusted-contributor review queue. A trusted contributor may publish another member's submission or request changes with a written note. Admins and the owner may self-review when necessary. Admins may archive entries, and archived entries remain discoverable from the contribution workspace so they can be restored.
+Trusted members may create a draft and submit it for review. Drafts stay in their creator's workspace. Submitted entries enter the trusted-contributor review queue. A trusted contributor may publish another member's submission or request changes with a written note. Admins and the owner may self-review when necessary. Admins may archive entries, and archived entries remain discoverable from the contribution workspace so they can be restored.
 
 Published entries stay public while trusted contributors edit them. Ordinary members cannot directly alter a published record.
 
@@ -133,8 +141,8 @@ this section**. Confirm the move in the editor. A single transaction checks the
 source version, saves the complete previous presentation in the record history,
 removes that section only and creates the first page revision. Duplicate headings
 or concurrent changes abort the transfer. Each translation can be moved separately.
-The original history remains available from the page. A citation alone creates
-no page. New summary links respect the same trusted-member access as the library.
+Trusted members can open the original history from the page. A citation alone creates
+no page. Readers can follow summary links on visible citations to published catalogue pages.
 
 ### Bibliographic exports
 
@@ -230,5 +238,5 @@ free citations on problems or concepts. Validation errors preserve proposal inpu
 
 
 - Full revision history for Library entries. Stale-write protection and reviewer attribution exist now, but a later migration should preserve every published revision before the legacy fields are removed.
-- Edit proposals against already-published Library entries from ordinary members. For the first release, published records are edited by trusted contributors while all verified members can submit new records.
+- Edit proposals against already-published Library entries from ordinary members. For the first release, published records are edited by trusted contributors while verified members can suggest references.
 - Automatic network lookup from DOI or ISBN; pasted BibTeX already supports reviewed import.
