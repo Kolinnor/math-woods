@@ -5,7 +5,7 @@ import { dictionaryForLocale, getInterfaceLocale } from "@/lib/i18n/server";
 import type { Dictionary, InterfaceLocale } from "@/lib/i18n/types";
 import type { ProblemChallengeLabels } from "@/lib/problem-challenges";
 import { getRequestTimeZone } from "@/lib/server-time-zone";
-import { ONLINE_WINDOW_MS, visibleOnlineUsers } from "@/lib/online-users";
+import { onlineSessionFilter, visibleOnlineUsers } from "@/lib/online-users";
 import { canUseOwnerTools, isVerifiedContributor, type PermissionUser } from "@/lib/permissions";
 import { activeSitePresenceCount } from "@/lib/site-presence";
 import { displayNameForUser } from "@/lib/user-display";
@@ -107,7 +107,6 @@ export async function friendsMenuDataForUser(user: FriendsMenuUser, includeMembe
   ]);
   const t = dictionaryForLocale(locale);
   const now = new Date();
-  const onlineSince = new Date(now.getTime() - ONLINE_WINDOW_MS);
   const profileFields = {
     id: true, username: true, profileSlug: true, displayName: true, avatarUrl: true, avatarBackground: true
   } as const;
@@ -166,8 +165,7 @@ export async function friendsMenuDataForUser(user: FriendsMenuUser, includeMembe
         prisma.session.findMany({
           where: {
             userId: { in: friendIds },
-            lastSeenAt: { gte: onlineSince },
-            expiresAt: { gt: now }
+            ...onlineSessionFilter(now)
           },
           distinct: ["userId"],
           select: { userId: true }

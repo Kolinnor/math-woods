@@ -144,8 +144,16 @@ function InlineStatement({ statement, children }: { statement: Statement; childr
   return createPortal(children, host);
 }
 
-// Follow normal anchors, including with JS disabled. The transient marker only
-// enables Back after an in-text jump, never for a shared URL or the page arrows.
+function openLinkedFold(hash: string) {
+  if (!hash.startsWith("#section--fold-")) return;
+  const target = document.getElementById(hash.slice(1));
+  if (target instanceof HTMLDetailsElement && target.matches(".essay-paper .markdown-fold")) {
+    target.open = true;
+  }
+}
+
+// The transient marker only enables Back after an in-text jump, never for
+// a shared URL or the page arrows.
 const passageKey = "mw:article-passage";
 function passageLocation(url: string) {
   // The language selector can add this preference during navigation.
@@ -167,10 +175,15 @@ export function ArticlePreviews({ children, language, fr, rail }: {
         setDestination(pending);
       }
     } catch { /* History navigation still works without storage. */ }
-    const clear = () => setDestination(current => current === passageLocation(location.href) ? current : "");
+    const clear = () => {
+      openLinkedFold(location.hash);
+      setDestination(current => current === passageLocation(location.href) ? current : "");
+    };
     window.addEventListener("hashchange", clear);
     return () => window.removeEventListener("hashchange", clear);
   }, []);
+  // Cross-page jumps, direct URLs and Markdown replaced on a server refresh.
+  useLayoutEffect(() => { openLinkedFold(location.hash); }, [children]);
   const [cache] = useState<Cache>(() => new Map());
   const [panel, setPanel] = useState<Panel | null>(null);
   const [statement, setStatement] = useState<Statement | null>(null);
@@ -211,6 +224,9 @@ export function ArticlePreviews({ children, language, fr, rail }: {
     const anchor = event.target instanceof Element && event.target.closest("a[href]");
     if (!(anchor instanceof HTMLAnchorElement) || anchor.matches(".essay-preview-open,[download],.missing")) return;
     const href = anchor.getAttribute("href")!;
+    if (anchor.origin === location.origin && anchor.pathname === location.pathname && anchor.search === location.search) {
+      openLinkedFold(anchor.hash);
+    }
     if (anchor.closest(".essay-paper .prose-math") && anchor.origin === location.origin && anchor.pathname === location.pathname &&
         /^#(?:section-[a-z0-9-]+|exploration-text)$/.test(anchor.hash) && anchor.href !== location.href) {
       if (anchor.search === location.search) {

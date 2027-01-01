@@ -7,14 +7,14 @@ import { books, generations, label } from "@/lib/euclid-tree";
 import { EuclidMap } from "./EuclidMap";
 import styles from "./EuclidTree.module.css";
 
-type Props = { fr: boolean; initialBook: number };
+type Props = { fr: boolean; initialBook: number; initialTree?: boolean; anchor?: string };
 
-export function EuclidTree({ fr, initialBook }: Props) {
+export function EuclidTree({ fr, initialBook, initialTree = false, anchor = "carte-propositions" }: Props) {
   const panel = useRef<HTMLDetailsElement>(null);
   const [open, setOpen] = useState(false);
   const [nodes, setNodes] = useState<Proposition[]>();
   const [failed, setFailed] = useState(false);
-  const [detail, setDetail] = useState(false);
+  const [detail, setDetail] = useState(initialTree);
   const [selected, setSelected] = useState<string>();
 
   useEffect(() => {
@@ -40,18 +40,20 @@ export function EuclidTree({ fr, initialBook }: Props) {
   }, [open]);
 
   return (
-    <details id="carte-propositions" ref={panel} className={styles.tree} onToggle={event => {
+    <details id={anchor} ref={panel} className={styles.tree} onToggle={event => {
       setOpen(event.currentTarget.open);
       if (!event.currentTarget.open) {
         setFailed(false);
         setNodes(undefined);
-        setDetail(false);
+        setDetail(initialTree);
         setSelected(undefined);
       }
     }}>
       <summary>
         <Network size={20} aria-hidden />
-        <span>{fr ? "Carte des propositions" : "Proposition map"}</span>
+        <span>{initialTree
+          ? (fr ? "Arborescence des propositions · Livre " : "Proposition tree · Book ") + books[initialBook]
+          : fr ? "Carte des propositions" : "Proposition map"}</span>
         <ChevronDown size={18} aria-hidden />
       </summary>
       {open && (nodes?.length ? <>
@@ -59,9 +61,10 @@ export function EuclidTree({ fr, initialBook }: Props) {
           <button type="button" aria-pressed={!detail} onClick={() => setDetail(false)}>{fr ? "Carte" : "Map"}</button>
           <button type="button" aria-pressed={detail} onClick={() => setDetail(true)}>{fr ? "Arborescence" : "Tree"}</button>
         </div>
-        {detail
-          ? <Diagram nodes={nodes} fr={fr} initialBook={initialBook} selected={selected} selectNode={setSelected} />
-          : <EuclidMap nodes={nodes} fr={fr} selected={selected} select={setSelected} />}
+        {!detail ? <EuclidMap nodes={nodes} fr={fr} selected={selected} select={setSelected} />
+          : initialTree && !selected && !nodes.some(node => node.book === initialBook)
+            ? <p role="status">{fr ? "Aucune proposition disponible pour ce livre." : "No propositions available for this book."}</p>
+            : <Diagram nodes={nodes} fr={fr} initialBook={initialBook} selected={selected} selectNode={setSelected} />}
       </> :
         <p role="status">{failed
           ? (fr ? "Impossible de charger l’arborescence." : "Could not load the tree.")

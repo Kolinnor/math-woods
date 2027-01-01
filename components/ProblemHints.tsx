@@ -15,6 +15,7 @@ type ProblemHintItem = {
 
 type ProblemHintsProps = {
   hints: ProblemHintItem[];
+  trackLabel?: string;
   labels: {
     showFirst: string;
     showNext: string;
@@ -23,16 +24,21 @@ type ProblemHintsProps = {
   };
 };
 
-export function ProblemHints({ hints, labels }: ProblemHintsProps) {
+export function ProblemHints({ hints, labels, trackLabel }: ProblemHintsProps) {
   const [revealedCount, setRevealedCount] = useState(0);
   const nextHint = hints[revealedCount] ?? null;
+  const title = (hint: ProblemHintItem) => {
+    if (!trackLabel) return hint.label;
+    return hints.length === 1 ? trackLabel : `${trackLabel} · ${hint.label}`;
+  };
+  const button = revealedCount === 0 ? labels.showFirst : labels.showNext;
 
   return (
-    <div className="problem-hints">
+    <div className="problem-hints" role="group" aria-label={trackLabel} aria-live="polite">
       {hints.slice(0, revealedCount).map((hint) => (
         <article key={hint.id} className="hint-revealed problem-hint-revealed">
           <div className="problem-hint-heading">
-            <p className="meta">{hint.label}</p>
+            <p className="meta">{title(hint)}</p>
             {hint.fallbackLabel && (
               <span className="problem-hint-language">
                 {hint.fallbackLabel}
@@ -55,9 +61,9 @@ export function ProblemHints({ hints, labels }: ProblemHintsProps) {
             <div>
               <h3>
                 <Lightbulb size={18} aria-hidden="true" />
-                {nextHint.label}
+                {trackLabel && revealedCount === 0 ? trackLabel : title(nextHint)}
               </h3>
-              <p>{labels.guidance}</p>
+              {(!trackLabel || revealedCount === 0) && <p>{labels.guidance}</p>}
               {nextHint.fallbackLabel && (
                 <p className="problem-hint-fallback">
                   {nextHint.fallbackLabel}
@@ -67,9 +73,10 @@ export function ProblemHints({ hints, labels }: ProblemHintsProps) {
             <button
               type="button"
               className="secondary"
+              aria-label={trackLabel ? `${button} · ${title(nextHint)}` : undefined}
               onClick={() => setRevealedCount((count) => Math.min(count + 1, hints.length))}
             >
-              {revealedCount === 0 ? labels.showFirst : labels.showNext}
+              {button}
             </button>
           </div>
         </div>

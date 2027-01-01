@@ -1,6 +1,7 @@
 import { Parser } from "htmlparser2";
 import { lexer, walkTokens } from "marked";
 import { sectionId, type ArticleChapter } from "./article-chapters.ts";
+import { euclidEmbed } from "./euclid-embed.ts";
 import { articleLinkTarget } from "./article-links.ts";
 
 function problemSlug(href: string) {
@@ -31,25 +32,31 @@ export function resolveArticlePageLinks(html: string, count: number, query: Reco
 
 // Operate on already sanitized Markdown. Only top-level paragraphs consisting of
 // a single problem link become cards. Never split math, quotes, lists or folds.
-export function articleStructure(html: string, language?: string, outline?: ArticleChapter[]) {
+export function articleStructure(html: string, language?: string, outline?: ArticleChapter[], folds: { id: string }[] = []) {
   const headings: ArticleChapter[] = [];
-  const parts: { html: string; problem?: string }[] = [];
+  const parts: { html: string; problem?: string; euclid?: NonNullable<ReturnType<typeof euclidEmbed>> & { anchor: string } }[] = [];
+  let map: ReturnType<typeof euclidEmbed>, maps = 0;
   const ids = new Set<string>();
   let depth = 0, start = 0, cursor = 0, ignored = 0;
   let paragraph = false, candidate: string | undefined, single = false;
-  let level = 0, label = "";
+  let level = 0, label = "", foldIndex = 0;
+  let foldId: string | undefined;
   const parser = new Parser({
     onopentag(name, attrs) {
       if (!depth) {
         start = parser.startIndex;
         paragraph = name === "p";
+        foldId = name === "details" && attrs.class === "markdown-fold" ? folds[foldIndex++]?.id : undefined;
         candidate = undefined;
+        map = undefined;
         single = true;
         level = /^h[1-6]$/.test(name) ? Number(name[1]) : 0;
         label = "";
       } else if (paragraph && depth === 1) {
         const target = name === "a" && articleLinkTarget(attrs.href ?? "");
-        if (target && target.type === "problem" && !candidate &&
+        const embed = name === "a" && euclidEmbed(attrs.href ?? "");
+        if (embed && !candidate && !map) map = embed;
+        else if (target && target.type === "problem" && !candidate && !map &&
             (!language || !target.language || target.language === language)) candidate = target.slug;
         else single = false;
       }
@@ -64,9 +71,16 @@ export function articleStructure(html: string, language?: string, outline?: Arti
       if (ignored === depth) ignored = 0;
       if (--depth) return;
       const end = parser.endIndex + 1;
-      if (paragraph && candidate && single) {
+      if (foldId) {
+        parts.push({ html: html.slice(cursor, start) + html.slice(start, end).replace("<details", '<details id="' + foldId + '"') });
+        cursor = end;
+      } else if (paragraph && (candidate || map) && single) {
         if (cursor < start) parts.push({ html: html.slice(cursor, start) });
-        parts.push({ html: html.slice(start, end), problem: candidate });
+        const block = html.slice(start, end);
+        if (map) {
+          const anchor = ++maps === 1 ? "carte-propositions" : "carte-propositions-" + maps;
+          parts.push({ html: block, euclid: { ...map, anchor } });
+        } else parts.push({ html: block, problem: candidate });
         cursor = end;
       } else if (level && label.trim()) {
         // A rendered formula can differ from its source. Use the same anchor as
@@ -87,7 +101,7 @@ export function articleStructure(html: string, language?: string, outline?: Arti
   for (const part of parts) {
     if (!part.html.trim()) continue;
     const previous = blocks.at(-1);
-    if (!part.problem && previous && !previous.problem) previous.html += part.html;
+    if (!part.problem && !part.euclid && previous && !previous.problem && !previous.euclid) previous.html += part.html;
     else blocks.push(part);
   }
   return { headings, parts: blocks };

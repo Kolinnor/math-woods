@@ -229,7 +229,7 @@ test('solution edits persist the optional reason atomically, skip no-ops and ret
   assert.equal(writes, 2);
 });
 
-test('solution edit reasons are loaded only after the solution visibility check and excluded from the public feed', async () => {
+test('solution history shows the editor’s avatar and keeps edit reasons behind the visibility check and out of the public feed', async () => {
   let reads = 0;
   const notFoundError = new Error('NOT_FOUND');
   const proof = { id: 8, language: 'fr', authorId: 1, translatedById: null,
@@ -239,8 +239,10 @@ test('solution edit reasons are loaded only after the solution visibility check 
     '@/lib/auth': { getCurrentUser: async () => null },
     '@/lib/i18n/server': { getInterfaceLocale: async () => 'fr', getTranslations: async () => ({ problemDetail: {}, nav: {}, translations: {} }) }
   };
+  const editor = { username: 'editor', displayName: 'Editor', avatarUrl: '/avatars/default/frog.svg', avatarBackground: 'mint' };
   const page = load('app/problems/[slug]/proofs/[proofId]/discussion/page.tsx', {
     ...shared,
+    '@/components/DiscussionThread': load('components/DiscussionThread.tsx'),
     'next/navigation': { notFound() { throw notFoundError; } },
     '@/lib/content-slug-redirect': { redirectHistoricalContentSlug: async () => {} },
     '@/lib/problem-visibility': { canViewProblem: () => true },
@@ -249,7 +251,11 @@ test('solution edit reasons are loaded only after the solution visibility check 
     '@/lib/translated-markdown': { renderMarkdownCollectionForContentLanguage: async () => ['A proof'] },
     '@/lib/db': { prisma: { problemProof: { findFirst: async () => proof }, pageRevision: { findMany: async query => {
       reads++; assert.deepEqual(JSON.parse(JSON.stringify(query.where)), { pageType: 'PROOF', pageId: 8 });
-      return [{ id: 1, editSummary: 'The answer is 42', editedBy: null, createdAt: new Date('2026-09-23') }];
+      const editedBy = Object.fromEntries(Object.entries(editor).filter(([key]) => query.select.editedBy.select[key]));
+      return [
+        { id: 2, editSummary: 'Correction', editedBy, createdAt: new Date('2026-09-24') },
+        { id: 1, editSummary: 'The answer is 42', editedBy: null, createdAt: new Date('2026-09-23') }
+      ];
     } } } }
   }).default;
   const params = Promise.resolve({ slug: 'test', proofId: '8' });
@@ -258,6 +264,7 @@ test('solution edit reasons are loaded only after the solution visibility check 
   proof.problem.verificationMode = 'NONE';
   const rendered = await page({ params });
   assert.equal(reads, 1); assert.match(JSON.stringify(rendered), /The answer is 42/);
+  assert.ok(JSON.stringify(rendered).includes(JSON.stringify(editor)), 'pass the selected avatar and background to the editor’s UserName');
   const done = new Error('QUERY_CAPTURED');
   let where;
   const recent = load('app/recent-changes/page.tsx', { ...shared,

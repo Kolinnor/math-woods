@@ -126,7 +126,7 @@ try {
       } else {
         await expect(invite).toHaveCount(0);
         await link.click();
-        await expect(page).toHaveURL(base + "/profile/" + guest.profileSlug, { timeout: 60000 });
+        await expect(page).toHaveURL(base + "/profile/" + guest.profileSlug + "?viewLanguage=" + locale, { timeout: 60000 });
       }
       assert.deepEqual(errors, []);
       console.log("PASS " + engine.name() + " " + locale);

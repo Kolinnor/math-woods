@@ -47,11 +47,17 @@ try {
     const [online, recent] = await counts(page);
     const hidden = await member("hidden", { hideOnlineFromNonFriends: true });
     const hiddenFriend = await member("friend", { hideOnlineFromNonFriends: true });
+    const incomingFriend = await member("incoming", { hideOnlineFromNonFriends: true });
+    const idleFriend = await member("away", { hideOnlineFromNonFriends: true }, 15);
+    const pending = await member("pending", { hideOnlineFromNonFriends: true });
     const visible = await member("visible");
     await session(visible);
     const blocker = await member("blocker");
     const blocked = await member("blocked");
-    for (const [from, to, status] of [[blocker, viewer, "BLOCKED"], [viewer, blocked, "BLOCKED"], [viewer, hiddenFriend, "ACCEPTED"]]) {
+    for (const [from, to, status] of [
+      [blocker, viewer, "BLOCKED"], [viewer, blocked, "BLOCKED"], [pending, viewer, "PENDING"],
+      [viewer, hiddenFriend, "ACCEPTED"], [incomingFriend, viewer, "ACCEPTED"], [viewer, idleFriend, "ACCEPTED"]
+    ]) {
       await db.friendship.create({ data: { requesterId: from.id, addresseeId: to.id, status } });
     }
     await member("deleted", { deletedAt: new Date() });
@@ -80,37 +86,48 @@ try {
     assert.deepEqual(await profileUrls(), urls([viewer, visible, blocker, blocked]));
     await page.context().addCookies([{ name: "math_woods_session", value: viewer.token, url: base, httpOnly: true }]);
     await page.reload();
-    assert.deepEqual(await counts(page), [online + 1, recent + 3]);
-    await expect(rows).toHaveCount(2);
-    assert.deepEqual(await profileUrls(), urls([viewer, visible]));
-    // Change the setting from the open directory. The private friends menu
-    // and the public filter should both reflect it without another navigation.
+    const response = await page.request.get(base + "/api/friends/menu?members=1");
+    assert.equal(response.status(), 200);
+    const { friends } = await response.json();
+    const onlineFriends = friends.filter(friend => friend.online);
+    assert.deepEqual(urls(onlineFriends), urls([hiddenFriend, incomingFriend]));
+    // The viewer gains two online friends and one recently active friend.
+    // The two blocked accounts are no longer visible in either count.
+    const expectedOnline = online + 3, expectedRecent = recent + 6;
+    assert.deepEqual(await counts(page), [expectedOnline, expectedRecent]);
+    await expect(rows).toHaveCount(4);
+    assert.deepEqual(await profileUrls(), urls([viewer, visible, ...onlineFriends]));
+    // Changing my own visibility must not change which friends I can see.
     const menu = page.locator(".friends-menu");
     await menu.locator("summary").click();
     await menu.locator(".friends-menu-settings-button").first().click();
     const hide = menu.locator(".friends-menu-settings input").last();
     await hide.click();
     await expect(hide).toBeChecked();
-    await expect(rows).toHaveCount(1, { timeout: 10000 });
-    assert.deepEqual(await profileUrls(), urls([visible]));
-    assert.deepEqual(await counts(page), [online, recent + 2]);
+    await expect(rows).toHaveCount(3, { timeout: 10000 });
+    assert.deepEqual(await profileUrls(), urls([visible, ...onlineFriends]));
+    assert.deepEqual(await counts(page), [expectedOnline - 1, expectedRecent - 1]);
     await hide.click();
     await expect(hide).not.toBeChecked();
-    await expect(rows).toHaveCount(2);
+    await expect(rows).toHaveCount(4);
     await menu.locator("summary").click();
     await page.locator(".users-search-field input").fill(hidden.username);
     await expect(page.locator(".users-list .empty-state")).toBeVisible();
-    assert.deepEqual(await counts(page), [online + 1, recent + 3]);
+    assert.deepEqual(await counts(page), [expectedOnline, expectedRecent]);
     await filter.click();
     await expect(rows).toHaveAttribute("href", "/profile/" + hidden.profileSlug);
     assert.equal(new URL(page.url()).searchParams.get("sort"), "problems");
     await db.user.update({ where: { id: visible.id }, data: { hideOnlineFromNonFriends: true } });
     await page.reload();
-    assert.deepEqual(await counts(page), [online, recent + 2]);
+    assert.deepEqual(await counts(page), [expectedOnline - 1, expectedRecent - 1]);
     await db.recentSessionActivity.update({ where: { userId: signedOut.id }, data: { lastSeenAt: minutesAgo(1445) } });
     await page.reload();
-    assert.deepEqual(await counts(page), [online, recent + 1]);
-    console.log("PASS public totals, private profiles, both block directions, search, duplicate sessions, logout and rolling expiry");
+    assert.deepEqual(await counts(page), [expectedOnline - 1, expectedRecent - 2]);
+    await db.friendship.deleteMany({ where: { requesterId: viewer.id, addresseeId: hiddenFriend.id } });
+    await page.goto(base + "/users?online=1&q=" + prefix);
+    assert.deepEqual(await profileUrls(), urls([viewer, incomingFriend]));
+    assert.deepEqual(await counts(page), [expectedOnline - 2, expectedRecent - 3]);
+    console.log("PASS friends and directory agree, privacy, removed and pending friendships, blocks, search, sessions and expiry");
   } finally { await browser.close(); }
 
   for (let n = 0; n < 26; n++) await member("sorted-" + String(n).padStart(2, "0"));

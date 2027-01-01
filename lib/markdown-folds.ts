@@ -1,4 +1,6 @@
 export type MarkdownFoldBlock = {
+  firstLine: number;
+  lastLine: number;
   body: string;
   title: string;
   token: string;
@@ -94,6 +96,8 @@ export function extractMarkdownFolds(markdown: string) {
 
     const token = foldToken(markdown.length, folds.length);
     folds.push({
+      firstLine: index + 1,
+      lastLine: closingIndex + 1,
       body: lines.slice(index + 1, closingIndex).join("\n"),
       title: opening[1].trim(),
       token

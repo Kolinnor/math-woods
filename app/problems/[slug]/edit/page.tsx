@@ -46,6 +46,8 @@ import {
   canSetProblemQualityStatus,
   canTransferProblemAttribution
 } from "@/lib/permissions";
+import { HintSolutionField } from "@/components/HintSolutionField";
+import { selectProblemProofsForPage } from "@/lib/problem-proof-translations";
 import { canPublishProblemEditForProblem } from "@/lib/problem-edit-access";
 import { renderInlineMarkdown } from "@/lib/markdown";
 import { latestProblemTextRevisionId } from "@/lib/translation-freshness";
@@ -114,7 +116,7 @@ export default async function EditProblemPage({
     problem.qualityStatus === QualityStatus.REVIEWED &&
     canSetProblemQualityStatus(user.role, QualityStatus.REVIEWED);
   if (problem.status === "ARCHIVED" && !canEditArchivedProblem) notFound();
-  const [siblingTranslations, sourceRevisionId] = await Promise.all([
+  const [siblingTranslations, sourceRevisionId, proofFamily] = await Promise.all([
     prisma.problem.findMany({
       where: {
         translationGroupId: problem.translationGroupId,
@@ -124,8 +126,24 @@ export default async function EditProblemPage({
     }),
     problem.translatedFromProblemId
       ? latestProblemTextRevisionId(problem.translatedFromProblemId)
-      : null
+      : null,
+    canManageProblemHints
+      ? prisma.problemProof.findMany({
+          where: { problem: { translationGroupId: problem.translationGroupId } },
+          select: {
+            id: true, problemId: true, translationGroupId: true, language: true,
+            author: { select: { username: true, displayName: true } },
+            hint: { select: { translationGroupId: true } }
+          },
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }]
+        })
+      : []
   ]);
+  const hintProofs = selectProblemProofsForPage(proofFamily, problem.id, problem.language);
+  const fixedHintLinks = new Map(proofFamily.flatMap(proof =>
+    proof.hint ? [[proof.hint.translationGroupId, proof.translationGroupId] as const] : []
+  ));
+  const hintFieldProps = { locale: interfaceLocale, proofs: hintProofs, showAuthors: canEditArchivedProblem };
   const staleTranslation = Boolean(
     sourceRevisionId && problem.translatedFromRevisionId && sourceRevisionId > problem.translatedFromRevisionId
   );
@@ -326,6 +344,13 @@ export default async function EditProblemPage({
             <section className="problem-hint-admin panel mt-6 grid gap-5 p-5">
               <div>
                 <h2 className="text-lg font-semibold">{t.contentEditor.hintsBeforeSolutions}</h2>
+                {hintProofs.length > 0 && (
+                  <p className="meta">
+                    {interfaceLocale === "fr"
+                      ? "Les indications d’une même solution se dévoilent dans l’ordre choisi. Les pistes sont indépendantes et communes aux traductions."
+                      : "Hints for the same solution appear in the chosen order. Approaches are independent and shared across translations."}
+                  </p>
+                )}
               </div>
 
               {problem.hints.length > 0 && (
@@ -338,6 +363,11 @@ export default async function EditProblemPage({
                             <span className="text-sm font-medium">{t.contentEditor.hintOrder(index + 1)}</span>
                             <input name="position" type="number" defaultValue={hint.position} />
                           </label>
+                          <HintSolutionField
+                            {...hintFieldProps}
+                            fixed={fixedHintLinks.has(hint.translationGroupId)}
+                            value={fixedHintLinks.get(hint.translationGroupId) ?? hint.solutionGroupId}
+                          />
                         </div>
                         <div className="grid gap-2">
                           <span className="text-sm font-medium">{t.contentEditor.hintMarkdown}</span>
@@ -362,6 +392,7 @@ export default async function EditProblemPage({
 
               <form action={createProblemHintAction.bind(null, problem.id, problem.slug)} className="problem-hint-admin-card grid gap-3">
                 <h3 className="font-semibold">{t.contentEditor.addHint}</h3>
+                <HintSolutionField {...hintFieldProps} />
                 <div className="grid gap-2">
                   <span className="text-sm font-medium">{t.contentEditor.hintMarkdown}</span>
                   <MarkdownEditor

@@ -23,6 +23,7 @@ import { MarkdownEditor } from "@/components/markdown/MarkdownEditor";
 import { ParticleBurstZone } from "@/components/ParticleBurstZone";
 import { ProblemChallengeLauncher } from "@/components/ProblemChallengeLauncher";
 import { ProblemContestNotice } from "@/components/ProblemContestNotice";
+import { HintSolutionField } from "@/components/HintSolutionField";
 import { ProblemHints } from "@/components/ProblemHints";
 import { GuidedExercises, type GuidedExerciseView } from "@/components/GuidedExercises";
 import { canAddGuidedExercise, canChangeGuidedExerciseAuthor, canEditGuidedExercise, guidedExerciseInclude } from "@/lib/guided-exercises";
@@ -84,7 +85,7 @@ import {
   selectProblemProofsForPage
 } from "@/lib/problem-proof-translations";
 import { recommendationsForUser } from "@/lib/recommendation-engine";
-import { selectProblemHintsForLanguage } from "@/lib/problem-hints";
+import { groupProblemHints, selectProblemHintsForLanguage, solutionHintLinks } from "@/lib/problem-hints";
 import { canViewProblem, visibleProblemWhere } from "@/lib/problem-visibility";
 import { canViewProblemSolutions } from "@/lib/problem-solution-visibility";
 import { COMMUNITY_ACCEPTED_PROOF_VOTES } from "@/lib/problems";
@@ -289,6 +290,7 @@ export default async function ProblemPage({
   searchParams?: Promise<{
     challenge?: string;
     hint?: string;
+    hintProof?: string;
     solution?: string;
     solutionTranslationError?: string;
     translateSolution?: string;
@@ -321,7 +323,6 @@ export default async function ProblemPage({
       },
       domains: { orderBy: { position: "asc" } },
       spoilerTags: { include: { tag: true }, orderBy: { tag: { name: "asc" } } },
-      hints: { orderBy: [{ position: "asc" }, { id: "asc" }] },
       guidedExercises: { orderBy: [{ position: "asc" }, { id: "asc" }], include: guidedExerciseInclude },
       thread: {
         include: {
@@ -455,6 +456,8 @@ export default async function ProblemPage({
         translatedFromHintId: true,
         problemId: true,
         proofId: true,
+        solutionGroupId: true,
+        updatedAt: true,
         position: true,
         bodyMarkdown: true,
         bodyHtml: true,
@@ -846,8 +849,9 @@ export default async function ProblemPage({
   const proofs = [...problem.proofs].sort(
     (a, b) => (proofVotes.get(b.id) ?? 0) - (proofVotes.get(a.id) ?? 0) || a.createdAt.getTime() - b.createdAt.getTime()
   );
-  const ownProofResetSignal = user ? problem.proofs.filter((proof) => proof.authorId === user.id).at(-1)?.id ?? 0 : 0;
-  const ownProofForHint = user ? problem.proofs.filter((proof) => proof.authorId === user.id).at(-1) ?? null : null;
+  const ownProofs = user ? problem.proofs.filter(proof => proof.authorId === user.id) : [];
+  const ownProofResetSignal = ownProofs.at(-1)?.id ?? 0;
+  const ownProofForHint = ownProofs.find(proof => proof.id === Number(queryParams.hintProof)) ?? ownProofs.at(-1);
   const showOwnerImprovement = shouldShowOwnerSolvedBanner({
     hasAnyProof: problem.proofs.length > 0,
     hasOwnProof: Boolean(ownProofForHint),
@@ -863,7 +867,7 @@ export default async function ProblemPage({
     hasSolvedAttempt: attempt?.status === "SOLVED"
   });
   const ownSolutionHint = ownProofForHint
-    ? problem.hints.find((hint) => hint.proofId === ownProofForHint.id) ?? null
+    ? familyHints.find((hint) => hint.proofId === ownProofForHint.id) ?? null
     : null;
   const selectedHints = selectProblemHintsForLanguage(
     familyHints.map((hint) => ({
@@ -872,6 +876,7 @@ export default async function ProblemPage({
       translatedFromHintId: hint.translatedFromHintId,
       problemId: hint.problemId,
       proofId: hint.proofId,
+      solutionGroupId: hint.solutionGroupId,
       position: hint.position,
       bodyMarkdown: hint.bodyMarkdown,
       bodyHtml: hint.bodyHtml,
@@ -881,6 +886,15 @@ export default async function ProblemPage({
     })),
     problem.id
   );
+  const hintTracks = groupProblemHints(selectedHints, selectedProofs, solutionHintLinks(familyHints, proofFamily));
+  const trackLabels = new Map<string, string>();
+  for (const { solutionGroupId } of hintTracks) {
+    if (solutionGroupId) {
+      trackLabels.set(solutionGroupId, (interfaceLocale === "fr" ? "Piste " : "Approach ") + (trackLabels.size + 1));
+    }
+  }
+  const multipleTracks = hintTracks.length > 1;
+  const showTrackLabels = multipleTracks || (proofs.length > 1 && trackLabels.size > 0);
   const requestedSourceHintId = Number(queryParams.translateHint);
   const translationSourceHint = Number.isInteger(requestedSourceHintId)
     ? selectedHints.find(
@@ -1490,9 +1504,20 @@ export default async function ProblemPage({
             {queryParams.hint === "created" && (
               <p className="success-text">{t.problemDetail.hintCreated}</p>
             )}
-            {selectedHints.length > 0 && (
+            {multipleTracks && (
+              <p className="meta problem-hint-guidance">
+                {interfaceLocale === "fr"
+                  ? "Chaque piste correspond à une solution différente. Vous pouvez les explorer indépendamment."
+                  : "Each approach leads to a different solution. You can explore them independently."}
+              </p>
+            )}
+            {hintTracks.map(({ solutionGroupId, hints }) => (
               <ProblemHints
-                hints={selectedHints.map((hint, index) => ({
+                key={JSON.stringify([solutionGroupId, ...hints.map(hint => hint.id)])}
+                trackLabel={showTrackLabels
+                  ? solutionGroupId ? trackLabels.get(solutionGroupId) : (interfaceLocale === "fr" ? "Général" : "General")
+                  : undefined}
+                hints={hints.map((hint, index) => ({
                   id: hint.id,
                   html: hint.bodyHtml,
                   label: t.problemDetail.hint(index + 1),
@@ -1512,11 +1537,11 @@ export default async function ProblemPage({
                 labels={{
                   showFirst: t.problemDetail.showHint,
                   showNext: t.problemDetail.showNextHint,
-                  guidance: t.problemDetail.hintRevealGuidance,
+                  guidance: showTrackLabels ? t.problems.hintsCount(hints.length) : t.problemDetail.hintRevealGuidance,
                   translate: t.problemDetail.translateHint
                 }}
               />
-            )}
+            ))}
             {canManageProblemHints && (
               <details
                 id="add-problem-hint"
@@ -1535,6 +1560,9 @@ export default async function ProblemPage({
                     action={createProblemHintFromProblemAction.bind(null, problem.id)}
                     className="grid gap-3"
                   >
+                    {!translationSourceHint && (
+                      <HintSolutionField proofs={selectedProofs} locale={interfaceLocale} showAuthors={canViewSolutions} />
+                    )}
                     {translationSourceHint && (
                       <input
                         type="hidden"
@@ -1614,6 +1642,9 @@ export default async function ProblemPage({
                             </span>
                           )}
                           <p className="meta">
+                            {showTrackLabels && trackLabels.has(proof.translationGroupId) && (
+                              <strong className="proof-hint-track">{trackLabels.get(proof.translationGroupId)}</strong>
+                            )}
                             {t.problemDetail.solutionBy}{" "}
                             <Link href={`/profile/${proof.author.profileSlug}`}>
                               <UserName user={proof.author} />
@@ -1701,18 +1732,28 @@ export default async function ProblemPage({
             >
               <summary>
                 <Lightbulb size={17} />
-                <span>{ownSolutionHint ? t.problemDetail.editSolutionHint : t.problemDetail.addSolutionHint}</span>
+                <span>{ownProofs.length > 1
+                  ? (interfaceLocale === "fr" ? "Indications pour vos solutions" : "Hints for your solutions")
+                  : ownSolutionHint ? t.problemDetail.editSolutionHint : t.problemDetail.addSolutionHint}</span>
               </summary>
               <div className="solution-hint-body">
                 {queryParams.hint === "saved" && <p className="success-text">{t.problemDetail.solutionHintSaved}</p>}
                 <p>{t.problemDetail.solutionHintDescription}</p>
                 <SolutionHintForm
-                  problemId={problem.id}
-                  proofId={ownProofForHint.id}
-                  initialValue={ownSolutionHint?.bodyMarkdown}
-                  draftKey={`problem:${problem.id}:proof:${ownProofForHint.id}:hint`}
-                  resetSignal={ownSolutionHint?.updatedAt.getTime() ?? 0}
+                  key={ownProofForHint.id}
+                  initialProofId={ownProofForHint.id}
+                  solutions={ownProofs.map(proof => {
+                    const hint = familyHints.find(item => item.proofId === proof.id);
+                    return {
+                      proofId: proof.id,
+                      problemId: proof.problemId,
+                      label: `Solution ${problem.proofs.indexOf(proof) + 1} · ${markdownExcerpt(proof.bodyMarkdown, "#" + proof.id, 65)}`,
+                      initialValue: hint?.bodyMarkdown,
+                      resetSignal: hint?.updatedAt.getTime() ?? 0
+                    };
+                  })}
                   labels={{
+                    solution: interfaceLocale === "fr" ? "Solution associée" : "Related solution",
                     required: t.problemDetail.solutionHintRequired,
                     save: t.problemDetail.saveSolutionHint,
                     tooLong: t.problemDetail.solutionHintTooLong

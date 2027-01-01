@@ -419,6 +419,16 @@ async function revalidateProblemHintFamily(translationGroupId: string) {
   }
 }
 
+async function hintSolutionGroup(formData: FormData, problemGroupId: string) {
+  const value = formData.get("solutionGroupId");
+  if (value === null || value === "") return null;
+  if (typeof value !== "string" || !(await prisma.problemProof.findFirst({
+    where: { translationGroupId: value, problem: { translationGroupId: problemGroupId } },
+    select: { id: true }
+  }))) throw new Error("Solution not found on this problem.");
+  return value;
+}
+
 async function createProblemHint(
   problemId: number,
   formData: FormData
@@ -431,9 +441,10 @@ async function createProblemHint(
     select: { position: true }
   });
   const sourceHintId = Number(formData.get("sourceHintId"));
-  let position = intField(formData.get("position"), (lastHint?.position ?? -1) + 1);
+  const nextPosition = (lastHint?.position ?? -1) + 1;
+  let position = intField(formData.get("position") ?? String(nextPosition), nextPosition);
   let translationGroupId: string | undefined;
-  let translatedSourceHint: { id: number; authorId: number | null } | null = null;
+  let translatedSourceHint: { id: number; authorId: number | null; solutionGroupId: string | null } | null = null;
   if (Number.isInteger(sourceHintId) && sourceHintId > 0) {
     const sourceHint = await prisma.problemHint.findFirst({
       where: {
@@ -445,6 +456,7 @@ async function createProblemHint(
         position: true,
         translationGroupId: true,
         translatedFromHintId: true,
+        solutionGroupId: true,
         authorId: true
       }
     });
@@ -472,6 +484,9 @@ async function createProblemHint(
     data: {
       problemId,
       authorId: translatedSourceHint?.authorId ?? user.id,
+      solutionGroupId: translatedSourceHint
+        ? translatedSourceHint.solutionGroupId
+        : await hintSolutionGroup(formData, problem.translationGroupId),
       bodyMarkdown,
       bodyHtml: await renderMarkdownContent(bodyMarkdown),
       position,
@@ -520,14 +535,23 @@ export async function updateProblemHintAction(hintId: number, problemSlug: strin
 
   const bodyHtml = await renderMarkdownContent(bodyMarkdown);
   const position = intField(formData.get("position"), 0);
+  const solutionGroupId = formData.has("solutionGroupId")
+    ? await hintSolutionGroup(formData, problem.translationGroupId)
+    : undefined;
   await prisma.$transaction(async (tx) => {
+    // A solution author's personal hint always belongs to that solution,
+    // including when it has been translated separately.
+    if (solutionGroupId !== undefined && await tx.problemHint.findFirst({
+      where: { translationGroupId: hint.translationGroupId, proofId: { not: null } },
+      select: { id: true }
+    })) throw new Error("A solution hint cannot be reassigned.");
     await tx.problemHint.update({
       where: { id: hintId },
       data: { bodyMarkdown, bodyHtml }
     });
     await tx.problemHint.updateMany({
       where: { translationGroupId: hint.translationGroupId },
-      data: { position }
+      data: { position, solutionGroupId }
     });
   });
 
@@ -1087,6 +1111,7 @@ export async function createProblemAction(formData: FormData) {
         await tx.problemHint.create({
           data: {
             translationGroupId: sourceHint.translationGroupId,
+            solutionGroupId: sourceHint.solutionGroupId,
             problemId: created.id,
             authorId: sourceHint.authorId,
             translatedFromHintId: sourceHint.id,

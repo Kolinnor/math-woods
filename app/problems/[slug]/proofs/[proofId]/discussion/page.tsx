@@ -111,9 +111,7 @@ export default async function SolutionDiscussionPage({
     renderMarkdownCollectionForContentLanguage([proof.bodyMarkdown], proof.language),
     prisma.pageRevision.findMany({
       where: { pageType: "PROOF", pageId: proof.id },
-      select: { id: true, createdAt: true, editSummary: true, editedBy: {
-        select: { username: true, displayName: true }
-      } },
+      select: { id: true, createdAt: true, editSummary: true, editedBy: { select: discussionAuthor } },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: 50
     })

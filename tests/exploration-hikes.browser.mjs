@@ -126,6 +126,8 @@ try {
   await author.locator("textarea[name=summary]").fill("Peut-on défaire un nœud sans couper la corde ?");
   await author.locator(".hike-steps .cm-content").first().click();
   await author.keyboard.insertText("Considérons $x^2$.\n\n[Exercice](/problems/" + prefix + ")");
+  await author.locator(".hike-steps .essay-map-insert > button:visible").click();
+  await author.locator(".hike-steps dialog[open]").getByRole("button", { name: "Insérer" }).click();
   await author.getByLabel("Titre de l’étape 1", { exact: true }).fill("Le diagramme");
   await author.getByRole("button", { name: "Ajouter une suite à l’étape 1" }).click();
   await author.getByLabel("Titre de l’étape 2", { exact: true }).fill("Les mouvements");
@@ -245,6 +247,7 @@ try {
   await other.screenshot({ path: "runtime/xh-start.png", fullPage: true });
   await other.locator(".hike-ways button").first().click();
   await expect(step).toHaveText("Le diagramme");
+  await expect(other.locator("#carte-propositions > summary")).toHaveText("Carte des propositions");
   await other.locator(".essay-problem").click();
   await expect(other.locator(".essay-statement")).toContainText("Test");
   await other.locator("textarea[name=comment]").fill("Remarque sur le diagramme.");

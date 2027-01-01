@@ -1,7 +1,7 @@
 import { presentationTargets, referencePartKey } from "./reference-parts.ts";
 
 // The catalogue slug is shared by the work and its book presentations.
-export const ELEMENTS_SLUG = "legacy-origin-51758a9b1e653ee7";
+export { ELEMENTS_SLUG } from "./euclid-embed.ts";
 
 type Source = {
   referenceId: number | null;

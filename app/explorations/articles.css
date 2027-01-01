@@ -120,6 +120,17 @@ button.essay-likes:hover { text-decoration: underline; }
 .essay-form-text[hidden] { display: none; }
 .essay-page-tools, .essay-page-buttons, .essay-page-choice { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
 .essay-page-tools { margin-bottom: .6rem; }
+.hike-steps .essay-map-insert { margin-bottom: .6rem; }
+.essay-map-insert > button { display: inline-flex; align-items: center; gap: .4rem; }
+.essay-map-insert dialog {
+  background: var(--panel); color: inherit; margin: auto; padding: 1.3rem; border-radius: .65rem;
+  border: 1px solid var(--line); width: min(25rem, 94vw); box-shadow: var(--shadow);
+}
+.essay-map-insert dialog::backdrop { background: #10251d66; }
+.essay-map-insert h3 { font-weight: 750; font-size: 1.15rem; }
+.essay-map-insert label { display: grid; gap: .35rem; margin-top: 1rem; }
+.essay-map-insert .meta { margin: .75rem 0 1.25rem; }
+.essay-paper > details[id^="carte-propositions"] { margin-block: 1rem; scroll-margin-top: 6rem; }
 .essay-page-tools select { width: auto; max-width: 100%; }
 .essay-page-choice { min-width: 0; max-width: min(100%, 30rem); flex-wrap: nowrap; }
 .essay-page-choice .essay-pagination { min-width: 0; margin: 0; }
@@ -187,6 +198,7 @@ button.essay-likes:hover { text-decoration: underline; }
 .essay-return { position: fixed; z-index: 20; bottom: max(1rem, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: .6rem; background: var(--essay-paper); box-shadow: 0 3px 18px #0002; border-radius: 2rem; border: var(--essay-rule); padding: .3rem .6rem; }
 .essay-return button { display: inline-flex; align-items: center; gap: .5rem; border: none; box-shadow: none; background: transparent; padding: .4rem; color: var(--essay-green); white-space: nowrap; font-size: .92rem; }
 .essay-paper [id] { scroll-margin-top: 6rem; }
+.essay-paper .markdown-fold[id] { scroll-margin-top: 6rem; }
 .essay-paper .prose-math a:is([href$="#exploration-text"], [href*="#section-"], [href^="/explorations/"]) { color: var(--essay-green); text-decoration: underline; text-underline-offset: .16em; }
 .essay-toolbar + .essay-pre { margin-top: 1.2rem; }
 .essay-pre { min-width: 0; overflow-wrap: anywhere; }

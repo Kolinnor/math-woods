@@ -12,6 +12,7 @@ import {
 import { requireVerifiedUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getTranslations } from "@/lib/i18n/server";
+import { onlineSessionFilter } from "@/lib/online-users";
 import { markNotificationsReadForHref } from "@/lib/notification-lifecycle";
 import { avatarAchievementFromStats, contestAchievementStatsByUser, publicContestAchievementWhere } from "@/lib/problem-contests";
 import { PROBLEM_DOMAIN_HERO_ART } from "@/lib/problem-hero-art";
@@ -19,7 +20,6 @@ import { displayNameForUser } from "@/lib/user-display";
 
 export const dynamic = "force-dynamic";
 
-const ONLINE_WINDOW_MS = 10 * 60 * 1000;
 const SOCIAL_HERO_ART = PROBLEM_DOMAIN_HERO_ART["linear-algebra"];
 
 async function acceptedFriendshipsForUser(userId: number) {
@@ -51,7 +51,6 @@ export default async function FriendsPage() {
   const t = await getTranslations();
   await markNotificationsReadForHref(user.id, "/friends", NotificationType.FRIEND_REQUEST);
   const now = new Date();
-  const onlineSince = new Date(now.getTime() - ONLINE_WINDOW_MS);
   const [friends, incomingRequests, outgoingRequests, recentChats] = await Promise.all([
     acceptedFriendshipsForUser(user.id),
     prisma.friendship.findMany({
@@ -99,8 +98,7 @@ export default async function FriendsPage() {
     ? await prisma.session.findMany({
         where: {
           userId: { in: friendIds },
-          lastSeenAt: { gte: onlineSince },
-          expiresAt: { gt: now }
+          ...onlineSessionFilter(now)
         },
         distinct: ["userId"],
         select: { userId: true }

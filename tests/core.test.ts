@@ -142,7 +142,7 @@ import {
   parseProblemContentTypes,
   problemContentTypeWhere
 } from "../lib/problem-content-types.ts";
-import { selectProblemHintsForLanguage } from "../lib/problem-hints.ts";
+import { groupProblemHints, selectProblemHintsForLanguage, solutionHintLinks } from "../lib/problem-hints.ts";
 import { buildProblemProgress } from "../lib/progress.ts";
 import { pickRandomDifferent } from "../lib/random-content.ts";
 import { combineSearchFilters, searchFilterHref } from "../lib/search-filters.ts";
@@ -4358,6 +4358,28 @@ assert.deepEqual(
   [13, 12],
   "hint translation order must follow the source lineage, not local creation ids"
 );
+
+const hintProofs = [
+  { id: 21, translationGroupId: "windows" },
+  { id: 22, translationGroupId: "gaps" },
+  { id: 23, translationGroupId: "windows" }
+];
+const hintCandidates = [
+  { ...multilingualHints[0], proofId: 21 },
+  { ...multilingualHints[1], proofId: 22 },
+  multilingualHints[2], // Translated separately, with no local proofId.
+  { ...multilingualHints[2], id: 4, position: 2, translationGroupId: "extra", solutionGroupId: "windows" },
+  { ...multilingualHints[2], id: 5, position: 3, translationGroupId: "orphan", solutionGroupId: "deleted" },
+  { ...multilingualHints[2], id: 6, position: 4, translationGroupId: "general" }
+];
+const hintGroups = groupProblemHints(
+  selectProblemHintsForLanguage(hintCandidates, 20), [hintProofs[2], hintProofs[1]],
+  solutionHintLinks(hintCandidates, hintProofs)
+);
+assert.deepEqual(hintGroups.map(track => [track.solutionGroupId, track.hints.map(hint => hint.id)]), [
+  [null, [5, 6]], ["windows", [3, 4]], ["gaps", [2]]
+], "group hints by solution across translations, preserving order and unlinked hints");
+assert.deepEqual(groupProblemHints([], hintProofs, new Map()), []);
 
 const recommendationNow = new Date("2026-08-01T12:00:00.000Z");
 const recommendationProfile = buildRecommendationProfile(

@@ -290,7 +290,7 @@ export async function saveSolutionHintAction(
   revalidatePath(`/problems/${problem.slug}`);
   const problemHref = contentLanguageViewHref("/problems", problem.slug, problem.language);
   const separator = problemHref.includes("?") ? "&" : "?";
-  redirect(`${problemHref}${separator}hint=saved#solution-hint` as Route);
+  redirect(`${problemHref}${separator}hint=saved&hintProof=${proofId}#solution-hint` as Route);
 }
 
 export async function updateProofAction(proofId: number, problemSlug: string, formData: FormData) {

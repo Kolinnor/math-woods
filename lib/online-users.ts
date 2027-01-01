@@ -3,31 +3,36 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 
-export const ONLINE_WINDOW_MS = 10 * 60 * 1000;
-
+const ONLINE_WINDOW_MS = 10 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// The directory is public. Friends can still see each other in their private menu.
+// Restricted presence is visible only to confirmed friends. A block in
+// either direction takes precedence, including for the 24-hour count.
 function visibleMembers(viewerId?: number): Prisma.UserWhereInput {
+  if (!viewerId) return { deletedAt: null, hideOnlineFromNonFriends: false };
   return {
     deletedAt: null,
-    hideOnlineFromNonFriends: false,
-    ...(viewerId ? {
-      friendRequestsSent: { none: { addresseeId: viewerId, status: "BLOCKED" } },
-      friendRequestsReceived: { none: { requesterId: viewerId, status: "BLOCKED" } }
-    } : {})
+    friendRequestsSent: { none: { addresseeId: viewerId, status: "BLOCKED" } },
+    friendRequestsReceived: { none: { requesterId: viewerId, status: "BLOCKED" } },
+    OR: [
+      { hideOnlineFromNonFriends: false },
+      { friendRequestsSent: { some: { addresseeId: viewerId, status: "ACCEPTED" } } },
+      { friendRequestsReceived: { some: { requesterId: viewerId, status: "ACCEPTED" } } }
+    ]
+  };
+}
+
+export function onlineSessionFilter(now: Date) {
+  return {
+    lastSeenAt: { gte: new Date(now.getTime() - ONLINE_WINDOW_MS) },
+    expiresAt: { gt: now }
   };
 }
 
 export function visibleOnlineUsers(now: Date, viewerId?: number) {
   return {
     ...visibleMembers(viewerId),
-    sessions: {
-      some: {
-        lastSeenAt: { gte: new Date(now.getTime() - ONLINE_WINDOW_MS) },
-        expiresAt: { gt: now }
-      }
-    }
+    sessions: { some: onlineSessionFilter(now) }
   };
 }
 
@@ -39,7 +44,7 @@ export async function directoryPresence(viewerId: number | undefined, onlineOnly
     onlineOnly ? prisma.user.findMany({ where, select: { id: true } }) : prisma.user.count({ where }),
     prisma.user.count({
       where: {
-        ...visibleMembers(viewerId),
+        AND: visibleMembers(viewerId),
         OR: [
           { sessions: { some: { lastSeenAt } } },
           { recentSessionActivity: { is: { lastSeenAt } } }

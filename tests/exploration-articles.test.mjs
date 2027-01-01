@@ -2,7 +2,8 @@ import { test } from "node:test";
 import sharp from "sharp";
 import { makeArticleThumbnail } from "../lib/article-thumbnail.ts";
 import assert from "node:assert/strict";
-import { articleChapters } from "../lib/article-chapters.ts";
+import { euclidHref, euclidEmbed } from "../lib/euclid-embed.ts";
+import { articleChapters, articleFolds } from "../lib/article-chapters.ts";
 import { articlePageLinkChanges } from "../lib/article-page-links.ts";
 import { articleStructure, conceptIntroduction, linkedProblems, resolveArticlePageLinks } from "../lib/article-structure.ts";
 import { articleLinkTarget } from "../lib/article-links.ts";
@@ -46,6 +47,33 @@ test("Chapter picker and table of contents exclude examples and share anchors ac
   assert.equal(resolveArticlePageLinks(link, 3, { version: "2" }), '<a href="?version=2&amp;page=3#section-ete-2">B</a>');
   assert.equal(resolveArticlePageLinks(link, 3, {}, 3), '<a href="#section-ete-2">B</a>');
   assert.doesNotMatch(resolveArticlePageLinks(link, 2, {}), /href/);
+});
+
+test("Fold anchors never rename headings or expose folded content in the outline", () => {
+  const block = ":::fold **Été**\n## Secret\n:::";
+  const source = ["## Fold été", block, block, "~~~\n" + block + "\n~~~"].join("\n\n");
+  const folds = articleFolds(source);
+  assert.deepEqual(folds.map(f => f.id), ["section--fold-ete", "section--fold-ete-2"]);
+  const html = '<h2>Fold été</h2>' + '<details class="markdown-fold"><summary>Été</summary><h2>Secret</h2></details>'.repeat(2);
+  const structure = articleStructure(html, "fr", articleChapters(source), folds);
+  assert.deepEqual(structure.headings.map(h => h.id), ["section-fold-ete"]);
+  assert.match(structure.parts[0].html, /<details id="section--fold-ete-2"/);
+  assert.match(resolveArticlePageLinks('<a href="#page-2-section--fold-ete">A</a>', 2, {}), /page=2#section--fold-ete/);
+});
+
+test("Only standalone links to the Elements map turn into independent interactive blocks", () => {
+  const link = (href) => '<a href="' + href + '">Carte</a>';
+  const before = '<p>Voir ' + link(euclidHref()) + '</p>';
+  const after = '<details class="markdown-fold"><p>' + link(euclidHref()) + '</p></details>';
+  const html = before + '<p>' + link(euclidHref()) + '</p><p>' + link(euclidHref(13)) + '</p>' + after;
+  const { parts } = articleStructure(html, "fr");
+  assert.equal(parts[0].html, before);
+  assert.deepEqual(parts[1].euclid, { initialBook: 1, initialTree: false, anchor: "carte-propositions" });
+  assert.deepEqual(parts[2].euclid, { initialBook: 13, initialTree: true, anchor: "carte-propositions-2" });
+  assert.equal(parts[3].html, after);
+  assert.equal(euclidEmbed("https://example.org" + euclidHref()), undefined);
+  assert.equal(euclidEmbed(euclidHref(14)), undefined);
+  assert.equal(articleStructure('<p>' + link(euclidHref()) + link(euclidHref()) + '</p>').parts[0].euclid, undefined);
 });
 
 test("Legacy article snapshots have one page and page breaks are independent of Markdown syntax", () => {

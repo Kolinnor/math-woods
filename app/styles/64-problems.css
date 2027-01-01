@@ -3366,6 +3366,35 @@ button.problem-favorite-count {
   border-top: 2px solid var(--line-strong);
   padding-top: 1.25rem;
 }
+.problem-hint-guidance {
+  margin: 0.6rem 0 1rem;
+}
+.problem-hints[aria-label] {
+  margin: 0.65rem 0;
+  gap: 0.65rem;
+}
+.problem-hints[aria-label] .problem-hint-guard {
+  border-style: solid;
+  border-color: var(--line);
+  padding: 0.75rem 1rem;
+}
+.problem-hints[aria-label] .hint-confirmation p {
+  font-size: 0.85rem;
+  margin-left: calc(18px + 0.45rem);
+}
+.problem-hints[aria-label] .problem-hint-heading > .meta,
+.proof-hint-track {
+  color: var(--accent);
+  font-weight: 750;
+}
+.proof-hint-track {
+  margin-right: 0.6rem;
+}
+.problem-hint-target,
+.problem-hint-target select {
+  max-width: 100%;
+  min-width: 0;
+}
 .problem-hint-guard .hint-confirmation {
   align-items: center;
   display: flex;

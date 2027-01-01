@@ -1906,6 +1906,8 @@ model ProblemHint {
   translationGroupId   String        @default(cuid())
   problemId            Int
   proofId              Int?          @unique
+  /// Editorial hints can target the same solution across its translations.
+  solutionGroupId      String?
   authorId             Int?
   translatedFromHintId Int?
   translatedById       Int?

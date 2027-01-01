@@ -2,9 +2,10 @@
 
 import { Transaction } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { articleChapters } from "@/lib/article-chapters";
+import { articleChapters, articleFolds } from "@/lib/article-chapters";
 import { articlePageNames } from "@/lib/article-pages";
 import { articlePageLinkChanges } from "@/lib/article-page-links";
+import { EuclidInsert } from "./EuclidInsert";
 import { Check, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { MarkdownEditor } from "@/components/markdown/MarkdownEditor";
@@ -63,7 +64,10 @@ export function ArticlePagesEditor({ initial, initialNames, start, draftKey, fr 
     return Array.from(root.current?.querySelectorAll<HTMLElement>("[data-article-page]") ?? [], (element, i) => {
       const editor = element.querySelector<HTMLElement>(".cm-editor");
       const source = editor && EditorView.findFromDOM(editor)?.state.doc.toString();
-      return articleChapters(source ?? "").map(({ id, label }) => ({
+      const folds = articleFolds(source ?? "").map(({ id, label }) => ({
+        id, label: (fr ? "Bloc repliable · " : "Collapsible section · ") + label
+      }));
+      return [...articleChapters(source ?? ""), ...folds].map(({ id, label }) => ({
         target: i === active ? id : `page-${i + 1}-${id}`, label, page: i + 1
       }));
     }).flat();
@@ -160,6 +164,7 @@ export function ArticlePagesEditor({ initial, initialNames, start, draftKey, fr 
           <Plus size={16} aria-hidden="true" /><span>{addLabel}</span>
         </button> :
         <span className="muted text-sm">{fr ? "Nombre maximal de pages atteint" : "Page limit reached"}</span>}
+      <EuclidInsert fr={fr} />
     </div>
     {/* Keep editor instances and their undo stacks attached to the page, not its position. */}
     {order.map((id, i) => <div key={id} data-article-page hidden={i !== active}>

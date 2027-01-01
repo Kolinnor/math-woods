@@ -4,6 +4,7 @@ export type ProblemHintCandidate<TTranslator = unknown> = {
   translatedFromHintId?: number | null;
   problemId: number;
   proofId: number | null;
+  solutionGroupId?: string | null;
   position: number;
   bodyMarkdown: string;
   bodyHtml: string;
@@ -16,8 +17,36 @@ export type SelectedProblemHint<TTranslator = unknown> = ProblemHintCandidate<TT
   isLanguageFallback: boolean;
 };
 
-function orderedHints<T extends ProblemHintCandidate<unknown>>(hints: T[]) {
-  return [...hints].sort((left, right) => left.position - right.position || left.id - right.id);
+// A hint translated on its own has no proofId. Resolve the author's link
+// from the whole hint family before grouping the selected language.
+export function solutionHintLinks(
+  hints: Pick<ProblemHintCandidate, "proofId" | "translationGroupId">[],
+  proofs: { id: number; translationGroupId: string }[]
+) {
+  const proofGroups = new Map(proofs.map(proof => [proof.id, proof.translationGroupId]));
+  const links = new Map<string, string>();
+  for (const hint of hints) {
+    const group = hint.proofId === null ? null : proofGroups.get(hint.proofId);
+    if (group) links.set(hint.translationGroupId, group);
+  }
+  return links;
+}
+
+export function groupProblemHints<T extends Pick<ProblemHintCandidate, "solutionGroupId" | "translationGroupId">>(
+  hints: T[],
+  proofsInPublicationOrder: { translationGroupId: string }[],
+  links: Map<string, string>
+) {
+  const tracks = new Map<string | null, T[]>([[null, []]]);
+  for (const proof of proofsInPublicationOrder) tracks.set(proof.translationGroupId, []);
+  for (const hint of hints) {
+    const target = links.get(hint.translationGroupId) ?? hint.solutionGroupId ?? null;
+    // Keep an editorial hint available if the last copy of its solution disappeared.
+    (tracks.get(target) ?? tracks.get(null)!).push(hint);
+  }
+  return [...tracks].filter(([, items]) => items.length).map(([solutionGroupId, items]) => ({
+    solutionGroupId, hints: items
+  }));
 }
 
 type ProblemHintOrderCandidate = Pick<

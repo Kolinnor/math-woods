@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { articleLink, articleUrl, canAccessArticles, publicArticle } from "@/lib/articles";
+import { selectContentTranslationsByGroup } from "@/lib/translation-routing";
 import { RelatedQuotes } from "@/components/quotes/RelatedQuotes";
 import { AsyncMarkdownInline } from "@/components/AsyncMarkdownInline";
 import { MarkdownBlock } from "@/components/MarkdownBlock";
@@ -37,7 +39,29 @@ function hostName(url: string) {
   try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; }
 }
 
-export default async function LibraryReferencePage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ duplicate?: string; part?: string; lang?: string; returnTo?: string; missingTitle?: string }> }) {
+async function ReferenceExplorations({ referenceId, pageId, language, fr }: {
+  referenceId: number; pageId?: number; language: string; fr: boolean;
+}) {
+  // The published snapshot is independent of pending edits. Match a single
+  // catalogue citation, never a free-text mention or a title substring.
+  const entries = await prisma.explorationArticle.findMany({
+    where: { ...publicArticle, citations: { array_contains: [pageId ? { referenceId, pageId } : { referenceId }] } },
+    orderBy: [{ publishedAt: "desc" }, { id: "desc" }], select: articleLink
+  });
+  const articles = selectContentTranslationsByGroup(entries, language);
+  if (!articles.length) return null;
+  return <section className="library-reading-card reference-explorations">
+    <h2>{fr ? "Explorations associées" : "Related explorations"}</h2>
+    <ul className="grid gap-2">
+      {articles.map(item => <li key={item.id}>
+        <Link href={articleUrl(item) as never} className="underline"><AsyncMarkdownInline markdown={item.title} /></Link>
+        <ContentLanguageFallback language={item.language} expectedLanguage={language} />
+      </li>)}
+    </ul>
+  </section>;
+}
+
+export default async function LibraryReferencePage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ duplicate?: string; part?: string; tree?: string; lang?: string; returnTo?: string; missingTitle?: string }> }) {
   const { slug } = await params;
   const [locale, user, query, eras, entry] = await Promise.all([
     getInterfaceLocale(), requireModerator(), searchParams, getLibraryEras(),
@@ -82,6 +106,7 @@ export default async function LibraryReferencePage({ params, searchParams }: { p
   const translation = localizedTranslation(entry.translations, contentLanguage);
   const copy = libraryCopy[locale];
   const fr = locale === "fr";
+  const treeBook = bookNumber("book-" + query.tree);
   const bibliography = referenceBibtexReport(entry, locale);
   const canEdit = Boolean(user && canEditLibraryReference(user, entry));
   const workLanguage = libraryLanguage(translation?.language ?? contentLanguage);
@@ -205,8 +230,11 @@ export default async function LibraryReferencePage({ params, searchParams }: { p
             </ol>
           </section>}
 
+          {canAccessArticles(user) && (!part || activePage) && (
+            <ReferenceExplorations referenceId={entry.id} pageId={part?.pageId ?? undefined} language={contentLanguage} fr={fr} />
+          )}
           {entry.slug === ELEMENTS_SLUG && entry.status === "PUBLISHED" && entry.searchable &&
-            <EuclidTree fr={fr} initialBook={bookNumber(part?.key) ?? 1} />}
+            <EuclidTree fr={fr} initialBook={treeBook ?? bookNumber(part?.key) ?? 1} initialTree={!!treeBook} />}
           {(hasText || canEdit) && <section className="library-reading-card reference-overview">
             <div className="reference-heading">
               {!part && <h2>{fr ? "Présentation" : "Overview"}</h2>}

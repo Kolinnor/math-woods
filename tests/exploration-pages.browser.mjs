@@ -103,7 +103,7 @@ try {
   await page.keyboard.press("Escape");
   await renamePage(privateNames[0]);
   await expect(select.locator("option").first()).toContainText(privateNames[0]);
-  await add("## Pour aller plus loin\n\nQue vaut $T_n + T_{n+1}$ ?\n\n[Exercice](/problems/" + slug + ")\n\n##### Les propositions\n\nFin.");
+  await add("## Pour aller plus loin\n\nQue vaut $T_n + T_{n+1}$ ?\n\n[Exercice](/problems/" + slug + ")\n\n##### Les propositions\n\nFin.\n\n:::fold Liste des 48 propositions\nProposition 1\n:::");
   await expect(select.locator("option:checked")).toHaveText("Page 2 sur 2");
   await renamePage(privateNames[2]);
   await add("## Deux escaliers pour un rectangle\n\nOn juxtapose deux copies de l’escalier.\n\nOn obtient alors $2T_n = n(n+1)$.");
@@ -134,6 +134,10 @@ try {
   await menu.locator(".markdown-link-menu-actions button").last().click();
   await expect.poll(() => page.locator(".essay-form").evaluate(form =>
     new FormData(form).getAll("bodyMarkdown")[2])).toContain("[48 propositions](#page-2-section-les-propositions)");
+  await linkSelection("Ouvrir la liste");
+  await menu.getByLabel("Type de lien").selectOption("chapter");
+  await menu.getByLabel("Chapitre de destination").selectOption("page-2-section--fold-liste-des-48-propositions");
+  await menu.locator(".markdown-link-menu-actions button").last().click();
   const destination = paper.getByRole("link", { name: "Lire la suite", exact: true });
   await tools.getByRole("combobox", { name: "Déplacer cette page" }).selectOption("1");
   await expect(select).toHaveValue("1");
@@ -189,6 +193,15 @@ try {
   await expect(paper.locator("#section-les-propositions")).toBeInViewport();
   await page.getByRole("button", { name: "Retour au passage" }).click();
   await expect(crossLink).toBeInViewport();
+  const toFold = paper.getByRole("link", { name: "Ouvrir la liste" });
+  await expect(toFold).toHaveAttribute("href", "?page=3#section--fold-liste-des-48-propositions");
+  await expect(jump).toBeEnabled(); // Back restores the HTML before the click handlers are ready.
+  await toFold.click();
+  const fold = paper.locator("#section--fold-liste-des-48-propositions");
+  await expect(fold).toHaveJSProperty("open", true);
+  await expect(fold.locator("summary")).toBeInViewport();
+  await page.getByRole("button", { name: "Retour au passage" }).click();
+  await expect(toFold).toBeInViewport();
   await expect(destination).toHaveAttribute("href", "?page=3#exploration-text");
   await destination.click();
   await expect(page).toHaveURL(url => url.pathname === path + "/preview" &&

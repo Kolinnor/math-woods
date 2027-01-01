@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
 import { ChevronDown, Check, List } from "lucide-react";
+import { EuclidTree } from "@/components/library/EuclidTree";
 import { ArticleMenu } from "./ArticleMenu";
 import { ArticlePreviews } from "./ArticlePreviews";
 import { HikeReader } from "./HikeReader";
@@ -8,7 +9,7 @@ import { AsyncMarkdownInline } from "@/components/AsyncMarkdownInline";
 import { ProblemCitations } from "@/components/ProblemCitations";
 import { articleStructure, resolveArticlePageLinks } from "@/lib/article-structure";
 import { ArticlePagination } from "./ArticlePagination";
-import { articleChapters } from "@/lib/article-chapters";
+import { articleChapters, articleFolds } from "@/lib/article-chapters";
 import { articlePages, atArticlePage } from "@/lib/article-pages";
 import { HIKE_START, withHikeStart } from "@/lib/hike";
 import type { ArticleText } from "@/lib/articles";
@@ -43,7 +44,8 @@ export async function ArticleBody({ text, language, actions, pathname, page, que
   const fr = locale === "fr";
   const outline = hike ? [] : pages.map(articleChapters);
   const sections = bodies.map(html => articleStructure(
-    hike ? html : resolveArticlePageLinks(html, pages.length, query, page), language, outline[page - 1]
+    hike ? html : resolveArticlePageLinks(html, pages.length, query, page), language, outline[page - 1],
+    hike ? [] : articleFolds(markdown)
   ));
   const referenceIds = text.citations.flatMap(c => c.referenceId === null ? [] : [c.referenceId]);
   const [problems, citationPages, sources] = await Promise.all([
@@ -78,6 +80,7 @@ export async function ArticleBody({ text, language, actions, pathname, page, que
     </ArticleMenu>}
   </aside>;
   const content = (section: number) => sections[section].parts.map((part, i) => {
+    if (part.euclid) return <EuclidTree key={i} fr={fr} {...part.euclid} />;
     const problem = part.problem && problems.get(part.problem);
     if (!problem) return <MarkdownBlock key={i} html={part.html} />;
     const exercise = exercises.has(problem.slug);
