@@ -6,5 +6,9 @@ export async function register() {
     // does not wait for the layout.
     const { warmConceptMaps } = await import("./lib/concept-map-data");
     void warmConceptMaps();
+    if (process.env.NODE_ENV === "production" && process.env.OBSERVABILITY_PROMETHEUS_URL) {
+      const { startTrafficArchive } = await import("./lib/daily-traffic");
+      startTrafficArchive();
+    }
   }
 }

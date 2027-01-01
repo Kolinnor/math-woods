@@ -60,7 +60,7 @@ const copy = {
 export default async function PerformancePage({
   searchParams
 }: {
-  searchParams?: Promise<{ range?: string; view?: string; week?: string }>;
+  searchParams?: Promise<{ range?: string; view?: string; week?: string; from?: string; to?: string; period?: string; offset?: string }>;
 }) {
   await requireOwner();
   const locale = await getInterfaceLocale();
@@ -81,7 +81,8 @@ export default async function PerformancePage({
           </Link>
         </>}
       >
-        <SiteActivity week={activityWeek(params.week)} />
+        <SiteActivity week={activityWeek(params.week)} from={params.from} to={params.to}
+          period={params.period} offset={params.offset} />
       </ForestPageLayout>
     );
   }

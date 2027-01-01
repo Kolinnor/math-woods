@@ -18,7 +18,26 @@ telemetry remains missing and is covered by the target-down alert.
 Regression test: `promtool test rules tests/observability-alerts.test.yml`
 covers sustained 5xx, healthy traffic without a 5xx series, and absent telemetry.
 - **Math Woods Web Vitals** provide browser LCP, INP, CLS, FCP, and TTFB grouped by normalized route and broad mobile/desktop category.
-- `/moderation/performance` queries Prometheus through the internal Docker network and is protected by `requireOwner()`.
+- `/moderation/performance` shows daily activity and `?view=technical` opens the server charts. Both require the owner. The technical charts use the internal Docker network.
+
+### Daily traffic archive
+
+The Node server copies anonymous estimates of browser page loads (FCP) to
+`DailyPageTraffic` on startup and every six hours when Prometheus is configured.
+It checks the last 33 completed Paris days, allowing for the edges of the
+30-day retention window. Each row has only a date, an aggregate and the time
+it was archived. PostgreSQL backups include this table. No visitor identifiers
+are kept and the archive has no automatic expiry.
+
+The worker never replaces an existing row. It skips days with less than 95%
+scrape coverage or missing FCP measurements. Today's count is live. A gap in
+the historical chart is not zero. Missing days can be recovered only while
+the original series or an independent aggregate backup is available.
+
+Owners can select an inclusive interval with the calendar, drag on the chart
+or use the presets. The table shows seven days at a time. Distinct problem
+and solver totals cover the entire selected interval. Other activity is
+recomputed from current records and may change after removals.
 
 Historical queries have bounded timeouts adapted to the selected range: 4 seconds for 24h,
 10 seconds for 7d, and 15 seconds for 30d. Each query also sends Prometheus a server-side

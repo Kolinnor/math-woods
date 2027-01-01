@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { dailyProblemDateKey, DAILY_PROBLEM_TIME_ZONE } from "@/lib/daily-problem-schedule";
+import { addDaysToDateKey, dailyProblemDateKey, DAILY_PROBLEM_TIME_ZONE, isDailyProblemDateKey } from "@/lib/daily-problem-schedule";
 import { loadDailyPageLoads } from "@/lib/observability-dashboard";
 
 export type ActivityCounts = {
@@ -21,17 +21,16 @@ export type ActivityCounts = {
 type ActivityRow = ActivityCounts & { day: string | null; start: number; end: number };
 
 export function activityWeek(value: unknown) {
-  return value === "1" || value === "2" || value === "3" ? Number(value) : 0;
+  return typeof value === "string" && /^\d{1,4}$/.test(value) ? Number(value) : 0;
 }
 
 // Prisma stores UTC timestamps without a time zone. Compute the local midnights
 // in Postgres so a change of clocks also changes the Prometheus window.
-async function activityRows(week: number, now: Date) {
+async function activityRows(from: string, to: string, now: Date) {
   const zone = DAILY_PROBLEM_TIME_ZONE;
-  const today = dailyProblemDateKey(now);
   return prisma.$queryRaw<ActivityRow[]>`
     WITH calendar AS (
-      SELECT ${today}::date - ${week * 7}::int - n AS day FROM generate_series(0, 6) n
+      SELECT ${to}::date - n AS day FROM generate_series(0, ${to}::date - ${from}::date) n
     ), days AS (
       SELECT day, day::timestamp AT TIME ZONE ${zone} AS start_time,
              LEAST((day + 1)::timestamp AT TIME ZONE ${zone}, ${now}::timestamptz) AS end_time
@@ -71,7 +70,7 @@ async function activityRows(week: number, now: Date) {
       UNION ALL SELECT "createdAt", 'report', NULL, NULL FROM "Report"
       UNION ALL SELECT "createdAt", 'report', NULL, NULL FROM "ForumReport"
     )
-    SELECT d.day::text, extract(epoch FROM d.start_time)::int AS start, floor(extract(epoch FROM d.end_time))::int AS end,
+    SELECT d.day::text, extract(epoch FROM d.start_time)::float8 AS start, floor(extract(epoch FROM d.end_time))::float8 AS end,
       count(*) FILTER (WHERE kind = 'account')::int AS accounts,
       count(*) FILTER (WHERE kind = 'problem')::int AS problems,
       count(*) FILTER (WHERE kind = 'concept')::int AS concepts,
@@ -84,16 +83,62 @@ async function activityRows(week: number, now: Date) {
       count(*) FILTER (WHERE kind = 'solutionLike')::int AS "solutionLikes",
       count(*) FILTER (WHERE kind = 'message')::int AS messages,
       count(*) FILTER (WHERE kind = 'report')::int AS reports
-    FROM days d LEFT JOIN events e ON e.stamp >= d.start_time AT TIME ZONE 'UTC'
-                                AND e.stamp < d.end_time AT TIME ZONE 'UTC'
+    FROM days d LEFT JOIN events e
+      ON ((e.stamp AT TIME ZONE 'UTC') AT TIME ZONE ${zone})::date = d.day
+      AND e.stamp < ${now}::timestamptz AT TIME ZONE 'UTC'
     GROUP BY GROUPING SETS ((d.day, d.start_time, d.end_time), ())
     ORDER BY d.day DESC NULLS LAST
   `;
 }
 
-export async function loadActivity(week: number) {
-  const rows = await activityRows(week, new Date());
+export type ActivitySelection = {
+  week?: number;
+  from?: string;
+  to?: string;
+  period?: string;
+  offset?: string;
+};
+
+function selectedDates(input: ActivitySelection, earliest: string, today: string) {
+  const valid = (value: unknown): value is string =>
+    typeof value === "string" && isDailyProblemDateKey(value) && value >= earliest && value <= today;
+  if (input.period === "all") return { from: earliest, to: today };
+  if (valid(input.from) && valid(input.to) && input.from <= input.to) {
+    return { from: input.from, to: input.to };
+  }
+  const end = addDaysToDateKey(today, -7 * (input.week ?? 0));
+  const to = end < earliest ? today : end;
+  const start = addDaysToDateKey(to, -6);
+  return { from: start < earliest ? earliest : start, to };
+}
+
+export async function loadActivity(input: ActivitySelection) {
+  const now = new Date();
+  const today = dailyProblemDateKey(now);
+  const [accounts, traffic] = await Promise.all([
+    prisma.user.aggregate({ _min: { createdAt: true } }),
+    prisma.dailyPageTraffic.aggregate({ _min: { day: true } })
+  ]);
+  const firstTraffic = traffic._min.day;
+  const earliest = [
+    dailyProblemDateKey(accounts._min.createdAt ?? now), firstTraffic ?? today, addDaysToDateKey(today, -27)
+  ].sort()[0];
+  const { from, to } = selectedDates(input, earliest, today);
+  const [rows, archived] = await Promise.all([
+    activityRows(from, to, now),
+    prisma.dailyPageTraffic.findMany({ where: { day: { gte: from, lte: to } }, select: { day: true, pageLoads: true } })
+  ]);
   const total = rows.pop()!;
-  const views = await loadDailyPageLoads(rows);
-  return { days: rows.map((row, i) => ({ ...row, day: row.day!, views: views[i] })), total };
+  const byDay = new Map(archived.map(row => [row.day, row.pageLoads]));
+  // The current day is always live. Also fill recent gaps before the first
+  // archive run, without asking Prometheus for the entire history.
+  const cutoff = addDaysToDateKey(today, -33);
+  const recent = rows.filter(row => row.day! >= cutoff && !byDay.has(row.day!));
+  const live = await loadDailyPageLoads(recent);
+  recent.forEach((row, i) => {
+    const count = live[i];
+    if (count !== null) byDay.set(row.day!, count);
+  });
+  const days = rows.map(row => ({ ...row, day: row.day!, views: byDay.get(row.day!) ?? null }));
+  return { days, total, earliest, firstTraffic, today, from, to };
 }

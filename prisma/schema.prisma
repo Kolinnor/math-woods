@@ -3030,6 +3030,13 @@ model TipProblemGroup {
   @@index([translationGroupId])
 }
 
+/// One anonymous estimate per completed calendar day in Europe/Paris.
+model DailyPageTraffic {
+  day        String   @id
+  pageLoads  Int
+  recordedAt DateTime @default(now())
+}
+
 model DailyProblemSchedule {
   dateKey        String   @id @db.VarChar(10)
   problemId      Int

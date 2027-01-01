@@ -155,3 +155,25 @@ test('daily page loads use Paris day lengths, map by time and keep monitoring ga
   const down=fixture({configured:false});
   assert.ok((await down.loadDailyPageLoads(days)).every(n=>n===null));
 });
+
+test('traffic archive excludes gaps, preserves real zeros and never overwrites an earlier archive', async () => {
+  const saved = new Map([['2026-12-01', 123]]);
+  const rows = ['2026-12-04','2026-12-03','2026-12-02','2026-12-01'].map(day => ({day}));
+  const archive = compile('lib/daily-traffic.ts', {}, {
+    '@/lib/db': {prisma:{
+      $queryRaw:async () => rows,
+      dailyPageTraffic:{createMany:async ({data,skipDuplicates}) => {
+        assert.equal(skipDuplicates, true);
+        for (const row of data) {
+          assert.deepEqual(Object.keys(row).sort(), ['day','pageLoads']);
+          if (!saved.has(row.day)) saved.set(row.day,row.pageLoads);
+        }
+      }}
+    }},
+    '@/lib/daily-problem-schedule':{DAILY_PROBLEM_TIME_ZONE:'Europe/Paris'},
+    '@/lib/observability-dashboard':{loadDailyPageLoads: async () => [500,null,0,999]}
+  });
+  await archive.archivePageTraffic();
+  await archive.archivePageTraffic();
+  assert.deepEqual([...saved], [['2026-12-01',123],['2026-12-04',500],['2026-12-02',0]]);
+});

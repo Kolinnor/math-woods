@@ -68,6 +68,60 @@
   background: repeating-linear-gradient(135deg, var(--accent) 0 3px, var(--accent-soft) 3px 6px);
 }
 .hint { display: none; }
+.filters, .shortcuts, .dates, .dates label, .axis {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .45rem;
+}
+.filters, .axis {
+  justify-content: space-between;
+  margin-bottom: 1rem;
+  gap: .85rem;
+}
+.shortcuts a {
+  padding: .5rem .68rem;
+  border: 1px solid var(--line-strong);
+  border-radius: .4rem;
+  color: var(--ink);
+  text-decoration: none;
+  background: var(--panel);
+  font-size: .88rem;
+  font-weight: 600;
+}
+.shortcuts a:hover { background: var(--panel-muted); }
+.shortcuts a[aria-current] {
+  color: white;
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.dates label { font-size: .88rem; font-weight: 600; }
+.dates input, .dates button { font-size: .9rem; padding: .45rem .55rem; min-height: 2.4rem; width: auto; }
+.axis, .readout { color: var(--muted); font-size: .85rem; }
+.readout { margin-top: .5rem; min-height: 1.4rem; }
+.bars { touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; }
+.bars li { position: relative; }
+.bars [data-missing="true"] > div {
+  background: repeating-linear-gradient(135deg, var(--panel-muted) 0 4px, var(--line) 4px 5px);
+}
+.bars [data-selected="true"] { background: var(--accent-soft); }
+.bars [data-selected="true"] > div { box-shadow: inset 0 -3px 0 var(--accent); }
+.bars[data-dense="true"] li > div { height: 8rem; }
+.bars[data-dense="true"] i { width: 92%; max-width: none; border-radius: .1rem .1rem 0 0; }
+.bars[data-dense="true"] { margin-bottom: .15rem; }
+.bars[data-dense="true"] [data-missing="true"] > div { background: var(--panel-muted); }
+.bars[data-dense="true"] [data-selected="true"] > div { background: var(--accent-soft); }
+.activity nav h2 { text-align: center; }
+@media (max-width: 620px) {
+  .filters, .shortcuts, .dates { width: 100%; }
+  .shortcuts a { flex: 1 1 auto; font-size: .8rem; padding: .5rem .42rem; text-align: center; }
+  .dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dates label { display: grid; gap: .2rem; min-width: 0; }
+  .dates input { width: 100%; min-width: 0; font-size: 1rem; padding: .4rem .25rem; }
+  .dates button { grid-column: 1 / -1; }
+  .activity nav h2 { font-size: .9rem; }
+  .activity .table th:first-child { overflow-wrap: anywhere; }
+}
 .scroll { overflow-x: auto; }
 .table {
   width: 100%;
