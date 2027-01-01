@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { Activity as SiteActivity } from "../Activity";
+import { activityWeek } from "@/lib/moderation-activity";
 import { Activity, AlertTriangle, CheckCircle2, Server } from "lucide-react";
 import { ForestPageLayout } from "@/components/ForestPageLayout";
 import { ObservabilityChart } from "@/components/ObservabilityChart";
@@ -35,7 +37,7 @@ const copy = {
   },
   fr: {
     title: "Performances du site",
-    eyebrow: "Observabilité owner",
+    eyebrow: "État du serveur",
     description: "Historique des capacités du serveur, de la santé HTTP et des performances anonymes des navigateurs.",
     back: "Modération",
     range: "Période",
@@ -58,12 +60,31 @@ const copy = {
 export default async function PerformancePage({
   searchParams
 }: {
-  searchParams?: Promise<{ range?: string }>;
+  searchParams?: Promise<{ range?: string; view?: string; week?: string }>;
 }) {
   await requireOwner();
   const locale = await getInterfaceLocale();
   const t = locale === "fr" ? copy.fr : copy.en;
   const params = searchParams ? await searchParams : {};
+  if (params.view !== "technical") {
+    const fr = locale === "fr";
+    return (
+      <ForestPageLayout
+        className="observability-page"
+        title={fr ? "Activité du site" : "Site activity"}
+        heroImage="/art/oak-grove.jpg"
+        heroAlt="Ivan Shishkin, Oak Grove"
+        actions={<>
+          <Link href="/moderation" className="button secondary">{t.back}</Link>
+          <Link href={"/moderation/performance?view=technical" as never} className="button secondary">
+            {fr ? "État du serveur" : "Server health"}
+          </Link>
+        </>}
+      >
+        <SiteActivity week={activityWeek(params.week)} />
+      </ForestPageLayout>
+    );
+  }
   const range = parseObservabilityRange(params.range);
   const dashboard = await loadObservabilityDashboard(range);
 
@@ -75,14 +96,16 @@ export default async function PerformancePage({
       description={t.description}
       heroImage="/art/oak-grove.jpg"
       heroAlt="Ivan Shishkin, Oak Grove"
-      actions={<Link href="/moderation" className="button secondary">{t.back}</Link>}
+      actions={<Link href={"/moderation/performance" as never} className="button secondary">
+        {locale === "fr" ? "Activité du site" : "Site activity"}
+      </Link>}
     >
       <nav className="observability-range" aria-label={t.range}>
         <span>{t.range}</span>
         {OBSERVABILITY_RANGES.map((item) => (
           <Link
             key={item}
-            href={`/moderation/performance?range=${item}` as never}
+            href={`/moderation/performance?view=technical&range=${item}` as never}
             className={item === range ? "active" : ""}
             aria-current={item === range ? "page" : undefined}
           >

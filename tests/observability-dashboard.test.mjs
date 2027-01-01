@@ -36,18 +36,20 @@ function fixture({fail = () => false, empty = false, configured = true, lcpDurat
   });
   return {...module, requests};
 }
-async function render(dashboard, locale='fr') {
+async function render(dashboard, locale='fr', view='technical') {
   let authorized = false;
   const chart = compile('components/ObservabilityChart.tsx');
   const page = compile('app/moderation/performance/page.tsx', {}, {
     'next/link': {default:({children,...props}) => React.createElement('a',props,children)},
     '@/components/ForestPageLayout': {ForestPageLayout:({children}) => React.createElement('main',null,children)},
     '@/components/ObservabilityChart': chart,
+    '../Activity': {Activity: ({week}) => React.createElement('section',null,'activity-',week)},
+    '@/lib/moderation-activity': {activityWeek: () => 0},
     '@/lib/auth': {requireOwner: async()=>{authorized=true;}},
     '@/lib/i18n/server': {getInterfaceLocale:async()=>locale},
     '@/lib/observability-dashboard': {OBSERVABILITY_RANGES:['24h','7d','30d'],parseObservabilityRange:()=> '30d',loadObservabilityDashboard:async()=>dashboard}
   });
-  const html = renderToStaticMarkup(await page.default({searchParams:Promise.resolve({range:'30d'})}));
+  const html = renderToStaticMarkup(await page.default({searchParams:Promise.resolve({range:'30d',view})}));
   assert.ok(authorized, 'page still requires the owner');
   return html;
 }
@@ -121,4 +123,35 @@ test('shorter windows preserve their range and use bounded timeouts', async()=>{
       assert.equal(Number(url.searchParams.get('end'))-Number(url.searchParams.get('start')),seconds);
     }
   }
+});
+
+test('owner activity opens without loading the technical charts', async () => {
+  for (const locale of ['fr','en']) {
+    const html = await render(null, locale, null);
+    assert.match(html, /activity-0/);
+    assert.doesNotMatch(html, /observability-chart/);
+  }
+});
+
+test('daily page loads use Paris day lengths, map by time and keep monitoring gaps separate from zero', async () => {
+  const ranges = [];
+  const module = compile('lib/observability-dashboard.ts', {
+    process: {env:{OBSERVABILITY_PROMETHEUS_URL:'http://metrics.test'}}, AbortSignal,
+    fetch: async url => {
+      const q = url.searchParams;
+      ranges.push([q.get('start'), q.get('end'), q.get('step')]);
+      assert.match(q.get('query'), /increase\(math_woods_web_vital_reports_total\{name="FCP"\}/);
+      assert.match(q.get('query'), /sum_over_time\(up\{job="math-woods-app"\}/);
+      if (q.get('step') === '90000') throw new Error('partial outage');
+      const values = q.get('step') === '86400' ? [[86400,'0'],[172800,'NaN']] : [[Number(q.get('end')),'17.8']];
+      return {ok:true,json:async()=>({status:'success',data:{result:[{values}]}})};
+    }
+  });
+  const ends = [0,86400,172800,259200,342000,432000,435600];
+  const days = ends.slice(1).map((end,i) => ({start:ends[i],end})).reverse();
+  assert.deepEqual(Array.from(await module.loadDailyPageLoads(days)),[18,null,18,null,null,0]);
+  assert.equal(ranges.length,4);
+  assert.ok(ranges.some(([a,b,s])=>a==='86400' && b==='259200' && s==='86400'));
+  const down=fixture({configured:false});
+  assert.ok((await down.loadDailyPageLoads(days)).every(n=>n===null));
 });

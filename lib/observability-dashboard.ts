@@ -282,3 +282,35 @@ export async function loadObservabilityDashboard(range: ObservabilityRange): Pro
     webVitalQuality
   };
 }
+
+// One range request for contiguous complete days, separate bounded requests
+// for today and DST changes. A monitoring gap is not a day with zero traffic.
+export async function loadDailyPageLoads(days: { start: number; end: number }[]) {
+  const values = days.map((): number | null => null);
+  const runs: { first: number; last: number; seconds: number }[] = [];
+  days.forEach(({ start, end }, i) => {
+    const seconds = end - start;
+    if (seconds < 60) return;
+    const run = runs.at(-1);
+    if (run && run.seconds === seconds && days[run.last].start === end) run.last = i;
+    else runs.push({ first: i, last: i, seconds });
+  });
+  await Promise.allSettled(runs.map(async ({ first, last, seconds }) => {
+    const data = await prometheusFetch<PrometheusQueryData<PrometheusMatrixResult>>(
+      "/api/v1/query_range",
+      {
+        // Scraped every 15s (deploy/prometheus/prometheus.yml). Suppress days
+        // truncated by retention or outages, including the oldest partial day.
+        query: `sum(increase(math_woods_web_vital_reports_total{name="FCP"}[${seconds}s]))` +
+          ` and (sum(sum_over_time(up{job="math-woods-app"}[${seconds}s])) >= ${Math.ceil(seconds / 15 * 0.95)})`,
+        start: String(days[last].end), end: String(days[first].end), step: String(seconds), timeout: "2s"
+      }, 3000
+    );
+    for (const [timestamp, raw] of data.result[0]?.values ?? []) {
+      const index = days.findIndex(day => day.end === timestamp);
+      const value = Number(raw);
+      if (index >= first && index <= last && Number.isFinite(value) && value >= 0) values[index] = Math.round(value);
+    }
+  }));
+  return values;
+}

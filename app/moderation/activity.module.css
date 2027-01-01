@@ -1,0 +1,117 @@
+.overview, .activity {
+  min-width: 0;
+  margin-bottom: 2rem;
+  font-variant-numeric: tabular-nums;
+}
+.heading, .subhead, .link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.heading h2, .heading h3, .link, .notes summary { font-weight: 700; }
+.heading h2 { font-size: 1.12rem; }
+.link { font-size: .9rem; gap: .25rem; color: var(--accent); min-height: 2.5rem; }
+.subhead, .traffic p, .notes, .cards small { color: var(--muted); font-size: .86rem; }
+.subhead { justify-content: center; gap: 1rem; margin-bottom: 1rem; }
+.cards, .traffic, .scroll {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: .8rem 0;
+  margin-top: .5rem;
+}
+.cards > div { padding: .2rem 1rem; }
+.cards > div + div { border-left: 1px solid var(--line); }
+.cards dt { font-size: .9rem; font-weight: 600; }
+.cards dd {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 .65rem;
+  font-weight: 700;
+  font-size: 1.55rem;
+  color: var(--accent);
+}
+.cards small { font-weight: 400; white-space: nowrap; }
+.activity nav { display: grid; grid-template-columns: 1fr auto 1fr; }
+.activity nav a:first-child { justify-self: start; }
+.activity nav a:last-child { justify-self: end; }
+.traffic { padding: 1rem 1.2rem; margin-bottom: 1rem; }
+.traffic strong { color: var(--accent); font-size: .92rem; }
+.traffic p { margin-top: .75rem; }
+.bars {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin: .85rem 0 0;
+  list-style: none;
+  padding: 0;
+  text-align: center;
+  font-size: .88rem;
+}
+.bars li > div {
+  height: 4.5rem;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  margin: .3rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.bars i { width: 52%; max-width: 5rem; background: var(--accent); border-radius: .22rem .22rem 0 0; }
+.bars time { color: var(--muted); }
+.bars [data-today="true"] i {
+  background: repeating-linear-gradient(135deg, var(--accent) 0 3px, var(--accent-soft) 3px 6px);
+}
+.hint { display: none; }
+.scroll { overflow-x: auto; }
+.table {
+  width: 100%;
+  border-spacing: 0;
+  border-collapse: separate;
+  text-align: right;
+  font-size: .91rem;
+}
+.table td, .table th { padding: .58rem .8rem; white-space: nowrap; }
+.table tbody :is(td, th) { border-top: 1px solid var(--line); }
+.table th:first-child {
+  position: sticky;
+  left: 0;
+  text-align: left;
+  white-space: normal;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+  min-width: 12.5rem;
+}
+.table thead th, .table thead th:first-child, .table tr > :last-child { background: var(--panel-muted); font-weight: 700; }
+.table tbody td:nth-child(2) { color: var(--accent); font-weight: 700; }
+.table [data-detail="true"] :is(td, th) { color: var(--muted); font-size: .84rem; padding-block: .4rem; }
+.table [data-detail="true"] th { font-weight: 400; padding-left: 1.4rem; }
+.table tbody tr:hover > * { background: var(--accent-soft); }
+.notes { margin-top: 1rem; }
+.notes summary { cursor: pointer; color: var(--ink); }
+.notes p { margin-top: .5rem; max-width: 85ch; }
+@media (max-width: 850px) {
+  .hint { display: block; font-size: .82rem; color: var(--muted); margin: .75rem 0 .4rem; }
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0; }
+  .cards > div { padding: .75rem; }
+  .cards > div:nth-child(3) { border-left: 0; }
+  .cards > div:nth-child(n + 3) { border-top: 1px solid var(--line); }
+  .table :is(th, td) { padding: .5rem; }
+  .table th:first-child { min-width: 8.25rem; max-width: 40vw; }
+  .table [data-detail="true"] th { padding-left: .85rem; }
+  .activity nav a span { display: none; }
+  .activity nav a { min-width: 2.5rem; justify-content: center; }
+}
+@media (max-width: 540px) {
+  .heading h2 { font-size: 1rem; }
+  .traffic { padding: .75rem .45rem; }
+  .bars { font-size: clamp(.65rem, 3vw, .84rem); }
+  .cards dt, .table { font-size: .84rem; }
+  .cards small { font-size: .78rem; }
+  .traffic p { font-size: .8rem; }
+}

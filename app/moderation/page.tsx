@@ -1,5 +1,9 @@
 import { ConceptMergeStatus, Role } from "@prisma/client";
 import Link from "next/link";
+import { Suspense } from "react";
+import { ArrowRight } from "lucide-react";
+import { Activity } from "./Activity";
+import styles from "./activity.module.css";
 import { ForestPageLayout } from "@/components/ForestPageLayout";
 import { AsyncMarkdownInline } from "@/components/AsyncMarkdownInline";
 import { UserName } from "@/components/UserName";
@@ -24,6 +28,7 @@ import { prisma } from "@/lib/db";
 import { isMetaCrawlerErrorReport } from "@/lib/client-error-filter";
 import { qualityLabel } from "@/lib/quality";
 import { canUseAdminTools, canUseOwnerTools } from "@/lib/permissions";
+import { getInterfaceLocale } from "@/lib/i18n/server";
 import { getRequestTimeZone } from "@/lib/server-time-zone";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +42,7 @@ type ModerationPageProps = {
 
 export default async function ModerationPage({ searchParams }: ModerationPageProps) {
   const user = await requireModerator();
+  const fr = (await getInterfaceLocale()) === "fr";
   const canReviewProposedEdits = canUseAdminTools(user);
   const canSendSiteAnnouncements = canUseOwnerTools(user);
   const [timeZone, rawQueryParams] = await Promise.all([
@@ -161,111 +167,120 @@ export default async function ModerationPage({ searchParams }: ModerationPagePro
 
   return (
     <ForestPageLayout
-      title="Moderation"
-      eyebrow="Careful triage"
+      title={fr ? "Modération" : "Moderation"}
       heroImage="/art/oak-grove.jpg"
       heroAlt="Ivan Shishkin, Oak Grove"
-      description="Recent reports, light-touch triage, and content hiding when needed."
       actions={(
         <div className="flex flex-wrap gap-2">
           <Link href="/moderation/profile-name-changes" className="button secondary">
-            Profile name history
+            {fr ? "Historique des noms" : "Profile name history"}
           </Link>
           {canReviewProposedEdits && (
             <Link href="/library/references" className="button secondary">
-              References
+              {fr ? "Références" : "References"}
             </Link>
           )}
         </div>
       )}
       meta={
         <>
-          <p>{reports.length} reports</p>
-          <p>{errorReports.length} site errors</p>
-          <p>{conceptMergeProposals.length} concept merge proposals</p>
+          <p>{reports.length} {fr ? "signalements récents" : "recent reports"}</p>
+          <p>{errorReports.length} {fr ? "erreurs à vérifier" : "site errors"}</p>
+          <p>{conceptMergeProposals.length} {fr ? "propositions de fusion" : "concept merge proposals"}</p>
         </>
       }
     >
       {canSendSiteAnnouncements && (
-        <section className="mb-8" id="site-announcements">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-semibold">Site announcements</h2>
-            <Link href={"/moderation/performance" as never} className="button secondary">Performance history</Link>
-          </div>
-          {queryParams.announcementSent && (
-            <p className="panel mb-3 border-accent p-3" role="status">
-              Announcement sent to {queryParams.announcementSent} recipient{queryParams.announcementSent === "1" ? "" : "s"}.
-            </p>
-          )}
-          {queryParams.announcementError && (
-            <p className="form-error panel mb-3 p-3" role="alert">
-              {queryParams.announcementError === "audience"
-                ? "Select at least one recipient role."
-                : "No active account matches the selected roles."}
-            </p>
-          )}
-          <form action={sendSiteAnnouncementAction} className="panel grid gap-4 p-4">
-            <label className="grid gap-1.5 font-medium">
-              Title
-              <input name="title" required maxLength={160} />
-            </label>
-            <label className="grid gap-1.5 font-medium">
-              Message
-              <textarea name="bodyMarkdown" required maxLength={4000} rows={6} />
-            </label>
-            <fieldset className="grid gap-2">
-              <legend className="mb-1 font-medium">Recipients</legend>
-              <div className="flex flex-wrap gap-x-5 gap-y-2">
-                <label className="inline-flex items-center gap-2">
-                  <input name="audienceRoles" type="checkbox" value={Role.USER} />
-                  Members
-                </label>
-                <label className="inline-flex items-center gap-2">
-                  <input name="audienceRoles" type="checkbox" value={Role.MODERATOR} />
-                  Trusted users
-                </label>
-                <label className="inline-flex items-center gap-2">
-                  <input name="audienceRoles" type="checkbox" value={Role.ADMIN} />
-                  Admins
-                </label>
-                <label className="inline-flex items-center gap-2">
-                  <input name="audienceRoles" type="checkbox" value={Role.OWNER} defaultChecked />
-                  Owner
-                </label>
-              </div>
-            </fieldset>
-            <button type="submit" className="justify-self-start">Send announcement</button>
-          </form>
+        <>
+          <section className={styles.overview}>
+            <div className={styles.heading}>
+              <h2>{fr ? "Activité du jour" : "Today’s activity"}</h2>
+              <Link href={"/moderation/performance" as never} className={styles.link}>
+                {fr ? "Bilan quotidien" : "Daily breakdown"} <ArrowRight size={16} aria-hidden />
+              </Link>
+            </div>
+            <Suspense fallback={<p className="panel mb-4 p-3" role="status">…</p>}>
+              <Activity compact />
+            </Suspense>
+          </section>
+          <details className="mb-8" id="site-announcements" open={Boolean(queryParams.announcementError || queryParams.announcementSent)}>
+            <summary className="mb-3 cursor-pointer font-semibold">{fr ? "Annonces du site" : "Site announcements"}</summary>
+            {queryParams.announcementSent && (
+              <p className="panel mb-3 border-accent p-3" role="status">
+                {fr ? "Annonce envoyée à " : "Announcement sent to "}{queryParams.announcementSent}
+                {fr ? " destinataire" : " recipient"}{queryParams.announcementSent === "1" ? "" : "s"}.
+              </p>
+            )}
+            {queryParams.announcementError && (
+              <p className="form-error panel mb-3 p-3" role="alert">
+                {queryParams.announcementError === "audience"
+                  ? (fr ? "Choisis au moins un groupe de destinataires." : "Select at least one recipient role.")
+                  : (fr ? "Aucun compte actif dans ces groupes." : "No active account matches the selected roles.")}
+              </p>
+            )}
+            <form action={sendSiteAnnouncementAction} className="panel grid gap-4 p-4">
+              <label className="grid gap-1.5 font-medium">
+                {fr ? "Titre" : "Title"}
+                <input name="title" required maxLength={160} />
+              </label>
+              <label className="grid gap-1.5 font-medium">
+                Message
+                <textarea name="bodyMarkdown" required maxLength={4000} rows={6} />
+              </label>
+              <fieldset className="grid gap-2">
+                <legend className="mb-1 font-medium">{fr ? "Destinataires" : "Recipients"}</legend>
+                <div className="flex flex-wrap gap-x-5 gap-y-2">
+                  <label className="inline-flex items-center gap-2">
+                    <input name="audienceRoles" type="checkbox" value={Role.USER} />
+                    {fr ? "Membres" : "Members"}
+                  </label>
+                  <label className="inline-flex items-center gap-2">
+                    <input name="audienceRoles" type="checkbox" value={Role.MODERATOR} />
+                    {fr ? "Utilisateurs de confiance" : "Trusted users"}
+                  </label>
+                  <label className="inline-flex items-center gap-2">
+                    <input name="audienceRoles" type="checkbox" value={Role.ADMIN} />
+                    {fr ? "Admins" : "Admins"}
+                  </label>
+                  <label className="inline-flex items-center gap-2">
+                    <input name="audienceRoles" type="checkbox" value={Role.OWNER} defaultChecked />
+                    {fr ? "Propriétaire" : "Owner"}
+                  </label>
+                </div>
+              </fieldset>
+              <button type="submit" className="justify-self-start">{fr ? "Envoyer l’annonce" : "Send announcement"}</button>
+            </form>
 
-          <div className="mt-4 grid gap-2">
-            {recentAnnouncements.map((announcement) => {
-              const acknowledged = acknowledgedByAnnouncement.get(announcement.id) ?? 0;
-              return (
-                <article key={announcement.id} className="panel flex flex-wrap items-center justify-between gap-3 p-4">
-                  <div>
-                    <p className="font-medium">{announcement.title}</p>
-                    <p className="muted text-sm">
-                      {announcement.audienceRoles.map((role) => role === Role.MODERATOR ? "trusted" : role.toLowerCase()).join(", ")}
-                      {" · "}{acknowledged}/{announcement._count.recipients} acknowledged
-                      {" · "}{formatUserDateTime(announcement.createdAt, timeZone)}
-                      {announcement.cancelledAt ? " · cancelled" : ""}
-                    </p>
-                  </div>
-                  {!announcement.cancelledAt && acknowledged < announcement._count.recipients && (
-                    <form action={cancelSiteAnnouncementAction.bind(null, announcement.id)}>
-                      <button type="submit" className="secondary">Cancel</button>
-                    </form>
-                  )}
-                </article>
-              );
-            })}
-            {recentAnnouncements.length === 0 && <p className="muted text-sm">No announcements sent yet.</p>}
-          </div>
-        </section>
+            <div className="mt-4 grid gap-2">
+              {recentAnnouncements.map((announcement) => {
+                const acknowledged = acknowledgedByAnnouncement.get(announcement.id) ?? 0;
+                return (
+                  <article key={announcement.id} className="panel flex flex-wrap items-center justify-between gap-3 p-4">
+                    <div>
+                      <p className="font-medium">{announcement.title}</p>
+                      <p className="muted text-sm">
+                        {announcement.audienceRoles.map((role) => role === Role.MODERATOR ? "trusted" : role.toLowerCase()).join(", ")}
+                        {" · "}{acknowledged}/{announcement._count.recipients} {fr ? "accusés de lecture" : "acknowledged"}
+                        {" · "}{formatUserDateTime(announcement.createdAt, timeZone)}
+                        {announcement.cancelledAt ? (fr ? " · annulée" : " · cancelled") : ""}
+                      </p>
+                    </div>
+                    {!announcement.cancelledAt && acknowledged < announcement._count.recipients && (
+                      <form action={cancelSiteAnnouncementAction.bind(null, announcement.id)}>
+                        <button type="submit" className="secondary">{fr ? "Annuler" : "Cancel"}</button>
+                      </form>
+                    )}
+                  </article>
+                );
+              })}
+              {recentAnnouncements.length === 0 && <p className="muted text-sm">{fr ? "Aucune annonce envoyée." : "No announcements sent yet."}</p>}
+            </div>
+          </details>
+        </>
       )}
 
-      <section className="mb-8">
-        <h2 className="mb-3 font-semibold">Concept merges and translation links</h2>
+      <section className="mb-8" hidden={!conceptMergeProposals.length}>
+        <h2 className="mb-3 font-semibold">{fr ? "Fusions de concepts et liens de traduction" : "Concept merges and translation links"}</h2>
         <div className="grid gap-3">
           {conceptMergeProposals.map((proposal) => (
             <article key={proposal.id} className="panel flex flex-wrap items-center justify-between gap-4 p-4">
@@ -286,13 +301,12 @@ export default async function ModerationPage({ searchParams }: ModerationPagePro
               </Link>
             </article>
           ))}
-          {conceptMergeProposals.length === 0 && <p className="muted panel p-5">No pending concept merges.</p>}
         </div>
       </section>
 
-      {canReviewProposedEdits && (
+      {canReviewProposedEdits && proposedEdits.length > 0 && (
         <section className="mb-8">
-          <h2 className="mb-3 font-semibold">Proposed problem edits</h2>
+          <h2 className="mb-3 font-semibold">{fr ? "Modifications de problèmes proposées" : "Proposed problem edits"}</h2>
           <div className="grid gap-3">
             {proposedEdits.map((proposal) => (
               <div key={proposal.id} className="panel flex flex-wrap items-center justify-between gap-3 p-4">
@@ -310,14 +324,13 @@ export default async function ModerationPage({ searchParams }: ModerationPagePro
                 </Link>
               </div>
             ))}
-            {proposedEdits.length === 0 && <p className="muted panel p-5">No proposed problem edits.</p>}
           </div>
         </section>
       )}
 
-      {canReviewProposedEdits && (
+      {canReviewProposedEdits && proposedConceptEdits.length > 0 && (
         <section className="mb-8">
-          <h2 className="mb-3 font-semibold">Proposed concept edits</h2>
+          <h2 className="mb-3 font-semibold">{fr ? "Modifications de concepts proposées" : "Proposed concept edits"}</h2>
           <div className="grid gap-3">
             {proposedConceptEdits.map((proposal) => (
               <div key={proposal.id} className="panel flex flex-wrap items-center justify-between gap-3 p-4">
@@ -335,13 +348,12 @@ export default async function ModerationPage({ searchParams }: ModerationPagePro
                 </Link>
               </div>
             ))}
-            {proposedConceptEdits.length === 0 && <p className="muted panel p-5">No proposed concept edits.</p>}
           </div>
         </section>
       )}
 
-      <section className="mb-8">
-        <h2 className="mb-3 font-semibold">Site errors</h2>
+      <section className="mb-8" hidden={!errorReports.length}>
+        <h2 className="mb-3 font-semibold">{fr ? "Erreurs du site" : "Site errors"}</h2>
         <div className="grid gap-3">
           {errorReports.map((errorReport) => (
             <section key={errorReport.id} id={`error-report-${errorReport.id}`} className="panel p-4">
@@ -380,12 +392,11 @@ export default async function ModerationPage({ searchParams }: ModerationPagePro
               </form>
             </section>
           ))}
-          {errorReports.length === 0 && <p className="muted panel p-5">No unreviewed site errors.</p>}
         </div>
       </section>
 
-      <section className="mb-8">
-        <h2 className="mb-3 font-semibold">Flagged problems</h2>
+      <section className="mb-8" hidden={!flaggedProblems.length}>
+        <h2 className="mb-3 font-semibold">{fr ? "Problèmes signalés" : "Flagged problems"}</h2>
         <div className="grid gap-3">
           {flaggedProblems.map((problem) => (
             <div key={problem.id} className="panel flex flex-wrap items-center justify-between gap-3 p-4">
@@ -402,12 +413,11 @@ export default async function ModerationPage({ searchParams }: ModerationPagePro
               </form>
             </div>
           ))}
-          {flaggedProblems.length === 0 && <p className="muted panel p-5">No flagged problems.</p>}
         </div>
       </section>
 
-      <section className="mb-8">
-        <h2 className="mb-3 font-semibold">Controversial concepts</h2>
+      <section className="mb-8" hidden={!controversialConcepts.length}>
+        <h2 className="mb-3 font-semibold">{fr ? "Concepts controversés" : "Controversial concepts"}</h2>
         <div className="grid gap-3">
           {controversialConcepts.map((concept) => (
             <div key={concept.id} className="panel flex flex-wrap items-center justify-between gap-3 p-4">
@@ -424,11 +434,10 @@ export default async function ModerationPage({ searchParams }: ModerationPagePro
               </form>
             </div>
           ))}
-          {controversialConcepts.length === 0 && <p className="muted panel p-5">No controversial concepts.</p>}
         </div>
       </section>
 
-      <h2 className="mb-3 font-semibold">Reports</h2>
+      <h2 className="mb-3 font-semibold">{fr ? "Signalements" : "Reports"}</h2>
       <div className="grid gap-3">
         {reports.map((report) => {
           const problem = problemById.get(report.targetId);
@@ -534,7 +543,7 @@ export default async function ModerationPage({ searchParams }: ModerationPagePro
           );
         })}
 
-        {reports.length === 0 && <p className="muted panel p-5">No reports.</p>}
+        {reports.length === 0 && <p className="muted panel p-5">{fr ? "Aucun signalement." : "No reports."}</p>}
       </div>
     </ForestPageLayout>
   );
