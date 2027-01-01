@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { ArrowLeft, ArrowUpRight, LoaderCircle, X } from "lucide-react";
 import { MarkdownBlock } from "@/components/MarkdownBlock";
 import { MarkdownInline } from "@/components/MarkdownInline";
+import { cancelNavigationFeedback } from "@/components/NavigationFeedback";
 import { articleLinkTarget, type ArticlePreview } from "@/lib/article-links";
 
 type Link = { href: string; query: string; concept: boolean };
@@ -239,6 +240,7 @@ export function ArticlePreviews({ children, language, fr, rail }: {
     const target = articleLinkTarget(href, location.origin);
     if (!target || (target.type === "problem" && anchor.closest(".essay-preview"))) return;
     event.preventDefault();
+    cancelNavigationFeedback();
     const query = new URLSearchParams({ type: target.type, slug: target.slug, language: target.language ?? language }).toString();
     const link = { href, query, concept: target.type === "concept" };
     const index = articleAnchors(event.currentTarget).indexOf(anchor);

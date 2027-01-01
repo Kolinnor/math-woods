@@ -270,6 +270,8 @@ try {
   await expect(guest.locator(".essay-paper .problem-citations-reading")).toContainText("ouvrage");
   const firstItem = guest.locator(".essay-paper ol > li").first();
   await firstItem.locator("a").first().click();
+  // Read it at once: the bar also stops by itself after a delay.
+  assert.equal(await guest.evaluate(() => document.documentElement.dataset.navigationPending), undefined, "a preview must not leave the loading bar running");
   const statement = guest.locator(".essay-statement");
   await expect(firstItem.locator(".essay-statement")).toContainText("Dessiner un cercle");
   await expect(statement.locator(".essay-preview-open")).toHaveText("Ouvrir l’exercice");
