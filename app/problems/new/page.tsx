@@ -29,7 +29,7 @@ import { TranslationCompanionFields } from "@/components/TranslationCompanionFie
 import { requireVerifiedUser } from "@/lib/auth";
 import { canUseAdminTools } from "@/lib/permissions";
 import { parseProblemTranslationTaskKey } from "@/lib/contribution-tasks";
-import { PROBLEM_DOMAINS, translatedDomainOptions } from "@/lib/domains";
+import { SELECTABLE_PROBLEM_DOMAINS, parentProblemDomainForCode, translatedDomainOptions } from "@/lib/domains";
 import { prisma } from "@/lib/db";
 import { requireDraftSession } from "@/lib/draft-session";
 import { getInterfaceLocale, getTranslations } from "@/lib/i18n/server";
@@ -222,9 +222,10 @@ export default async function NewProblemPage({
       }))
     : [];
   const initialDomains = sourceProblem
-    ? sourceProblem.domains.length
+    ? (sourceProblem.domains.length
       ? sourceProblem.domains.map((item) => item.mscCode)
-      : [sourceProblem.domain]
+      : [sourceProblem.domain])
+      .filter((code) => parentProblemDomainForCode(code)?.value !== "other")
     : [];
   const initialDomainSpoilers = sourceProblem
     ? sourceProblem.domains.filter((item) => item.spoiler).map((item) => item.mscCode)
@@ -347,7 +348,7 @@ export default async function NewProblemPage({
 
             <ProblemDomainPicker
               allowEmpty
-              domains={translatedDomainOptions(PROBLEM_DOMAINS, t.home.domainLabels)}
+              domains={translatedDomainOptions(SELECTABLE_PROBLEM_DOMAINS, t.home.domainLabels)}
               initialValues={initialDomains}
               initialSpoilers={initialDomainSpoilers}
               labels={t.problems.domainPicker}

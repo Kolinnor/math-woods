@@ -7,7 +7,7 @@ import { assertRateLimit } from "@/lib/rate-limit";
 import { getInterfaceLocale } from "@/lib/i18n/server";
 import { referenceMatchSql } from "@/lib/reference-search";
 import { citationSources, matchingResource } from "@/lib/citation-resources-db";
-import type { CatalogueResult } from "@/lib/citation-resources";
+import { KNOWN_REFERENCE_SLUGS, type CatalogueResult } from "@/lib/citation-resources";
 import { MAX_PROBLEM_CITATIONS } from "@/lib/problem-citations";
 
 async function checkContributor() {
@@ -41,11 +41,12 @@ export async function GET(request: Request) {
   const query = (params.get("q") ?? "").trim().slice(0, 120);
   const workId = params.has("workId") ? Number(params.get("workId")) : null;
   const worksOnly = params.get("worksOnly") === "1";
+  const known = params.get("known") === "1";
   if (workId !== null && (!Number.isSafeInteger(workId) || workId < 1)) return NextResponse.json({ error: "Invalid work." }, { status: 400 });
-  if (workId === null && query.length < 2) return NextResponse.json({ references: [], more: false });
+  if (workId === null && !known && query.length < 2) return NextResponse.json({ references: [], more: false });
   if (workId !== null && !await prisma.libraryReference.findFirst({ where: { id: workId, status: "PUBLISHED", searchable: true, mergedIntoId: null }, select: { id: true } })) return NextResponse.json({ references: [], more: false });
   const offset = Math.min(1000, Math.max(0, Number.parseInt(params.get("offset") ?? "0", 10) || 0));
-  const match = workId ? Prisma.sql`TRUE` : referenceMatchSql(query, { includeEditions: true });
+  const match = known ? Prisma.sql`r.slug IN (${Prisma.join(KNOWN_REFERENCE_SLUGS)})` : workId ? Prisma.sql`TRUE` : referenceMatchSql(query, { includeEditions: true });
   const locale = await getInterfaceLocale();
   const references = await prisma.$queryRaw<CatalogueResult[]>(Prisma.sql`
     SELECT r.id, r."referenceType", COALESCE((SELECT NULLIF(t."displayTitle", '') FROM "LibraryReferenceTranslation" t WHERE t."referenceId" = r.id AND t.language = ${locale} LIMIT 1), r."canonicalTitle") AS title, r.authors, r.publisher, r.year, r.url, r.edition, r.volume, r.translator,

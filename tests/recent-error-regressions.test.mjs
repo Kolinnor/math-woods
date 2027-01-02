@@ -1,4 +1,5 @@
 import * as problemLinkReminder from "../lib/problem-link-reminder.ts";
+import * as problemDomains from "../lib/problem-domains.ts";
 import * as conceptDomains from "../lib/concept-domains.ts";
 import * as conceptProofs from "../lib/concept-proofs.ts";
 import * as additionalLinks from '../lib/additional-concept-links.ts';
@@ -80,7 +81,7 @@ test('problem and exercise edits preserve reviews; explicit downgrades and rollb
         '@/lib/problem-edit-access': { canPublishProblemEditForProblem: async () => true },
         '@/lib/problem-citations': { submittedProblemCitations: () => undefined },
         '@/lib/problem-citation-access': { canRevealProblemCitations: async () => true },
-        '@/lib/problem-domains': { parseProblemDomains: () => [] },
+        '@/lib/problem-domains': problemDomains,
         '@/lib/problems': { parseProblemDifficulty: () => null },
         '@/lib/problem-styles': { parseProblemStyles: () => [] },
         '@/lib/problem-relations': { parseProblemRelationGroups: () => [] },

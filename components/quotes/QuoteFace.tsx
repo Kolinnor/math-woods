@@ -58,7 +58,7 @@ export function QuoteFace({ quote, locale, authorSlug, daily = false, portrait }
   portrait?: { portraitUrl?: string | null; portraitCrop?: unknown } | null;
 }) {
   const fr = locale === "fr";
-  const source = [quote.provenance !== "Unknown" && quote.provenance, quote.passage, quote.dateLabel].filter(Boolean).join(" · ");
+  const source = [quote.provenance !== "Unknown" && quote.provenance, !daily && quote.passage, quote.dateLabel].filter(Boolean).join(" · ");
   const href = authorHref(quote, authorSlug);
   const photo = quote.attribution !== "ANONYMOUS" && portrait?.portraitUrl &&
     <PortraitImage src={portrait.portraitUrl} alt="" crop={portrait.portraitCrop ?? { x: 50, y: 0, zoom: 1 }} />;

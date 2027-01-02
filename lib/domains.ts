@@ -372,6 +372,12 @@ export const PROBLEM_DOMAINS: ProblemDomainOption[] = [
   problemDomain("other", "Other", MathDomain.OTHER, "⋯", "other", 1, 9999, [MathDomain.OTHER, "misc", "00", "00-XX", "33", "33-XX", "41", "41-XX", "42", "42-XX", "43", "43-XX", "44", "44-XX", "45", "45-XX", "49", "49-XX", "85", "85-XX", "86", "86-XX", "91", "91-XX", "92", "92-XX", "93", "93-XX", "97", "97-XX"])
 ];
 
+/**
+ * Domains offered for problems. "other" stays a stored fallback, used by concepts
+ * and by problems filed before it was retired, but it can no longer be chosen.
+ */
+export const SELECTABLE_PROBLEM_DOMAINS = PROBLEM_DOMAINS.filter((domain) => domain.value !== "other");
+
 export const FLAT_PROBLEM_DOMAIN_OPTIONS = PROBLEM_DOMAINS.flatMap((domain) => [domain, ...(domain.children ?? [])]);
 
 const DOMAIN_DESCRIPTIONS: Partial<Record<string, string>> = {

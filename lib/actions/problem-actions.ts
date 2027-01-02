@@ -81,7 +81,7 @@ import {
   requireActiveContentLanguage
 } from "@/lib/languages";
 import { problemCreationNotificationCopy } from "@/lib/problem-creation-notifications";
-import { parseProblemDomains, syncProblemDomains } from "@/lib/problem-domains";
+import { parseEditedProblemDomains, parseProblemDomains, syncProblemDomains } from "@/lib/problem-domains";
 import { normalizeProblemOrigin } from "@/lib/problem-origin";
 import { submittedProblemCitations, parseProblemCitations, mergeProblemCitations, translatedProblemCitations, preserveHiddenCitations, visibleProblemCitations } from "@/lib/problem-citations";
 import { canRevealProblemCitations } from "@/lib/problem-citation-access";
@@ -1277,7 +1277,7 @@ export async function updateProblemAction(
   const history = submittedContentHistory(formData, previous, true);
   const { additionalConceptSlugs, additionalConceptNotations } = submittedAdditionalConceptLinks(formData, previous);
   const difficulty = parseProblemDifficulty(formData.get("difficulty"));
-  const domains = parseProblemDomains(formData.getAll("domains"), formData.get("domain"), formData.getAll("domainSpoilers"));
+  const domains = parseEditedProblemDomains(formData, previous.domains);
   const origin = formData.has("origin")
     ? normalizeProblemOrigin(boundedText(formData.get("origin"), CONTENT_LIMITS.shortText, "Origin"))
     : previous.origin;

@@ -50,6 +50,9 @@ export function ChatMessageForm({
   );
 
   function submitOnEnter(event: KeyboardEvent<HTMLFormElement>) {
+    // Android CodeMirror can replay Shift+Enter as a synthetic Enter without Shift.
+    // Only the original keypress may submit a message.
+    if (!event.nativeEvent.isTrusted) return;
     const target = event.target;
     if (!(target instanceof Element) || !target.closest(".cm-editor")) return;
     if (!shouldSendChatOnEnter({

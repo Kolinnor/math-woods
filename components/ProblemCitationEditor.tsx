@@ -8,7 +8,7 @@ import { clearAcknowledgedCitationDraft } from "@/components/CitationDraftReceip
 import { ProblemCitations } from "@/components/ProblemCitations";
 import { parseConceptCitations } from "@/lib/concept-citations";
 import { referenceRoleLabel } from "@/lib/library";
-import { catalogueCitationTitle, citationAuthor, isCollection, passageHint, safeCitationUrl, type CatalogueResult as Result, type CitationSource } from "@/lib/citation-resources";
+import { catalogueCitationTitle, citationAuthor, isCollection, knownReferenceLabel, passageHint, safeCitationUrl, type CatalogueResult as Result, type CitationSource } from "@/lib/citation-resources";
 import { CitationResourceFields } from "@/components/CitationResourceFields";
 
 function blank(citationKey: string): ProblemCitation {
@@ -46,6 +46,16 @@ export function ProblemCitationEditor({ initial, initialOriginal = false, draftK
   const initialJson = JSON.stringify(initial);
   const [pages, setPages] = useState<Record<number, { id: number; title: string }[]>>({});
   const [sources, setSources] = useState<Record<number, CitationSource>>({});
+  const [known, setKnown] = useState<Result[]>([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/references/search?known=1", { signal: controller.signal }).then(async response => {
+      if (!response.ok) return;
+      const data = await response.json() as { references: Result[] };
+      if (!controller.signal.aborted) setKnown(data.references);
+    }).catch(() => { /* These shortcuts are optional: the search still works. */ });
+    return () => controller.abort();
+  }, []);
   const missingIds = [...new Set(citations.flatMap(c => c.referenceId && !sources[c.referenceId] ? [c.referenceId] : []))].sort().join(",");
   useEffect(() => {
     if (!missingIds) return;
@@ -167,7 +177,12 @@ export function ProblemCitationEditor({ initial, initialOriginal = false, draftK
   return <section className="problem-citation-editor" ref={section} aria-labelledby={`${id}-heading`}>
     <h2 id={`${id}-heading`}>{fr ? "Références (facultatif)" : "References (optional)"}</h2>
     <p className="muted">{fr ? "Vous pouvez laisser les références vides." : "It’s fine to leave references blank."}</p>
-    {!isConcept && <div className="problem-citation-original"><label className="problem-citation-checkbox"><input type="checkbox" disabled={!token} checked={original} onChange={(e) => change(initialRows(citations, e.target.checked), e.target.checked)} /><span>Original</span></label><FieldHelp text={fr ? "Cochez cette case si vous avez créé ce problème et qu’il n’est pas disponible ailleurs." : "Check this box if you created this problem and it is not available elsewhere."} /></div>}
+    {(!isConcept || known.length > 0) && <div className="problem-citation-known" role="group" aria-labelledby={`${id}-known`}>
+      <strong id={`${id}-known`}>{fr ? "Références courantes" : "Common references"}</strong>
+      {!isConcept && <div className="problem-citation-original"><label className="problem-citation-checkbox"><input type="checkbox" disabled={!token} checked={original} onChange={(e) => change(initialRows(citations, e.target.checked), e.target.checked)} /><span>{fr ? "Problème original de Math Woods" : "Original Math Woods problem"}</span></label><FieldHelp text={fr ? "Cochez cette case si vous avez créé ce problème et qu’il n’est pas disponible ailleurs." : "Check this box if you created this problem and it is not available elsewhere."} /></div>}
+      {known.map(result => <button key={result.id} type="button" className="secondary" disabled={!token || selected.length >= MAX_PROBLEM_CITATIONS}
+        onClick={() => choose(result)}>+ {knownReferenceLabel(result, fr)}</button>)}
+    </div>}
     {restored && <p role="status">{fr ? "Brouillon de références récupéré." : "Reference draft restored."} <button type="button" className="secondary" onClick={() => { setBase(initial); setOriginal(initialOriginal); setOriginalBase(initialOriginal); setCitations(initialRows(initial, initialOriginal)); try { localStorage.removeItem(draftKey); } catch {} setRestored(false); }}>{fr ? "Reprendre les références enregistrées" : "Use saved references"}</button></p>}
     <input type="hidden" name="isOriginal" value={String(original)} />
     <input type="hidden" name="isOriginalBase" value={String(originalBase)} />

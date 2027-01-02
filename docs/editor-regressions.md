@@ -8,6 +8,17 @@ The goal is not ceremony. The goal is to stop a new fix from quietly undoing an 
 
 Entries are ordered newest first; add new dated entries above the older ones.
 
+## 2027-01-02 - One line break per Enter in WebKit
+
+At the end of a nonempty line, WebKit could insert two breaks while leaving
+the caret on the first new line. This affected both Enter in solutions and
+Shift+Enter in chat. Use CodeMirror's insertNewline after Markdown and LaTeX
+shortcuts have had their turn. Leave chat submission, titles and input method
+composition alone. On Android, CodeMirror can replay Shift+Enter without the
+modifier. Only a trusted keypress may submit chat. Handle the opt-in LaTeX
+shortcut on the original event, before the modifier is lost. Check repeated line
+breaks and chat submission in `tests/editor-line-breaks.browser.mjs` on WebKit, Chromium and emulated Android.
+
 ## 2026-12-31 - Link to chapters and other explorations
 
 Keep chapter choices in sync with unsaved edits on every article page. Read

@@ -11,6 +11,8 @@
 .problem-citation-card-heading button { flex-shrink: 0; }
 .problem-citation-checkbox { display: flex !important; align-items: center; gap: 8px !important; font-size: .9rem; }
 .problem-citation-checkbox input { width: auto; }
+.problem-citation-known { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.problem-citation-known > strong { flex-basis: 100%; font-size: .9rem; }
 .problem-citation-original { display: flex; align-items: center; gap: 8px; }
 .problem-citation-original .field-help { color: #267542; border-color: #267542; flex-shrink: 0; }
 .problem-citation-original .field-help::after { left: -90px; max-width: calc(100vw - 64px); }

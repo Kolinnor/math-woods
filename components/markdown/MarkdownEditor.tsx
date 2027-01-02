@@ -1,6 +1,6 @@
 "use client";
 
-import { history, historyKeymap } from "@codemirror/commands";
+import { history, historyKeymap, insertNewline } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
 import { codeFolding, foldEffect, foldedRanges, syntaxTree, unfoldEffect } from "@codemirror/language";
 import { Compartment, EditorState, Facet, Prec, StateEffect, StateField, Transaction } from "@codemirror/state";
@@ -1060,8 +1060,33 @@ function dispatchLatexShortcutResult(view: EditorView, result: LatexEditorShortc
   });
 }
 
-function latexShortcutExtension(preferences: LatexPreferenceValues) {
+function canInsertLineBreak(event: KeyboardEvent, view: EditorView) {
+  return event.key === "Enter" && !event.defaultPrevented && !event.altKey && !event.ctrlKey && !event.metaKey
+    && !event.isComposing && event.keyCode !== 229 && !view.compositionStarted && !view.state.readOnly;
+}
+
+// Android may replay Enter without Shift. Handle the opt-in LaTeX shortcut
+// on the original keypress, leaving all other input to CodeMirror.
+function latexLineBreakShortcut(preferences: LatexPreferenceValues) {
+  return ViewPlugin.define(view => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.target !== view.contentDOM || !event.shiftKey || !canInsertLineBreak(event, view)) return;
+      const selection = view.state.selection.main;
+      if (!selection.empty) return;
+      const result = latexShiftEnterShortcut(view.state.doc.toString(), selection.from, preferences);
+      if (!result) return;
+
+      event.preventDefault();
+      dispatchLatexShortcutResult(view, result);
+    }
+    view.contentDOM.addEventListener("keydown", onKeyDown, true);
+    return { destroy: () => view.contentDOM.removeEventListener("keydown", onKeyDown, true) };
+  });
+}
+
+function latexShortcutExtension(preferences: LatexPreferenceValues, titleMode: boolean) {
   return [
+    !titleMode && preferences.shiftEnterLineBreaks ? latexLineBreakShortcut(preferences) : [],
     EditorView.inputHandler.of((view, from, to, text) => {
       const result = latexTextInputShortcut(view.state.doc.toString(), from, to, text, preferences, view.compositionStarted);
       if (!result) return false;
@@ -1085,15 +1110,6 @@ function latexShortcutExtension(preferences: LatexPreferenceValues) {
           return true;
         }
 
-        if (event.key === "Enter" && event.shiftKey && selection.empty) {
-          const result = latexShiftEnterShortcut(source, selection.from, preferences);
-          if (!result) return false;
-
-          event.preventDefault();
-          dispatchLatexShortcutResult(view, result);
-          return true;
-        }
-
         const result = latexKeyboardShortcut(source, selection.from, selection.to, event, preferences);
         if (!result) return false;
 
@@ -1104,6 +1120,14 @@ function latexShortcutExtension(preferences: LatexPreferenceValues) {
     })
   ];
 }
+
+// WebKit can insert two breaks at the end of a nonempty line. Let Markdown
+// and LaTeX handle their shortcuts first, then insert exactly one break.
+const plainLineBreak = Prec.lowest(EditorView.domEventHandlers({
+  keydown(event, view) {
+    return canInsertLineBreak(event, view) && insertNewline(view);
+  }
+}));
 
 function markdownShortcutsFromApi(data: unknown): MarkdownHeadingShortcuts {
   if (!data || typeof data !== "object") return DEFAULT_MARKDOWN_HEADING_SHORTCUTS;
@@ -1757,8 +1781,8 @@ export function MarkdownEditor({
           titleMode
             ? []
             : markdownShortcutCompartmentRef.current.of(markdownShortcutExtension(DEFAULT_MARKDOWN_HEADING_SHORTCUTS)),
-          latexShortcutCompartmentRef.current.of(latexShortcutExtension(DEFAULT_LATEX_PREFERENCES)),
-          titleMode ? [] : EditorView.lineWrapping,
+          latexShortcutCompartmentRef.current.of(latexShortcutExtension(DEFAULT_LATEX_PREFERENCES, titleMode)),
+          titleMode ? [] : [EditorView.lineWrapping, plainLineBreak],
           titleMode && placeholder ? editorPlaceholder(placeholder) : [],
           ariaLabel ? EditorView.contentAttributes.of({ "aria-label": ariaLabel }) : [],
           EditorView.theme({
@@ -1884,7 +1908,7 @@ export function MarkdownEditor({
         view.dispatch({
           effects: [
             markdownShortcutCompartmentRef.current.reconfigure(markdownShortcutExtension(shortcuts)),
-            latexShortcutCompartmentRef.current.reconfigure(latexShortcutExtension(latexPreferences))
+            latexShortcutCompartmentRef.current.reconfigure(latexShortcutExtension(latexPreferences, titleMode))
           ],
           annotations: previewOnly
         });

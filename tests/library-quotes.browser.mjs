@@ -138,6 +138,7 @@ try {
   const path = quotePath(entry.slug);
   const oldPath = "/quotes/" + entry.slug;
   await expect(admin.locator(".mw-quote-item[aria-current=true]")).toContainText("Édition de test");
+  await expect(admin.locator(".mw-quote-item[aria-current=true] .mw-quote-credit cite")).toHaveText(entry.provenance + " · p. 7 · Vers 1850");
   const authorPath = "/library/mathematicians/" + person.slug;
   await expect(admin.locator(".mw-quote-context a[href^='/library/']")).toHaveCount(1);
   await expect(admin.locator(".mw-quote-item .mw-quote-author")).toHaveAttribute("href", authorPath);
@@ -169,6 +170,7 @@ try {
     await expect(reader.locator(".home-recommendation-grid > a")).toHaveCount(2);
     await expect(picked(reader)).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await expect(picked(reader).locator(".mw-quote-interlude")).toBeVisible();
+    await expect(picked(reader).locator(".mw-quote-credit cite")).toHaveText(entry.provenance + " · Vers 1850");
     await expect(picked(reader).locator("blockquote")).toHaveCSS("overflow-y", "visible");
     await expect(picked(reader).locator("blockquote")).toHaveCSS("overflow-x", "visible");
     await expect(picked(reader).locator(".mw-quote-author")).toHaveAttribute("href", authorPath);

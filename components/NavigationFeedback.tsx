@@ -4,6 +4,16 @@ import { useCallback, useEffect, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 
 const NAVIGATION_FEEDBACK_TIMEOUT_MS = 12_000;
+const NAVIGATION_CANCELLED_EVENT = "math-woods:navigation-cancelled";
+
+/**
+ * Call this when a link opens something in place instead of changing page.
+ * The bar starts before the link's own handler, and next/link also prevents
+ * the default action, so `defaultPrevented` cannot tell the two cases apart.
+ */
+export function cancelNavigationFeedback() {
+  window.dispatchEvent(new Event(NAVIGATION_CANCELLED_EVENT));
+}
 
 function navigatesInCurrentTab(anchor: HTMLAnchorElement, event: MouseEvent) {
   if (
@@ -75,9 +85,11 @@ export function NavigationFeedback() {
 
     document.addEventListener("click", handleClick, true);
     window.addEventListener("pageshow", stopFeedback);
+    window.addEventListener(NAVIGATION_CANCELLED_EVENT, stopFeedback);
     return () => {
       document.removeEventListener("click", handleClick, true);
       window.removeEventListener("pageshow", stopFeedback);
+      window.removeEventListener(NAVIGATION_CANCELLED_EVENT, stopFeedback);
       stopFeedback();
     };
   }, [startFeedback, stopFeedback]);

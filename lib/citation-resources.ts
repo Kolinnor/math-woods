@@ -8,6 +8,13 @@ export type CatalogueResult = CitationSource & {
   containerTitle?: string | null; editionCount?: number;
 };
 
+// Catalogue entries offered in one click above the references. Add a slug to extend the list.
+export const KNOWN_REFERENCE_SLUGS = ["phil-caldero"];
+
+export function knownReferenceLabel(result: CatalogueResult, fr: boolean) {
+  return result.referenceType === "CHANNEL" ? (fr ? "Vidéo de " : "Video by ") + result.title : result.title;
+}
+
 export function citationAuthor(authors: string | null, title: string) {
   const clean = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase();
   return authors && clean(authors) !== clean(title) ? authors : null;

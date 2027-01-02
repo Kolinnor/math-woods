@@ -38,7 +38,7 @@ import {
 } from "@/lib/actions/problem-actions";
 import { requireVerifiedUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { PROBLEM_DOMAINS, translatedDomainOptions } from "@/lib/domains";
+import { SELECTABLE_PROBLEM_DOMAINS, parentProblemDomainForCode, translatedDomainOptions } from "@/lib/domains";
 import { getInterfaceLocale, getTranslations } from "@/lib/i18n/server";
 import {
   canDeleteProblem,
@@ -144,6 +144,8 @@ export default async function EditProblemPage({
     proof.hint ? [[proof.hint.translationGroupId, proof.translationGroupId] as const] : []
   ));
   const hintFieldProps = { locale: interfaceLocale, proofs: hintProofs, showAuthors: canEditArchivedProblem };
+  const initialDomains = (problem.domains.length ? problem.domains.map((item) => item.mscCode) : [problem.domain])
+    .filter((code) => parentProblemDomainForCode(code)?.value !== "other");
   const staleTranslation = Boolean(
     sourceRevisionId && problem.translatedFromRevisionId && sourceRevisionId > problem.translatedFromRevisionId
   );
@@ -236,8 +238,9 @@ export default async function EditProblemPage({
                 />
               </div>
               <ProblemDomainPicker
-                domains={translatedDomainOptions(PROBLEM_DOMAINS, t.home.domainLabels)}
-                initialValues={problem.domains.length ? problem.domains.map((item) => item.mscCode) : [problem.domain]}
+                domains={translatedDomainOptions(SELECTABLE_PROBLEM_DOMAINS, t.home.domainLabels)}
+                allowEmpty={!initialDomains.length}
+                initialValues={initialDomains}
                 initialSpoilers={problem.domains.filter((item) => item.spoiler).map((item) => item.mscCode)}
                 labels={t.problems.domainPicker}
                 locale={interfaceLocale}

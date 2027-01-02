@@ -1,5 +1,5 @@
 import { MathDomain, type Prisma } from "@prisma/client";
-import { coarseDomainForCode, parseDomainCode } from "./domains.ts";
+import { coarseDomainForCode, parentProblemDomainForCode, parseDomainCode } from "./domains.ts";
 
 export const MAX_PROBLEM_DOMAINS = 3;
 
@@ -29,6 +29,23 @@ export function parseProblemDomains(
   }
 
   return domains.length ? domains : [{ domain: MathDomain.OTHER, mscCode: MathDomain.OTHER, spoiler: false }];
+}
+
+export function parseEditedProblemDomains(form: FormData, previous: ParsedProblemDomain[]) {
+  const stored = previous.map(({ domain, mscCode, spoiler }) => ({ domain, mscCode, spoiler }));
+  if (stored.length && !form.has("domains") && !form.has("domain")) return stored;
+
+  const submitted = parseProblemDomains(form.getAll("domains"), form.get("domain"), form.getAll("domainSpoilers"));
+  // The picker omits retired Other codes. Keep their position and spoiler flags
+  // until the author actually changes the selection of visible domains.
+  const visible = stored.filter(({ mscCode }) => parentProblemDomainForCode(mscCode)?.value !== "other");
+  if (visible.length === stored.length || visible.length !== submitted.length ||
+      visible.some(({ mscCode }, index) => parseDomainCode(mscCode) !== submitted[index].mscCode)) {
+    return submitted;
+  }
+
+  visible.forEach((item, index) => { item.spoiler = submitted[index].spoiler; });
+  return stored;
 }
 
 export async function syncProblemDomains(

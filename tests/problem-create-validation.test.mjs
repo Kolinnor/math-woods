@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import ts from "typescript";
 import * as validation from "../lib/problem-create-validation.ts";
+import { parseEditedProblemDomains } from "../lib/problem-domains.ts";
 import * as languages from "../lib/languages.ts";
 import * as limits from "../lib/content-limits.ts";
 import * as reminder from "../lib/problem-link-reminder.ts";
@@ -41,16 +42,34 @@ function form(difficulty = "50", domains = ["algebra"]) {
   return data;
 }
 
-test("classification requires an explicit valid difficulty and real domains, including Other", () => {
+test("classification requires an explicit valid difficulty and real domains, refusing Other", () => {
   for (const value of ["", "0", "101", "1.5", "NaN"]) {
     assert.throws(() => validation.assertProblemClassification(form(value)), e => e.missingFields.includes("difficulty"));
   }
-  for (const domains of [[], [""], ["unknown-domain"], ["algebra", "invalid"]]) {
+  for (const domains of [[], [""], ["unknown-domain"], ["algebra", "invalid"], ["other"], ["OTHER"], ["misc"], ["algebra", "other"]]) {
     assert.throws(() => validation.assertProblemClassification(form("50", domains)), e => e.missingFields.includes("domain"));
   }
-  for (const domain of ["algebra", "algebra-permutations", "other", "linear-algebra-geometry"]) {
+  for (const domain of ["algebra", "algebra-permutations", "enigma", "other-physics", "linear-algebra-geometry"]) {
     assert.doesNotThrow(() => validation.assertProblemClassification(form("50", [domain])));
   }
+});
+
+test("editing a problem keeps retired Other codes until the visible selection changes", () => {
+  const algebra = { domain: "ALGEBRA", mscCode: "algebra", spoiler: false };
+  const enigma = { domain: "OTHER", mscCode: "enigma", spoiler: false };
+  const other = { domain: "OTHER", mscCode: "other", spoiler: true };
+  const mixed = [algebra, other];
+  assert.deepEqual(parseEditedProblemDomains(form(), mixed), mixed);
+  assert.deepEqual(parseEditedProblemDomains(form("50", []), [other]), [other]);
+  assert.deepEqual(parseEditedProblemDomains(form(), [other]), [algebra]);
+  assert.deepEqual(parseEditedProblemDomains(form("50", ["enigma"]), mixed), [enigma]);
+
+  const legacy = { ...other, mscCode: "00-XX" };
+  const previous = [enigma, legacy, algebra];
+  const edit = form("50", ["enigma", "algebra"]);
+  edit.append("domainSpoilers", "algebra");
+  assert.deepEqual(parseEditedProblemDomains(edit, previous), [enigma, legacy, { ...algebra, spoiler: true }]);
+  assert.equal(algebra.spoiler, false);
 });
 
 test("direct creation and form submission enforce classification even with a malformed translation group", async () => {

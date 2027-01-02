@@ -361,7 +361,11 @@ export default async function ProfilePage({
       heroAlt={SOCIAL_HERO_ART.alt}
       description={
         <>
-          {t.users.roles[user.role]} · {t.profile.reputation}{" "}
+          {t.users.roles[user.role]} ·{" "}
+          <time dateTime={user.createdAt.toISOString()}>
+            {t.users.recentRegistrations.joined(contributionDateLabel(user.createdAt))}
+          </time>
+          {" "}· {t.profile.reputation}{" "}
           <span title={reputation >= 1_000 ? String(reputation) : undefined}>{formatCompactNumber(reputation)}</span>
         </>
       }

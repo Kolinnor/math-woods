@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import vm from 'node:vm';
 import ts from 'typescript';
 import * as search from '../lib/reference-search.ts';
+import * as resources from '../lib/citation-resources.ts';
 const require = createRequire(import.meta.url);
 
 test('reference query words tolerate case, Unicode accents, ligatures and punctuation', () => {
@@ -61,7 +62,7 @@ test('PostgreSQL reference search and public API preserve visibility, editions a
 
     const code = ts.transpileModule(readFileSync(new URL('../app/api/references/search/route.ts',import.meta.url),'utf8'), { compilerOptions: { module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022 } }).outputText;
     let user = { id:1 }, requests=0;
-    const modules = { 'next/server':{NextResponse:Response}, '@prisma/client':require('@prisma/client'), '@/lib/auth':{getCurrentUser:async()=>user}, '@/lib/permissions':{isVerifiedContributor:()=>true}, '@/lib/rate-limit':{assertRateLimit:async()=>{}}, '@/lib/i18n/server':{getInterfaceLocale:async()=>'en'}, '@/lib/reference-search':search, '@/lib/db':{prisma:{...client,$queryRaw:async sql=>{requests++;return client.$queryRaw(sql);}}} };
+    const modules = { 'next/server':{NextResponse:Response}, '@prisma/client':require('@prisma/client'), '@/lib/auth':{getCurrentUser:async()=>user}, '@/lib/permissions':{isVerifiedContributor:()=>true}, '@/lib/rate-limit':{assertRateLimit:async()=>{}}, '@/lib/i18n/server':{getInterfaceLocale:async()=>'en'}, '@/lib/reference-search':search, '@/lib/citation-resources':resources, '@/lib/citation-resources-db':{}, '@/lib/problem-citations':{}, '@/lib/db':{prisma:{...client,$queryRaw:async sql=>{requests++;return client.$queryRaw(sql);}}} };
     const exports={}; vm.runInNewContext(code,{exports,require:name=>modules[name],URL,Response,Error});
     const request = q => new Request('http://localhost/api/references/search?'+q);
     let response=await exports.GET(request('q=Heath'));
@@ -73,6 +74,10 @@ test('PostgreSQL reference search and public API preserve visibility, editions a
     const first=await (await exports.GET(request('q=pagination'))).json(), second=await (await exports.GET(request('q=Pagination&offset=10'))).json();
     assert.equal(first.references.length,10); assert.equal(first.more,true); assert.equal(second.references.length,2); assert.equal(second.more,false);
     assert.equal(new Set([...first.references,...second.references].map(r=>r.id)).size,12);
+    await db.exec(`UPDATE "LibraryReference" SET slug='phil-caldero', "referenceType"='CHANNEL' WHERE id=10; UPDATE "LibraryReference" SET slug='autre' WHERE id=11`);
+    const known=async()=>(await (await exports.GET(request('known=1'))).json()).references;
+    assert.deepEqual((await known()).map(r=>[r.id,resources.knownReferenceLabel(r,true)]),[[10,'Vidéo de Pagination 10']]);
+    await db.exec(`UPDATE "LibraryReference" SET status='DRAFT' WHERE id=10`); assert.deepEqual(await known(),[]);
     user=null; const before=requests; assert.equal((await exports.GET(request('q=elements'))).status,403); assert.equal(requests,before);
   } finally { await db.close(); }
 });
