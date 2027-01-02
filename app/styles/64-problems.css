@@ -211,10 +211,14 @@ body:has(.problem-detail-shell) {
   outline: 2px solid var(--mw-green);
   outline-offset: 2px;
 }
-.recommendation-statement img,
-.recommendation-statement table {
-  background: #f6f1ea;
+/* Transparent diagrams should let the reading surface show through. */
+.recommendation-statement :is(img, table),
+.problem-detail-shell .problem-statement :is(img, table) {
   border-radius: 8px;
+}
+.recommendation-statement table,
+.problem-detail-shell .problem-statement table {
+  background: #f6f1ea;
 }
 .recommendation-reader-panel > footer {
   display: flex;
@@ -1133,11 +1137,6 @@ body:has(.problem-detail-shell) .site-main {
   font-family: var(--font-serif), Georgia, serif;
   font-size: 1.05rem;
   max-width: none;
-}
-.problem-detail-shell .problem-statement img,
-.problem-detail-shell .problem-statement table {
-  background: #f6f1ea;
-  border-radius: 8px;
 }
 .problem-detail-shell .problem-statement .katex {
   color: inherit;
