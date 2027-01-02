@@ -50,7 +50,7 @@ try {
   const editor = page.locator(".problem-citation-editor");
   await expect(editor).toBeVisible();
   await expect(editor.getByText('Vous pouvez laisser les références vides.')).toBeVisible();
-  await editor.getByRole('checkbox', { name: 'Original', exact: true }).check();
+  await editor.getByRole('checkbox', { name: 'Problème original de Math Woods', exact: true }).check();
   await editor.locator("fieldset").first().locator("textarea").first().fill("Olympiades 2026, exercice 3");
   await editor.getByRole("button", { name: "Rechercher dans le catalogue" }).click();
   const dialog = page.getByRole("dialog", { name: "Rechercher une référence" });
@@ -65,7 +65,7 @@ try {
   await page.locator(".problem-compose-details-toggle").click();
   await expect(editor.getByText("Brouillon de références récupéré.")).toBeVisible();
   await expect(editor.locator('fieldset').last().getByRole('textbox', { name: 'Précisions supplémentaires', includeHidden: true })).toHaveValue("Livre I, proposition 10");
-  await expect(editor.getByRole('checkbox', { name: 'Original', exact: true })).toBeChecked();
+  await expect(editor.getByRole('checkbox', { name: 'Problème original de Math Woods', exact: true })).toBeChecked();
   await expect(editor.locator("fieldset").first().locator("textarea").first()).toHaveValue("Olympiades 2026, exercice 3");
   await page.locator('input[name="editSummary"]').fill("Références simplifiées");
   await page.locator('form.problem-compose-form button[type="submit"]').first().click();
@@ -93,7 +93,7 @@ try {
   await reader.page.locator(".problem-compose-details-toggle").click();
   assert.equal((await reader.page.content()).includes("SECRET-CITATION"), false);
   await reader.page.locator(".problem-citation-editor fieldset").first().locator("textarea").first().fill("Correction proposée par un contributeur");
-  await reader.page.getByRole('checkbox', { name: 'Original', exact: true }).uncheck();
+  await reader.page.getByRole('checkbox', { name: 'Problème original de Math Woods', exact: true }).uncheck();
   await reader.page.locator('input[name="editSummary"]').fill("Proposition sur les références");
   await reader.page.locator('form.problem-compose-form button[type="submit"]').first().click();
   await expect(reader.page).toHaveURL(/editProposal=submitted/);
@@ -196,7 +196,7 @@ try {
   await reader.page.getByRole("slider").first().press("ArrowRight");
   await reader.page.locator(".domain-picker-tile").first().click();
   await reader.page.locator('.problem-citation-editor fieldset textarea').first().fill('Une simple référence dès la création');
-  await reader.page.getByRole('checkbox', { name: 'Original', exact: true }).check();
+  await reader.page.getByRole('checkbox', { name: 'Problème original de Math Woods', exact: true }).check();
   await reader.page.locator('.content-preview-button').click();
   await expect(reader.page.locator('.content-preview-dialog .problem-citations-reading')).toContainText('Une simple référence dès la création');
   await reader.page.keyboard.press('Escape');
@@ -218,7 +218,7 @@ try {
   await reader.page.locator(".problem-compose-details-toggle").click();
   const englishEditor = reader.page.locator('.problem-citation-editor');
   await expect(englishEditor.getByText('It’s fine to leave references blank.')).toBeVisible();
-  await expect(englishEditor.getByRole('checkbox', { name: 'Original', exact: true })).toBeChecked();
+  await expect(englishEditor.getByRole('checkbox', { name: 'Original Math Woods problem', exact: true })).toBeChecked();
   await expect(englishEditor.getByText('Reference', { exact: true })).toHaveCount(0);
   await expect(englishEditor.locator('fieldset select:visible, fieldset input[type="url"]:visible')).toHaveCount(0);
   await englishEditor.getByText('Additional details', { exact: true }).click();
