@@ -36,7 +36,7 @@ import {
   HOME_GUEST_PROBLEM_GROUP_IDS,
   sortHomeGuestProblemsByDifficulty
 } from "@/lib/home-guest-problems";
-import { parentProblemDomainForCode, PROBLEM_DOMAINS, translatedDomainLabel } from "@/lib/domains";
+import { parentProblemDomainForCode, SELECTABLE_PROBLEM_DOMAINS, translatedDomainLabel } from "@/lib/domains";
 import { getInterfaceLocale, getTranslations } from "@/lib/i18n/server";
 import type { Dictionary } from "@/lib/i18n/types";
 import { ACTIVE_CONTENT_LANGUAGES } from "@/lib/languages";
@@ -907,7 +907,7 @@ export default async function HomePage({
                 </div>
               ))}
               <Link href="/problems?domainView=all#browse-by-domain" className="home-all-domains">
-                {copy.allDomains(PROBLEM_DOMAINS.length)}
+                {copy.allDomains(SELECTABLE_PROBLEM_DOMAINS.length)}
               </Link>
               <p className="home-authored-solves">{copy.authoredSolves(authoredSolves.length)}</p>
             </section>

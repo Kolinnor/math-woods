@@ -29,7 +29,7 @@ import {
   domainDescription,
   domainLabel,
   parseDomainCode,
-  PROBLEM_DOMAINS,
+  SELECTABLE_PROBLEM_DOMAINS,
   translatedDomainLabel as translatedDomainOptionLabel,
   translatedDomainOptions
 } from "@/lib/domains";
@@ -774,10 +774,10 @@ export default async function ProblemsPage({
       ? t.problems.mixedTitle
       : t.problems.title;
   const heroMeta = inProgressView ? t.problems.inProgressListDescription : showsExercises && !showsProblems
-    ? t.problems.exerciseHeroMeta(totalProblems, PROBLEM_DOMAINS.length)
+    ? t.problems.exerciseHeroMeta(totalProblems, SELECTABLE_PROBLEM_DOMAINS.length)
     : showsExercises
-      ? t.problems.mixedHeroMeta(totalProblems, PROBLEM_DOMAINS.length)
-      : t.problems.heroMeta(totalProblems, PROBLEM_DOMAINS.length);
+      ? t.problems.mixedHeroMeta(totalProblems, SELECTABLE_PROBLEM_DOMAINS.length)
+      : t.problems.heroMeta(totalProblems, SELECTABLE_PROBLEM_DOMAINS.length);
   const resultSummary = showsExercises && !showsProblems
     ? t.problems.showingExercises(totalProblems)
     : showsExercises
@@ -1003,7 +1003,7 @@ export default async function ProblemsPage({
               </div>
 
               <ProblemFilterBuilder
-                domains={translatedDomainOptions(PROBLEM_DOMAINS, t.home.domainLabels)
+                domains={translatedDomainOptions(SELECTABLE_PROBLEM_DOMAINS, t.home.domainLabels)
                   .flatMap((item) => [item, ...(item.children ?? [])])
                   .map(({ value, label }) => ({ value, label }))}
                 initialFilters={advancedFilters}
@@ -1021,7 +1021,7 @@ export default async function ProblemsPage({
         </aside>
 
         <ProblemDomainStrip
-          domains={translatedDomainOptions(PROBLEM_DOMAINS, t.home.domainLabels)}
+          domains={translatedDomainOptions(SELECTABLE_PROBLEM_DOMAINS, t.home.domainLabels)}
           initiallyExpanded={domainView === "all"}
           labels={t.problems.domainBrowser}
           locale={interfaceLocale}

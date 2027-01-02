@@ -1277,7 +1277,10 @@ export async function updateProblemAction(
   const history = submittedContentHistory(formData, previous, true);
   const { additionalConceptSlugs, additionalConceptNotations } = submittedAdditionalConceptLinks(formData, previous);
   const difficulty = parseProblemDifficulty(formData.get("difficulty"));
-  const domains = parseProblemDomains(formData.getAll("domains"), formData.get("domain"), formData.getAll("domainSpoilers"));
+  // A problem still filed under the retired Other domain opens with no choice: saving it that way keeps its domain.
+  const domains = previous.domains.length && !formData.has("domains") && !formData.has("domain")
+    ? previous.domains.map(({ domain, mscCode, spoiler }) => ({ domain, mscCode, spoiler }))
+    : parseProblemDomains(formData.getAll("domains"), formData.get("domain"), formData.getAll("domainSpoilers"));
   const origin = formData.has("origin")
     ? normalizeProblemOrigin(boundedText(formData.get("origin"), CONTENT_LIMITS.shortText, "Origin"))
     : previous.origin;

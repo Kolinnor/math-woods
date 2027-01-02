@@ -41,14 +41,14 @@ function form(difficulty = "50", domains = ["algebra"]) {
   return data;
 }
 
-test("classification requires an explicit valid difficulty and real domains, including Other", () => {
+test("classification requires an explicit valid difficulty and real domains, refusing Other", () => {
   for (const value of ["", "0", "101", "1.5", "NaN"]) {
     assert.throws(() => validation.assertProblemClassification(form(value)), e => e.missingFields.includes("difficulty"));
   }
-  for (const domains of [[], [""], ["unknown-domain"], ["algebra", "invalid"]]) {
+  for (const domains of [[], [""], ["unknown-domain"], ["algebra", "invalid"], ["other"], ["OTHER"], ["misc"], ["algebra", "other"]]) {
     assert.throws(() => validation.assertProblemClassification(form("50", domains)), e => e.missingFields.includes("domain"));
   }
-  for (const domain of ["algebra", "algebra-permutations", "other", "linear-algebra-geometry"]) {
+  for (const domain of ["algebra", "algebra-permutations", "enigma", "other-physics", "linear-algebra-geometry"]) {
     assert.doesNotThrow(() => validation.assertProblemClassification(form("50", [domain])));
   }
 });
